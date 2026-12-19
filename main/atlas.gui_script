@@ -94,14 +94,14 @@ render=function(self)
       label(x,y,name,0.85,s.priorities[i] and bg or ink)
       buttons[#buttons+1]={node=nodes[#nodes-1],fn=function() choose_priority(self,i) end}
     end
-    label(640,245,"20 discretionary hours / week  |  starting energy 8 / 10",0.75,muted)
+    label(640,245,"Example week: 20 flexible hours after classes and essentials.",0.75,muted)
     button(640,159,300,54,"ENTER THE SEMESTER",function() advance(self) end,selected_count(s)==2)
     label(640,78,"Open places, spend weekly hours, unlock routes, and revise your plan.",0.7,muted)
     return
   end
   label(210,578,content.rounds[s.round],1.0,teal)
-  label(615,579,"TIME  "..sim.hours(s).." / "..s.cap.." h",0.88,sim.overloaded(s) and red or ink)
-  label(935,579,"ENERGY  "..sim.energy(s).." / 10",0.88,ink)
+  label(615,579,"FLEX TIME  "..sim.hours(s).." / "..s.cap.." h",0.82,sim.overloaded(s) and red or ink)
+  label(935,579,"ENERGY RESERVE  "..sim.energy(s).." / 10",0.76,ink)
   box(416,328,773,464,panel)
   label(188,529,"EXPLORE THE MAP",0.74,muted)
   label(595,529,"Teal: chosen  |  Gold: open",0.59,muted)
@@ -131,9 +131,13 @@ render=function(self)
   if current then
     label(1024,523,current.title,1.0,teal)
     label(1024,485,current.category.."  |  "..current.hours.." h / week",0.76,ink)
-    paragraph(1024,440,current.benefit,37,0.69,ink)
-    paragraph(1024,373,"Uncertainty: "..current.uncertainty,37,0.68,muted)
-    if current.requires then label(1024,302,"Route opened by "..current.requires,0.67,amber) end
+    paragraph(1024,448,current.purpose,38,0.66,ink)
+    paragraph(1024,383,"Possible benefit: "..current.benefit,38,0.65,teal)
+    paragraph(1024,317,"Check: "..current.uncertainty,38,0.64,muted)
+    if current.requires then
+      local source=find_card(current.requires)
+      label(1024,267,"Opened by "..source.title,0.63,amber)
+    end
     if s.chosen[current.id] then
       button(1024,222,260,47,"RELEASE COMMITMENT",function() sim.drop(s,current); render(self) end)
     else
@@ -172,7 +176,7 @@ render=function(self)
       end
     end
     if kept==0 then label(640,391,"No commitments chosen; leave room to explore.",0.73,ink) end
-    label(640,177,"Weekly allocation: "..sim.hours(s).." / "..s.cap.." hours; "..(s.cap-sim.hours(s)).." hours remain open.",0.78,amber)
+    label(640,177,"Busy-week allocation: "..sim.hours(s).." / "..s.cap.." flexible hours; "..(s.cap-sim.hours(s)).." remain open.",0.76,amber)
     label(640,143,"Tradeoff: each chosen path uses time that other paths would need.",0.69,ink)
     label(640,113,"Backup: release an optional commitment if another week becomes crowded.",0.67,muted)
     button(500,54,235,44,"REVISE MAP",function() self.finished=false; render(self) end)
