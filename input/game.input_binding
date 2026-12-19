@@ -11,7 +11,7 @@ key_trigger {
   action: "confirm"
 }
 key_trigger {
-  input: KEY_ESCAPE
+  input: KEY_ESC
   action: "back"
 }
 key_trigger {
