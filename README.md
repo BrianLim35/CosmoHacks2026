@@ -2,9 +2,9 @@
 
 A Defold game for first-year students rehearsing a semester plan. Players choose two priorities, explore opportunities, spend a limited weekly time budget, adapt to midterms and a family commitment, and leave with a draft plan. All numbers and outcomes are illustrative scenario assumptions, not predictions or advice.
 
-## Current milestone: source vertical slice
+## Current milestone: playable source prototype
 
-This repository was an empty README before the Cosmo Hacks build window. The current code was added December 20, 2026 (Singapore time), within the official December 19, 2026–January 18, 2027 build window. No HTML5 bundle or hosted demo has been produced yet.
+This repository was an empty README before the Cosmo Hacks build window. The current code was added December 20, 2026 (Singapore time), within the official December 19, 2026–January 18, 2027 build window. The project compiled in Defold 1.14.2 through the editor's compile command after the second iteration. No HTML5 bundle or hosted demo has been produced yet.
 
 Open `game.project` in the [Defold editor](https://defold.com/). Build and run from the editor. For a browser bundle, use **Project → Bundle → HTML5 Application**, then serve the output over HTTP. Defold's [HTML5 manual](https://defold.com/manuals/html5/) explains why opening `index.html` directly is insufficient.
 
@@ -16,7 +16,7 @@ Mouse: click priorities, map locations, and buttons. Keyboard: Up/Down selects a
 - `main/sim.lua`: deterministic state transitions. Chosen hours are summed weekly. A choice that exceeds the current cap is rejected with an explanation. Events reduce the cap from 20 to 15 to 13 hours; a previously valid plan can become overloaded, and the player releases commitments before advancing. Releasing a prerequisite also releases dependent routes. Energy starts at 8 and is clamped to 0–10.
 - `main/atlas.gui_script`: Defold GUI and input handling. The UI shows open, chosen, and locked places, card details, event feedback, and the closing plan.
 
-There is no account, persistence, external API call, or collection of personal data. Restart is available on the final screen. The current profile and time limit are fixed; constraint editing, plan editing/export, clearer route lines, and stronger keyboard accessibility are next iterations.
+There is no account, persistence, external API call, or collection of personal data. The ending offers **Revise Map** and **Play Again**. The current profile and time limit are fixed; constraint editing, plan export, stronger keyboard accessibility, and more responsive events are next iterations. The closing plan is a draft displayed in game; it is not yet editable or copyable in the app.
 
 ## Workshop and integration decisions
 
