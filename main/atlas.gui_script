@@ -1,0 +1,168 @@
+local content = require "main.content"
+local sim = require "main.sim"
+local ink = vmath.vector4(0.89,0.93,0.96,1)
+local muted = vmath.vector4(0.61,0.70,0.76,1)
+local bg = vmath.vector4(0.055,0.09,0.15,1)
+local panel = vmath.vector4(0.10,0.16,0.23,1)
+local teal = vmath.vector4(0.22,0.75,0.68,1)
+local amber = vmath.vector4(0.98,0.71,0.32,1)
+local red = vmath.vector4(0.88,0.40,0.37,1)
+local nodes, buttons = {}, {}
+
+local function box(x,y,w,h,color)
+  local n=gui.new_box_node(vmath.vector3(x,y,0),vmath.vector3(w,h,0))
+  gui.set_color(n,color)
+  nodes[#nodes+1]=n
+  return n
+end
+local function label(x,y,value,size,color)
+  local n=gui.new_text_node(vmath.vector3(x,y,0),value)
+  gui.set_font(n,"default")
+  gui.set_color(n,color or ink)
+  gui.set_scale(n,vmath.vector3(size,size,1))
+  nodes[#nodes+1]=n
+  return n
+end
+local function button(x,y,w,h,title,fn,active)
+  local n=box(x,y,w,h,active==false and panel or teal)
+  label(x,y,title,0.75,active==false and muted or bg)
+  if active~=false then buttons[#buttons+1]={node=n,fn=fn} end
+end
+local function clear()
+  for _,n in ipairs(nodes) do gui.delete_node(n) end
+  nodes,buttons={},{}
+end
+local function wrap(value,width)
+  local lines, line = {}, ""
+  for word in value:gmatch("%S+") do
+    if #line+#word+1>width then lines[#lines+1]=line; line=word
+    else line=(line=="" and word or line.." "..word) end
+  end
+  if line~="" then lines[#lines+1]=line end
+  return lines
+end
+local function paragraph(x,y,value,width,scale,color)
+  for i,line in ipairs(wrap(value,width)) do label(x,y-(i-1)*22,line,scale or 0.72,color) end
+end
+local function selected_count(s)
+  local n=0
+  for _ in pairs(s.priorities) do n=n+1 end
+  return n
+end
+local render
+local function choose_priority(self,i)
+  if self.state.priorities[i] then self.state.priorities[i]=nil
+  elseif selected_count(self.state)<2 then self.state.priorities[i]=true end
+  render(self)
+end
+local function show_card(self,card)
+  self.state.selected=card.id
+  render(self)
+end
+local function advance(self)
+  if sim.overloaded(self.state) then
+    self.state.message="Overloaded by "..(sim.hours(self.state)-self.state.cap).." hours. Open a chosen place and release it."
+  else sim.advance(self.state) end
+  render(self)
+end
+render=function(self)
+  clear()
+  local s=self.state
+  box(640,360,1280,720,bg)
+  label(250,677,"THE OPPORTUNITY ATLAS",1.2,ink)
+  label(1010,678,"A semester you can rehearse",0.7,muted)
+  box(640,625,1210,2,teal)
+  if s.round==0 then
+    label(640,564,"What matters this semester?",1.3,ink)
+    label(640,522,"Choose two priorities for a fictional first-year student.",0.78,muted)
+    for i,name in ipairs(content.priorities) do
+      local x= i%2==1 and 410 or 870
+      local y= i<=2 and 430 or 336
+      box(x,y,390,70,s.priorities[i] and teal or panel)
+      label(x,y,name,0.85,s.priorities[i] and bg or ink)
+      buttons[#buttons+1]={node=nodes[#nodes-1],fn=function() choose_priority(self,i) end}
+    end
+    label(640,245,"20 discretionary hours / week  |  starting energy 8 / 10",0.75,muted)
+    button(640,159,300,54,"ENTER THE SEMESTER",function() advance(self) end,selected_count(s)==2)
+    label(640,78,"A scenario for reflection, not a prediction of your future.",0.7,muted)
+    return
+  end
+  label(210,578,content.rounds[s.round],1.0,teal)
+  label(615,579,"TIME  "..sim.hours(s).." / "..s.cap.." h",0.88,sim.overloaded(s) and red or ink)
+  label(935,579,"ENERGY  "..sim.energy(s).." / 10",0.88,ink)
+  box(416,328,773,464,panel)
+  label(188,529,"EXPLORE THE MAP",0.74,muted)
+  -- Three rows of destinations; colour and label both communicate state.
+  for i,card in ipairs(content.cards) do
+    local col=(i-1)%4
+    local row=math.floor((i-1)/4)
+    local x=145+col*181
+    local y=455-row*128
+    local chosen=s.chosen[card.id]
+    local open=sim.available(s,card)
+    local color=chosen and teal or open and amber or bg
+    local hit=box(x,y,155,82,color)
+    label(x,y+15,card.title,0.68,(chosen or open) and bg or muted)
+    label(x,y-16,chosen and "CHOSEN" or open and (card.hours.." h / week") or "LOCKED",0.57,(chosen or open) and bg or muted)
+    if chosen or open then buttons[#buttons+1]={node=hit,fn=function() show_card(self,card) end} end
+  end
+  box(1024,328,382,464,panel)
+  local current
+  for _,card in ipairs(content.cards) do if card.id==s.selected then current=card end end
+  if current then
+    label(1024,523,current.title,1.0,teal)
+    label(1024,485,current.category.."  |  "..current.hours.." h / week",0.76,ink)
+    paragraph(1024,440,current.benefit,37,0.69,ink)
+    paragraph(1024,373,"Uncertainty: "..current.uncertainty,37,0.68,muted)
+    if current.requires then label(1024,302,"Route opened by "..current.requires,0.67,amber) end
+    if s.chosen[current.id] then
+      button(1024,222,260,47,"RELEASE COMMITMENT",function() sim.drop(s,current); render(self) end)
+    else
+      button(1024,222,260,47,"TAKE THIS PATH",function() sim.choose(s,current); render(self) end)
+    end
+  else
+    label(1024,506,"Choose a place",0.96,ink)
+    paragraph(1024,455,"Each place has a weekly cost. Some routes appear only after earlier choices.",36,0.7,muted)
+  end
+  box(640,73,1210,108,panel)
+  paragraph(400,101,s.message,63,0.69,sim.overloaded(s) and red or ink)
+  if s.round<3 then
+    button(1050,72,255,46,"NEXT CHAPTER",function() advance(self) end)
+  else
+    button(1050,72,255,46,"MAKE MY PLAN",function() self.finished=true; render(self) end,not sim.overloaded(s))
+  end
+  if self.finished then
+    clear()
+    box(640,360,1280,720,bg)
+    label(640,655,"YOUR SEMESTER PLAN",1.28,teal)
+    label(640,612,"A draft you can copy, edit, and discuss with someone you trust.",0.7,muted)
+    local y=550
+    for _,card in ipairs(content.cards) do
+      if s.chosen[card.id] then label(640,y,card.title.."  |  "..card.hours.." h  |  "..card.takeaway,0.68,ink); y=y-34 end
+    end
+    label(640,155,"Allocated "..sim.hours(s).." of "..s.cap.." hours; "..(s.cap-sim.hours(s)).." hours unallocated.",0.8,amber)
+    label(640,119,"Backup: release one optional commitment if time tightens.",0.68,muted)
+    button(640,59,235,44,"PLAY AGAIN",function() self.state=sim.new(); self.finished=false; render(self) end)
+  end
+end
+
+function init(self)
+  msg.post(".","acquire_input_focus")
+  self.state=sim.new()
+  self.finished=false
+  self.focus=1
+  render(self)
+end
+function on_input(self,action_id,action)
+  if action_id==hash("click") and action.pressed then
+    for _,b in ipairs(buttons) do if gui.pick_node(b.node,action.x,action.y) then b.fn(); return true end end
+  elseif action_id==hash("up") and action.pressed then
+    self.focus=math.max(1,self.focus-1)
+  elseif action_id==hash("down") and action.pressed then
+    self.focus=math.min(#buttons,self.focus+1)
+  elseif action_id==hash("confirm") and action.pressed and buttons[self.focus] then
+    buttons[self.focus].fn(); self.focus=1; return true
+  elseif action_id==hash("back") and action.pressed then
+    self.state.selected=nil; render(self); return true
+  end
+end

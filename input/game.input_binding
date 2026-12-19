@@ -1,0 +1,25 @@
+mouse_trigger {
+  input: MOUSE_BUTTON_1
+  action: "click"
+}
+key_trigger {
+  input: KEY_ENTER
+  action: "confirm"
+}
+key_trigger {
+  input: KEY_SPACE
+  action: "confirm"
+}
+key_trigger {
+  input: KEY_ESCAPE
+  action: "back"
+}
+key_trigger {
+  input: KEY_UP
+  action: "up"
+}
+key_trigger {
+  input: KEY_DOWN
+  action: "down"
+}
+
