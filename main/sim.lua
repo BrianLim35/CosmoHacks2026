@@ -45,4 +45,75 @@ function M.advance(s)
   s.message=content.events[s.round].title..": "..content.events[s.round].text
 end
 function M.overloaded(s) return M.hours(s)>s.cap end
+
+-- An intention is not treated as an action. This review explains where a
+-- selected priority has (or has not) received time in the example week.
+local priority_actions = {
+  {"study","group"},
+  {"club","volunteer","mentor","showcase"},
+  {"portfolio","network","internship"},
+  {"rest"},
+}
+local gap_explanations = {
+  "No study block or study group was chosen. Existing coursework may cover this, but this plan does not show how.",
+  "No club or community activity was chosen. This plan leaves belonging to existing relationships or open time.",
+  "No career exploration action was chosen. The plan does not yet reserve time to investigate options.",
+  "No downtime block was protected. Open hours may help, but they are not reserved for rest.",
+}
+local gap_actions = {
+  "Check existing coursework time; add or revise a study block if needed.",
+  "Try one low-pressure social or community activity before committing weekly.",
+  "Set aside time for one career conversation or role search.",
+  "Reserve a realistic downtime block in your calendar.",
+}
+function M.review(s)
+  local review={priorities={}, tradeoffs={}, next_action=nil}
+  local card_by_id={}
+  for _,card in ipairs(content.cards) do card_by_id[card.id]=card end
+  for i,name in ipairs(content.priorities) do
+    if s.priorities[i] then
+      local matched={}
+      local hours=0
+      for _,id in ipairs(priority_actions[i]) do
+        if has(s,id) then
+          local card=card_by_id[id]
+          matched[#matched+1]=card.title
+          hours=hours+card.hours
+        end
+      end
+      local supported=#matched>0
+      local detail=supported and (table.concat(matched,", ").." reserve "..hours.." h in this example week.") or gap_explanations[i]
+      review.priorities[#review.priorities+1]={name=name,supported=supported,detail=detail}
+      if not supported and not review.next_action then review.next_action=gap_actions[i] end
+    end
+  end
+  local remaining=s.cap-M.hours(s)
+  if remaining==0 then
+    review.tradeoffs[#review.tradeoffs+1]="All flexible hours are allocated. A new commitment needs a release or a different schedule."
+  else
+    review.tradeoffs[#review.tradeoffs+1]=remaining.." flexible hours remain unallocated; keep some buffer for unpredictable work."
+  end
+  for i,_ in ipairs(content.priorities) do
+    if s.priorities[i] then
+      for _,id in ipairs(priority_actions[i]) do
+        local card=card_by_id[id]
+        if not has(s,id) and #review.tradeoffs<3 then
+          local reason
+          if card.requires and not has(s,card.requires) then
+            reason=card.title.." stayed closed because "..card_by_id[card.requires].title.." was not chosen."
+          elseif M.hours(s)+card.hours>s.cap then
+            reason=card.title.." would exceed this week's time by "..(M.hours(s)+card.hours-s.cap).." h."
+          else
+            reason=card.title.." remained possible but was not selected."
+          end
+          review.tradeoffs[#review.tradeoffs+1]=reason
+        end
+      end
+    end
+  end
+  if not review.next_action then
+    review.next_action="Check the actual time and dates of one chosen commitment before agreeing to it."
+  end
+  return review
+end
 return M

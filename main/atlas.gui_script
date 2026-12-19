@@ -143,6 +143,9 @@ render=function(self)
     else
       button(1024,222,260,47,"TAKE THIS PATH",function() sim.choose(s,current); render(self) end)
     end
+    if current.priority and s.priorities[current.priority] then
+      label(1024,175,"Relates to your chosen priority",0.62,teal)
+    end
   else
     label(1024,506,"Choose a place",0.96,ink)
     paragraph(1024,455,"Each place has a weekly cost. Follow the connecting lines to open new routes.",36,0.7,muted)
@@ -152,35 +155,55 @@ render=function(self)
   if s.round<3 then
     button(1050,72,255,46,"NEXT CHAPTER",function() advance(self) end)
   else
-    button(1050,72,255,46,"MAKE MY PLAN",function() self.finished=true; render(self) end,not sim.overloaded(s))
+    button(1050,72,255,46,"MAKE MY PLAN",function() self.finished=true; self.plan_page=1; render(self) end,not sim.overloaded(s))
   end
   if self.finished then
     clear()
     box(640,360,1280,720,bg)
     label(640,661,"YOUR SEMESTER PLAN",1.25,teal)
-    label(640,626,"A scenario draft to review and revise with someone you trust.",0.7,muted)
-    box(640,557,1160,88,panel)
-    local priorities={}
-    for i,name in ipairs(content.priorities) do if s.priorities[i] then priorities[#priorities+1]=name end end
-    label(640,575,"YOUR PRIORITIES",0.7,amber)
-    label(640,543,table.concat(priorities,"  +  "),0.82,ink)
-    box(640,348,1160,300,panel)
-    label(640,469,"COMMITMENTS YOU KEPT",0.72,amber)
-    local y=430
-    local kept=0
-    for _,card in ipairs(content.cards) do
-      if s.chosen[card.id] then
-        label(640,y,card.title.."  |  "..card.hours.." h  |  "..card.takeaway,0.68,ink)
-        y=y-32
-        kept=kept+1
+    label(640,626,"Example busy-week plan  |  "..(self.plan_page==1 and "1 of 2: commitments" or "2 of 2: priority check"),0.72,muted)
+    if self.plan_page==1 then
+      box(640,553,1160,83,panel)
+      local priorities={}
+      for i,name in ipairs(content.priorities) do if s.priorities[i] then priorities[#priorities+1]=name end end
+      label(640,571,"PRIORITIES YOU NAMED",0.7,amber)
+      label(640,538,table.concat(priorities,"  +  "),0.82,ink)
+      box(640,351,1160,297,panel)
+      label(640,473,"COMMITMENTS YOU KEPT",0.72,amber)
+      local y=430
+      local kept=0
+      for _,card in ipairs(content.cards) do
+        if s.chosen[card.id] then
+          label(640,y,card.title.."  |  "..card.hours.." h  |  "..card.takeaway,0.68,ink)
+          y=y-32
+          kept=kept+1
+        end
       end
+      if kept==0 then label(640,391,"No optional commitments chosen in this scenario.",0.73,ink) end
+      label(640,178,"Flexible time: "..sim.hours(s).." / "..s.cap.." h committed; "..(s.cap-sim.hours(s)).." h unallocated.",0.78,amber)
+      label(640,145,"These are example estimates. Confirm real class, work, travel, and care hours.",0.67,muted)
+      label(640,112,"Energy reserve: "..sim.energy(s).." / 10 (illustrative load, not a health score).",0.65,muted)
+      button(640,57,260,46,"CHECK TRADEOFFS",function() self.plan_page=2; render(self) end)
+    else
+      local review=sim.review(s)
+      for i,item in ipairs(review.priorities) do
+        local y=557-(i-1)*107
+        box(640,y,1160,96,panel)
+        label(640,y+25,item.name..(item.supported and "  |  TIME RESERVED" or "  |  NO ACTION SHOWN"),0.75,item.supported and teal or amber)
+        paragraph(640,y-7,item.detail,94,0.64,ink)
+      end
+      box(640,274,1160,138,panel)
+      label(640,328,"SPECIFIC TRADEOFFS",0.74,amber)
+      for i,line in ipairs(review.tradeoffs) do
+        paragraph(640,301-(i-1)*36,line,98,0.62,ink)
+      end
+      label(640,174,"NEXT ACTION: "..review.next_action,0.65,teal)
+      label(640,139,"BACKUP: If a week becomes crowded, release or shrink an optional commitment.",0.65,muted)
+      label(640,108,"A chosen priority is an intention, not proof that time was set aside for it.",0.63,muted)
+      button(350,55,220,44,"BACK TO PLAN",function() self.plan_page=1; render(self) end)
+      button(640,55,220,44,"REVISE MAP",function() self.finished=false; render(self) end)
+      button(930,55,220,44,"PLAY AGAIN",function() self.state=sim.new(); self.finished=false; render(self) end)
     end
-    if kept==0 then label(640,391,"No commitments chosen; leave room to explore.",0.73,ink) end
-    label(640,177,"Busy-week allocation: "..sim.hours(s).." / "..s.cap.." flexible hours; "..(s.cap-sim.hours(s)).." remain open.",0.76,amber)
-    label(640,143,"Tradeoff: each chosen path uses time that other paths would need.",0.69,ink)
-    label(640,113,"Backup: release an optional commitment if another week becomes crowded.",0.67,muted)
-    button(500,54,235,44,"REVISE MAP",function() self.finished=false; render(self) end)
-    button(780,54,235,44,"PLAY AGAIN",function() self.state=sim.new(); self.finished=false; render(self) end)
   end
 end
 
@@ -188,6 +211,7 @@ function init(self)
   msg.post(".","acquire_input_focus")
   self.state=sim.new()
   self.finished=false
+  self.plan_page=1
   self.focus=1
   render(self)
 end
