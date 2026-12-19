@@ -2,17 +2,48 @@ local content = require "main.content"
 local M = {}
 local function has(state, id) return state.chosen[id] == true end
 function M.new()
-  return {round=0, chosen={}, priorities={}, cap=20, energy=8, selected=nil, message="Choose two priorities to begin."}
+  return {round=0, chosen={}, when={}, hours_override={}, priorities={}, base_cap=20, cap=20, energy_setting=2, selected=nil, message="Choose two priorities to begin."}
+end
+function M.card_hours(s,card)
+  return s.hours_override[card.id] or card.hours
+end
+function M.active(s,card)
+  return has(s,card.id) and (card.cadence~="once" or s.when[card.id]==s.round)
 end
 function M.hours(s)
   local n=0
-  for _,card in ipairs(content.cards) do if has(s,card.id) then n=n+card.hours end end
+  for _,card in ipairs(content.cards) do if M.active(s,card) then n=n+M.card_hours(s,card) end end
   return n
 end
-function M.energy(s)
-  local n=8
-  for _,card in ipairs(content.cards) do if has(s,card.id) then n=n-card.energy end end
-  return math.max(0, math.min(10,n))
+function M.effort(s)
+  local n=0
+  for _,card in ipairs(content.cards) do
+    if M.active(s,card) and card.energy>0 then
+      n=n+math.max(1,math.floor(card.energy*M.card_hours(s,card)/card.hours+0.5))
+    end
+  end
+  return n
+end
+function M.effort_status(s)
+  local tolerance=({2,4,6})[s.energy_setting]
+  local load=M.effort(s)
+  if load>tolerance then return "HEAVY", "Estimated effort is above the level you selected; consider reducing or trying commitments first." end
+  if load==tolerance then return "FULL", "Estimated effort reaches the level you selected; leave room to recover." end
+  return "ROOM", "Estimated effort is below the level you selected; check how it feels in practice."
+end
+function M.set_hours(s,delta)
+  s.base_cap=math.max(0,math.min(40,s.base_cap+delta))
+  s.cap=s.base_cap
+end
+function M.adjust_card_hours(s,card,delta)
+  if has(s,card.id) and card.cadence=="once" and s.when[card.id]<s.round then
+    s.message="That one-time activity already happened; its estimate is now history."
+    return
+  end
+  local old=M.card_hours(s,card)
+  local value=math.max(card.min_hours or 1,math.min(card.hours+6,old+delta))
+  s.hours_override[card.id]=value
+  s.message=card.title.." is now estimated at "..value.." h "..(card.cadence=="once" and "once." or "each week.").." Confirm the real duration."
 end
 function M.available(s,card)
   if s.round < card.round or has(s,card.id) then return false end
@@ -20,17 +51,23 @@ function M.available(s,card)
 end
 function M.choose(s,card)
   if not M.available(s,card) then return false end
-  if M.hours(s)+card.hours > s.cap then
-    s.message="That would exceed the weekly time available. Drop a commitment first."
+  if M.hours(s)+M.card_hours(s,card) > s.cap then
+    s.message="That exceeds this week's flexible hours. Revise an estimate or release a commitment first."
     return false
   end
   s.chosen[card.id]=true
+  s.when[card.id]=s.round
   s.message=card.title.." added. "..card.benefit.."."
   return true
 end
 function M.drop(s,card)
   if not has(s,card.id) then return end
+  if card.cadence=="once" and s.when[card.id]<s.round then
+    s.message="That one-time activity already happened in an earlier chapter."
+    return
+  end
   s.chosen[card.id]=nil
+  s.when[card.id]=nil
   -- Dependent routes must also close when their foundation is removed.
   for _,other in ipairs(content.cards) do
     if other.requires==card.id and has(s,other.id) then M.drop(s,other) end
@@ -40,9 +77,9 @@ end
 function M.advance(s)
   if s.round>=3 then return end
   s.round=s.round+1
-  s.cap=content.events[s.round].cap
+  s.cap=math.max(0,s.base_cap-({0,5,7})[s.round])
   s.selected=nil
-  s.message=content.events[s.round].title..": "..content.events[s.round].text
+  s.message=content.events[s.round].title..": "..content.events[s.round].text.." Available this week: "..s.cap.." h."
 end
 function M.overloaded(s) return M.hours(s)>s.cap end
 
@@ -55,7 +92,7 @@ local priority_actions = {
   {"rest"},
 }
 local gap_explanations = {
-  "No study block or study group was chosen. Existing coursework may cover this, but this plan does not show how.",
+  "No extra study block or study group was chosen. Existing coursework may be enough, but this plan does not check it.",
   "No club or community activity was chosen. This plan leaves belonging to existing relationships or open time.",
   "No career exploration action was chosen. The plan does not yet reserve time to investigate options.",
   "No downtime block was protected. Open hours may help, but they are not reserved for rest.",
@@ -73,16 +110,16 @@ function M.review(s)
   for i,name in ipairs(content.priorities) do
     if s.priorities[i] then
       local matched={}
-      local hours=0
+      local weekly_hours=0
       for _,id in ipairs(priority_actions[i]) do
         if has(s,id) then
           local card=card_by_id[id]
-          matched[#matched+1]=card.title
-          hours=hours+card.hours
+          matched[#matched+1]=card.title..(card.cadence=="once" and " (one-time)" or " (weekly)")
+          if card.cadence~="once" then weekly_hours=weekly_hours+M.card_hours(s,card) end
         end
       end
       local supported=#matched>0
-      local detail=supported and (table.concat(matched,", ").." reserve "..hours.." h in this example week.") or gap_explanations[i]
+      local detail=supported and (table.concat(matched,", ").."; "..weekly_hours.." h recur each week.") or gap_explanations[i]
       review.priorities[#review.priorities+1]={name=name,supported=supported,detail=detail}
       if not supported and not review.next_action then review.next_action=gap_actions[i] end
     end
@@ -93,6 +130,10 @@ function M.review(s)
   else
     review.tradeoffs[#review.tradeoffs+1]=remaining.." flexible hours remain unallocated; keep some buffer for unpredictable work."
   end
+  local effort_status=M.effort_status(s)
+  if effort_status=="HEAVY" or effort_status=="FULL" then
+    review.tradeoffs[#review.tradeoffs+1]="Effort looks "..effort_status:lower().." for your selected tolerance; try commitments before promising more."
+  end
   for i,_ in ipairs(content.priorities) do
     if s.priorities[i] then
       for _,id in ipairs(priority_actions[i]) do
@@ -101,8 +142,8 @@ function M.review(s)
           local reason
           if card.requires and not has(s,card.requires) then
             reason=card.title.." stayed closed because "..card_by_id[card.requires].title.." was not chosen."
-          elseif M.hours(s)+card.hours>s.cap then
-            reason=card.title.." would exceed this week's time by "..(M.hours(s)+card.hours-s.cap).." h."
+          elseif M.hours(s)+M.card_hours(s,card)>s.cap then
+            reason=card.title.." would exceed this week's time by "..(M.hours(s)+M.card_hours(s,card)-s.cap).." h."
           else
             reason=card.title.." remained possible but was not selected."
           end

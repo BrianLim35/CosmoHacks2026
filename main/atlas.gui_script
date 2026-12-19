@@ -24,8 +24,8 @@ local function label(x,y,value,size,color)
   nodes[#nodes+1]=n
   return n
 end
-local function button(x,y,w,h,title,fn,active)
-  local n=box(x,y,w,h,active==false and panel or teal)
+local function button(x,y,w,h,title,fn,active,selected)
+  local n=box(x,y,w,h,active==false and panel or selected and amber or teal)
   label(x,y,title,0.75,active==false and muted or bg)
   if active~=false then buttons[#buttons+1]={node=n,fn=fn} end
 end
@@ -73,7 +73,7 @@ local function show_card(self,card)
 end
 local function advance(self)
   if sim.overloaded(self.state) then
-    self.state.message="Overloaded by "..(sim.hours(self.state)-self.state.cap).." hours. Open a chosen place and release it."
+    self.state.message="Overloaded by "..(sim.hours(self.state)-self.state.cap).." hours. Open a chosen place to revise its estimate or release it."
   else sim.advance(self.state) end
   render(self)
 end
@@ -94,14 +94,25 @@ render=function(self)
       label(x,y,name,0.85,s.priorities[i] and bg or ink)
       buttons[#buttons+1]={node=nodes[#nodes-1],fn=function() choose_priority(self,i) end}
     end
-    label(640,245,"Example week: 20 flexible hours after classes and essentials.",0.75,muted)
-    button(640,159,300,54,"ENTER THE SEMESTER",function() advance(self) end,selected_count(s)==2)
-    label(640,78,"Open places, spend weekly hours, unlock routes, and revise your plan.",0.7,muted)
+    label(365,254,"FLEXIBLE HOURS / WEEK",0.67,ink)
+    button(550,254,55,38,"-5",function() sim.set_hours(s,-5); render(self) end)
+    button(620,254,45,38,"-1",function() sim.set_hours(s,-1); render(self) end)
+    label(720,254,s.base_cap.." h",0.85,amber)
+    button(820,254,45,38,"+1",function() sim.set_hours(s,1); render(self) end)
+    button(890,254,55,38,"+5",function() sim.set_hours(s,5); render(self) end)
+    label(640,211,"Estimate after classes, required study, sleep, travel, care, and existing work.",0.61,muted)
+    label(337,170,"EFFORT TOLERANCE",0.67,ink)
+    for i,name in ipairs({"LOW","TYPICAL","HIGH"}) do
+      button(610+(i-1)*173,170,150,38,name,function() s.energy_setting=i; render(self) end,true,s.energy_setting==i)
+    end
+    button(640,102,300,48,"ENTER THE SEMESTER",function() advance(self) end,selected_count(s)==2)
+    label(640,39,"Effort is a personal planning prompt; the game does not measure health or performance.",0.58,muted)
     return
   end
+  local effort=sim.effort_status(s)
   label(210,578,content.rounds[s.round],1.0,teal)
   label(615,579,"FLEX TIME  "..sim.hours(s).." / "..s.cap.." h",0.82,sim.overloaded(s) and red or ink)
-  label(935,579,"ENERGY RESERVE  "..sim.energy(s).." / 10",0.76,ink)
+  label(935,579,"EFFORT: "..effort,0.82,effort=="HEAVY" and red or ink)
   box(416,328,773,464,panel)
   label(188,529,"EXPLORE THE MAP",0.74,muted)
   label(595,529,"Teal: chosen  |  Gold: open",0.59,muted)
@@ -121,7 +132,7 @@ render=function(self)
     local color=chosen and teal or open and amber or bg
     local hit=box(x,y,155,82,color)
     label(x,y+15,card.title,0.68,(chosen or open) and bg or muted)
-    local status=chosen and "CHOSEN" or open and (card.hours.." h / week") or card.round>s.round and ("CHAPTER "..card.round) or ("NEEDS "..card.requires)
+    local status=chosen and (card.cadence=="once" and s.when[card.id]<s.round and "DONE" or "CHOSEN") or open and (sim.card_hours(s,card)..(card.cadence=="once" and " h ONCE" or " h / WEEK")) or card.round>s.round and ("CHAPTER "..card.round) or ("NEEDS "..card.requires)
     label(x,y-16,status,0.57,(chosen or open) and bg or muted)
     if chosen or open then buttons[#buttons+1]={node=hit,fn=function() show_card(self,card) end} end
   end
@@ -130,25 +141,36 @@ render=function(self)
   for _,card in ipairs(content.cards) do if card.id==s.selected then current=card end end
   if current then
     label(1024,523,current.title,1.0,teal)
-    label(1024,485,current.category.."  |  "..current.hours.." h / week",0.76,ink)
-    paragraph(1024,448,current.purpose,38,0.66,ink)
-    paragraph(1024,383,"Possible benefit: "..current.benefit,38,0.65,teal)
-    paragraph(1024,317,"Check: "..current.uncertainty,38,0.64,muted)
+    label(1024,493,current.category.."  |  "..(current.cadence=="once" and "ONE-TIME" or "WEEKLY"),0.7,ink)
+    label(1024,469,"Effort guess: "..(current.energy==2 and "high" or current.energy==1 and "moderate" or "light"),0.62,muted)
+    if not (s.chosen[current.id] and current.cadence=="once" and s.when[current.id]<s.round) then
+      button(899,437,38,33,"-",function() sim.adjust_card_hours(s,current,-1); render(self) end)
+      label(1024,437,"YOUR ESTIMATE: "..sim.card_hours(s,current).." h",0.67,amber)
+      button(1148,437,38,33,"+",function() sim.adjust_card_hours(s,current,1); render(self) end)
+    else
+      label(1024,437,"USED "..sim.card_hours(s,current).." h IN CHAPTER "..s.when[current.id],0.65,muted)
+    end
+    paragraph(1024,401,current.purpose,38,0.66,ink)
+    paragraph(1024,343,"Possible benefit: "..current.benefit,38,0.65,teal)
+    paragraph(1024,283,"Check: "..current.uncertainty,38,0.64,muted)
     if current.requires then
       local source=find_card(current.requires)
-      label(1024,267,"Opened by "..source.title,0.63,amber)
+      label(1024,235,"Opened by "..source.title,0.63,amber)
     end
-    if s.chosen[current.id] then
-      button(1024,222,260,47,"RELEASE COMMITMENT",function() sim.drop(s,current); render(self) end)
+    if s.chosen[current.id] and current.cadence=="once" and s.when[current.id]<s.round then
+      label(1024,205,"Completed in an earlier chapter",0.64,muted)
+    elseif s.chosen[current.id] then
+      button(1024,205,260,47,"RELEASE COMMITMENT",function() sim.drop(s,current); render(self) end)
     else
-      button(1024,222,260,47,"TAKE THIS PATH",function() sim.choose(s,current); render(self) end)
+      button(1024,205,260,47,"TAKE THIS PATH",function() sim.choose(s,current); render(self) end)
     end
     if current.priority and s.priorities[current.priority] then
-      label(1024,175,"Relates to your chosen priority",0.62,teal)
+      label(1024,157,"Relates to your chosen priority",0.62,teal)
     end
   else
     label(1024,506,"Choose a place",0.96,ink)
-    paragraph(1024,455,"Each place has a weekly cost. Follow the connecting lines to open new routes.",36,0.7,muted)
+    paragraph(1024,455,"Each place has a time cost. Follow the connecting lines to open new routes.",36,0.7,muted)
+    paragraph(1024,350,"Some activities happen once. They use time only in the chapter when you choose them.",36,0.66,muted)
   end
   box(640,73,1210,108,panel)
   paragraph(400,101,s.message,63,0.69,sim.overloaded(s) and red or ink)
@@ -168,21 +190,30 @@ render=function(self)
       for i,name in ipairs(content.priorities) do if s.priorities[i] then priorities[#priorities+1]=name end end
       label(640,571,"PRIORITIES YOU NAMED",0.7,amber)
       label(640,538,table.concat(priorities,"  +  "),0.82,ink)
-      box(640,351,1160,297,panel)
-      label(640,473,"COMMITMENTS YOU KEPT",0.72,amber)
-      local y=430
-      local kept=0
+      box(345,351,570,297,panel)
+      box(935,351,570,297,panel)
+      label(345,473,"ONGOING EACH WEEK",0.72,amber)
+      label(935,473,"ONE-TIME ACTIONS",0.72,amber)
+      local weekly_y,once_y=432,432
+      local weekly,once=0,0
       for _,card in ipairs(content.cards) do
         if s.chosen[card.id] then
-          label(640,y,card.title.."  |  "..card.hours.." h  |  "..card.takeaway,0.68,ink)
-          y=y-32
-          kept=kept+1
+          if card.cadence=="once" then
+            label(935,once_y,card.title.."  |  "..sim.card_hours(s,card).." h in chapter "..s.when[card.id],0.65,ink)
+            once_y=once_y-34
+            once=once+1
+          else
+            label(345,weekly_y,card.title.."  |  "..sim.card_hours(s,card).." h",0.68,ink)
+            weekly_y=weekly_y-34
+            weekly=weekly+1
+          end
         end
       end
-      if kept==0 then label(640,391,"No optional commitments chosen in this scenario.",0.73,ink) end
-      label(640,178,"Flexible time: "..sim.hours(s).." / "..s.cap.." h committed; "..(s.cap-sim.hours(s)).." h unallocated.",0.78,amber)
-      label(640,145,"These are example estimates. Confirm real class, work, travel, and care hours.",0.67,muted)
-      label(640,112,"Energy reserve: "..sim.energy(s).." / 10 (illustrative load, not a health score).",0.65,muted)
+      if weekly==0 then label(345,393,"No ongoing options chosen.",0.67,muted) end
+      if once==0 then label(935,393,"No one-time actions chosen.",0.67,muted) end
+      label(640,178,"This busy week: "..sim.hours(s).." / "..s.cap.." flexible hours used; "..(s.cap-sim.hours(s)).." h unallocated.",0.78,amber)
+      label(640,145,"Energy check: "..sim.effort_status(s).." relative to the tolerance you chose.",0.66,ink)
+      label(640,112,"Estimates are yours to verify. One-time actions stop using hours after their chapter.",0.65,muted)
       button(640,57,260,46,"CHECK TRADEOFFS",function() self.plan_page=2; render(self) end)
     else
       local review=sim.review(s)
