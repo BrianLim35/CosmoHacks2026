@@ -64,6 +64,12 @@ end
 local function paragraph(x,y,value,width,scale,color)
   for i,line in ipairs(wrap(value,width)) do label(x,y-(i-1)*22,line,scale or 0.72,color) end
 end
+local function left_paragraph(x,y,value,width,scale,color)
+  for i,line in ipairs(wrap(value,width)) do
+    local n=label(x,y-(i-1)*22,line,scale or 0.72,color)
+    gui.set_pivot(n,gui.PIVOT_W)
+  end
+end
 local function position(i)
   return 465+((i-1)%4)*185,500-math.floor((i-1)/4)*145
 end
@@ -216,22 +222,31 @@ render=function(self)
   if self.event_open then event_screen(self); return end
   if self.stress_open then stress_screen(self); return end
   local effort=sim.effort_status(s)
-  label(748,593,"EXPLORE THE CAMPUS  /  CHOSEN  /  OPEN  /  LOCKED",0.72,ink)
-  -- The mesh draws routes underneath the raised destinations.
+  -- Location names sit in high-contrast signs above the 3D buildings.
   for i,card in ipairs(content.cards) do
     local x,y=position(i)
     local chosen=s.chosen[card.id]
     local open=sim.available(s,card)
-    local hit=box(x,y,155,82,vmath.vector4(0,0,0,0))
-    label(x,y+6,card.title,#card.title>17 and 0.63 or 0.70,chosen and white or open and ink or muted)
+    local sign=box(x,y+58,164,43,chosen and teal or open and panel or vmath.vector4(0.82,0.87,0.86,1))
+    local hit=box(x,y,155,110,vmath.vector4(0,0,0,0))
+    label(x,y+67,card.title,#card.title>17 and 0.66 or 0.73,chosen and white or open and ink or muted)
     local status=chosen and (card.cadence=="once" and s.when[card.id]<s.round and "DONE" or "CHOSEN") or open and (sim.card_hours(s,card)..(card.cadence=="once" and " h ONCE" or " h / WEEK")) or card.round>s.round and ("CHAPTER "..card.round) or ("NEEDS "..card.requires)
-    label(x,y-16,status,0.65,chosen and white or open and ink or muted)
-    buttons[#buttons+1]={node=hit,fn=function() show_card(self,card) end,title=card.title,x=x,y=y,w=155,h=82}
+    label(x,y+48,status,0.62,chosen and white or open and ink or muted)
+    buttons[#buttons+1]={node=hit,fn=function() show_card(self,card) end,title=card.title,x=x,y=y,w=155,h=110}
+  end
+  if s.selected then
+    local _,index=find_card(s.selected)
+    if index then
+      local x,y=position(index)
+      box(x+117,y+4,116,35,panel)
+      label(x+117,y+4,"LET'S PLAN!",0.65,ink)
+    end
   end
   box(205,350,328,450,panel)
   local current
   for _,card in ipairs(content.cards) do if card.id==s.selected then current=card end end
   if current then
+    label(205,550,"CAMPUS PEER: COULD THIS FIT YOUR WEEK?",0.61,teal)
     label(205,523,current.title,#current.title>18 and 0.79 or 0.91,ink)
     label(205,493,current.category.."  |  "..(current.cadence=="once" and "ONE-TIME" or "WEEKLY"),0.7,muted)
     label(205,469,"Effort guess: "..(current.energy==2 and "high" or current.energy==1 and "moderate" or "light"),0.73,muted)
@@ -242,9 +257,9 @@ render=function(self)
     else
       label(205,437,"USED "..sim.card_hours(s,current).." h IN CHAPTER "..s.when[current.id],0.72,muted)
     end
-    paragraph(205,401,current.purpose,31,0.73,ink)
-    paragraph(205,343,"Possible benefit: "..current.benefit,31,0.72,ink)
-    paragraph(205,283,"Check: "..current.uncertainty,31,0.72,muted)
+    left_paragraph(107,401,current.purpose,35,0.73,ink)
+    left_paragraph(107,343,"Possible benefit: "..current.benefit,35,0.72,ink)
+    left_paragraph(107,283,"Check: "..current.uncertainty,35,0.72,muted)
     if current.requires then
       local source=find_card(current.requires)
       label(205,235,"Opened by "..source.title,0.72,ink)
@@ -270,7 +285,7 @@ render=function(self)
     end
   else
     label(205,520,"Choose a place",1.02,ink)
-    paragraph(205,466,"Select a building to see its time cost and the routes it can open.",31,0.76,ink)
+    paragraph(205,466,"Select a building. Your student walks there to meet a peer and see its time cost.",31,0.76,ink)
     paragraph(205,358,"Weekly actions continue. One-time actions use hours only in their chosen chapter.",31,0.74,muted)
     local _,effort_note=sim.effort_status(s)
     paragraph(205,251,"Effort check: "..effort_note,31,0.73,muted)

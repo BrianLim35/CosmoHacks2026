@@ -17,6 +17,14 @@ local colors = {
   chosen_top={0.21,0.45,0.81,1}, locked={0.40,0.51,0.56,1},
   locked_top={0.58,0.68,0.70,1}, route={0.41,0.54,0.58,1},
   active_route={0.10,0.35,0.80,1},
+  wall={0.94,0.89,0.76,1}, wall_side={0.70,0.72,0.66,1},
+  window={0.18,0.39,0.57,1}, student={0.17,0.37,0.85,1},
+  npc={0.87,0.38,0.30,1}, skin={0.87,0.66,0.48,1},
+  trousers={0.16,0.23,0.31,1}, hair={0.20,0.16,0.17,1},
+}
+local roofs={
+  {0.38,0.65,0.86,1},{0.93,0.59,0.39,1},{0.93,0.74,0.36,1},
+  {0.33,0.68,0.52,1},{0.77,0.60,0.77,1},{0.44,0.70,0.72,1},
 }
 
 local function vertex(list,x,y,z,c)
@@ -62,13 +70,41 @@ local function diamond(list,x,y,z,half_w,half_h,color)
   triangle(list,left,bottom,right,color)
   return left,top,right,bottom
 end
-local function platform(list,x,y,height,body,top_color)
+local function platform(list,x,y,height,body,top_color,half_w,half_h,base_z)
+  half_w=half_w or 77; half_h=half_h or 46; base_z=base_z or 5
   local top_z=height+5
-  local left,_,right,bottom=diamond(list,x,y,top_z,77,46,top_color)
+  local left,_,right,bottom=diamond(list,x,y,top_z,half_w,half_h,top_color)
   local bx,by=x-top_z*0.40,y-top_z*0.55
-  local base_left={bx-77,by,5}; local base_right={bx+77,by,5}; local base_bottom={bx,by-46,5}
+  local base_left={bx-half_w,by,base_z}; local base_right={bx+half_w,by,base_z}; local base_bottom={bx,by-half_h,base_z}
   quad(list,left,base_left,base_bottom,bottom,body)
   quad(list,bottom,base_bottom,base_right,right,body)
+end
+local function screen_point(x,y,z)
+  return {x-z*0.40,y-z*0.55,z}
+end
+local function screen_box(list,x,y,w,h,z,color)
+  quad(list,screen_point(x-w/2,y-h/2,z),screen_point(x+w/2,y-h/2,z),
+    screen_point(x+w/2,y+h/2,z),screen_point(x-w/2,y+h/2,z),color)
+end
+local function screen_line(list,x1,y1,x2,y2,width,z,color)
+  local dx,dy=x2-x1,y2-y1
+  local length=math.sqrt(dx*dx+dy*dy)
+  if length<0.01 then return end
+  local ox,oy=-dy/length*width/2,dx/length*width/2
+  quad(list,screen_point(x1-ox,y1-oy,z),screen_point(x2-ox,y2-oy,z),
+    screen_point(x2+ox,y2+oy,z),screen_point(x1+ox,y1+oy,z),color)
+end
+local function person(list,x,y,shirt,phase,wave)
+  local stride=math.sin(phase)*5
+  local arm=wave and math.sin(phase*2)*4 or stride
+  ellipse(list,x,y-13,12,5,4,colors.island_side)
+  screen_line(list,x-4,y+4,x-6-stride,y-13,5,12,colors.trousers)
+  screen_line(list,x+4,y+4,x+6+stride,y-13,5,12,colors.trousers)
+  screen_box(list,x,y+15,20,26,25,shirt)
+  screen_line(list,x-11,y+24,x-16-arm,y+6,5,25,colors.skin)
+  screen_line(list,x+11,y+24,x+16+arm,y+(wave and 43 or 6),5,25,colors.skin)
+  screen_box(list,x,y+37,15,17,42,colors.skin)
+  screen_box(list,x,y+47,17,7,43,colors.hair)
 end
 local function tree(list,x,y)
   flat_box(list,x,y-9,7,24,5,colors.trunk)
@@ -106,7 +142,7 @@ local function draw(self)
   end
   for _,xy in ipairs({{370,560},{555,565},{745,570},{945,570},{1135,540},
     {1185,385},{1170,205},{995,130},{775,125},{555,132},{362,225}}) do
-    tree(verts,xy[1],xy[2])
+    tree(verts,xy[1]+math.sin(self.walk_time*1.4+xy[1])*2,xy[2])
   end
   for _,link in ipairs(links) do
     local a,b=link[1],link[2]
@@ -122,9 +158,24 @@ local function draw(self)
     local open=available_round[i]<=self.round and (not self.required[i] or self.chosen[self.required[i]])
     local height=self.heights[i]
     local body=chosen and colors.chosen or open and colors.open or colors.locked
-    local top_color=chosen and colors.chosen_top or open and colors.open_top or colors.locked_top
-    platform(verts,pos[1],pos[2],height,body,top_color)
+    local roof=chosen and colors.chosen_top or open and roofs[(i-1)%#roofs+1] or colors.locked_top
+    platform(verts,pos[1],pos[2],height,body,roof,69,41)
+    -- A raised building sits on each destination. The extra visible faces make
+    -- its height and state apparent even when the player has not selected it.
+    local tower=chosen and colors.chosen or open and colors.wall_side or colors.locked
+    platform(verts,pos[1],pos[2]+11,height+55,tower,roof,46,27,height+5)
+    if open or chosen then
+      for j=-1,1 do
+        screen_box(verts,pos[1]+j*22,pos[2]-23,10,13,height+20,colors.window)
+      end
+      screen_box(verts,pos[1],pos[2]-40,15,18,height+18,colors.window)
+    end
+    if i==self.selected then
+      person(verts,pos[1]+67,pos[2]-47,colors.npc,self.walk_time,true)
+    end
   end
+  person(verts,self.player_x,self.player_y+math.sin(self.walk_time*8)*1.8,
+    colors.student,self.walk_time*5,false)
   upload(self,verts)
 end
 function init(self)
@@ -132,10 +183,28 @@ function init(self)
   self.chosen={}; self.required={[7]=1,[8]=2,[9]=2,[12]=6}
   self.route_progress={}; self.heights={}; self.round=0; self.selected=0
   for i=1,12 do self.heights[i]=9 end
+  self.player_x,self.player_y=745,176
+  self.target_x,self.target_y=745,176
+  self.walk_time=0
+  self.draw_clock=0
   self.dirty=true
 end
 function update(self,dt)
   local animating=false
+  self.walk_time=self.walk_time+dt
+  self.draw_clock=self.draw_clock+dt
+  local dx,dy=self.target_x-self.player_x,self.target_y-self.player_y
+  local distance=math.sqrt(dx*dx+dy*dy)
+  if distance>0.5 then
+    local step=math.min(distance,dt*210)
+    self.player_x=self.player_x+dx/distance*step
+    self.player_y=self.player_y+dy/distance*step
+    animating=true
+  end
+  if self.draw_clock>=0.05 then
+    self.draw_clock=0
+    animating=true
+  end
   for i=1,12 do
     if self.route_progress[i] and self.route_progress[i]<1 then
       self.route_progress[i]=math.min(1,self.route_progress[i]+dt*2)
@@ -161,6 +230,10 @@ function on_message(self,message_id,message)
     end
     self.round=message.round
     self.selected=message.selected
+    if self.selected>0 then
+      self.target_x=positions[self.selected][1]+43
+      self.target_y=positions[self.selected][2]-48
+    end
     self.dirty=true
   end
 end

@@ -16,6 +16,7 @@ Current baseline: a locally tested Defold/HTML5 prototype with three chapters, 1
 - Checked in an HTML5 build: choosing Extra study blocks turns its destination teal and draws a route to Study group; advancing to Midterms raises the newly available destinations.
 - The map uses an orthographic 3D mesh with different elevations and text status for locked, open, and chosen destinations. It remains a compact semester map, with original procedural geometry rather than external art.
 - An end-to-end browser playthrough reached both plan pages. Keyboard focus moved to a card action, Enter selected it, and the final review reflected that choice. A public hosted build and independent playtest remain later tasks.
+- The later visual pass added campus building fronts and windows, swaying trees, a walking student, a waving peer at selected places, readable signs above locations, and left-aligned detail text. This remains a stylized isometric scene; visual playtesting is still needed.
 
 ## 3. Surprise scenario stress test — implemented and revised
 
