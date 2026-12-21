@@ -32,7 +32,7 @@ local function draw_event(s)
   end
 end
 function M.baseline_cap(s)
-  return math.max(0,s.base_cap-({0,5,7})[math.max(1,s.round)])
+  return s.base_cap
 end
 function M.recovery(s)
   local best

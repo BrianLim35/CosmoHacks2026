@@ -18,8 +18,8 @@ C.cards = {
 }
 C.events = {
   {title="First weeks", text="Try a few commitments and check how they fit your actual calendar."},
-  {title="Midterm week", text="Two exams need more preparation. The fixed example has five fewer flexible hours than the opening week."},
-  {title="Busy late week", text="A family obligation takes an evening. The fixed example has seven fewer flexible hours than the opening week."},
+  {title="Midterm week", text="Check your commitments as assessments approach. A generated event may change your available time."},
+  {title="Busy late week", text="Review your plan as deadlines and obligations change. A generated event may use flexible time."},
 }
 return C
 
