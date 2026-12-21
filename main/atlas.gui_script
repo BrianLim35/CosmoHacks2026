@@ -8,6 +8,7 @@ local teal = vmath.vector4(0.22,0.75,0.68,1)
 local amber = vmath.vector4(0.98,0.71,0.32,1)
 local red = vmath.vector4(0.88,0.40,0.37,1)
 local route = vmath.vector4(0.30,0.43,0.52,1)
+local focus_color = vmath.vector4(1,1,1,1)
 local nodes, buttons = {}, {}
 
 local function box(x,y,w,h,color)
@@ -27,7 +28,25 @@ end
 local function button(x,y,w,h,title,fn,active,selected)
   local n=box(x,y,w,h,active==false and panel or selected and amber or teal)
   label(x,y,title,0.75,active==false and muted or bg)
-  if active~=false then buttons[#buttons+1]={node=n,fn=fn} end
+  if active~=false then buttons[#buttons+1]={node=n,fn=fn,title=title,x=x,y=y,w=w,h=h} end
+end
+local function focus_outline(self)
+  if not self.keyboard_focus or #buttons==0 then return end
+  local focus=self.focus
+  if not buttons[focus] or buttons[focus].title~=self.focus_title then
+    focus=1
+    for i,b in ipairs(buttons) do
+      if b.title==self.focus_title then focus=i; break end
+    end
+  end
+  self.focus=focus
+  local b=buttons[focus]
+  self.focus_title=b.title
+  local w,h=b.w+8,b.h+8
+  box(b.x,b.y+h/2,w,3,focus_color)
+  box(b.x,b.y-h/2,w,3,focus_color)
+  box(b.x-w/2,b.y,3,h,focus_color)
+  box(b.x+w/2,b.y,3,h,focus_color)
 end
 local function clear()
   for _,n in ipairs(nodes) do gui.delete_node(n) end
@@ -63,8 +82,15 @@ local function selected_count(s)
 end
 local render
 local function choose_priority(self,i)
-  if self.state.priorities[i] then self.state.priorities[i]=nil
-  elseif selected_count(self.state)<2 then self.state.priorities[i]=true end
+  if self.state.priorities[i] then
+    self.state.priorities[i]=nil
+    self.state.message="Selected "..selected_count(self.state).." of 2. Choose another priority."
+  elseif selected_count(self.state)<2 then
+    self.state.priorities[i]=true
+    self.state.message="Selected "..selected_count(self.state).." of 2 priorities."
+  else
+    self.state.message="Two selected. Deselect one before choosing another."
+  end
   render(self)
 end
 local function show_card(self,card)
@@ -86,27 +112,29 @@ render=function(self)
   box(640,625,1210,2,teal)
   if s.round==0 then
     label(640,564,"What matters this semester?",1.3,ink)
-    label(640,522,"Choose two priorities. Then explore three chapters of choices and setbacks.",0.78,muted)
+    label(640,522,"Choose two priorities, then explore three chapters of choices and setbacks.",0.88,muted)
     for i,name in ipairs(content.priorities) do
       local x= i%2==1 and 410 or 870
       local y= i<=2 and 430 or 336
-      box(x,y,390,70,s.priorities[i] and teal or panel)
+      local hit=box(x,y,390,70,s.priorities[i] and teal or panel)
       label(x,y,name,0.85,s.priorities[i] and bg or ink)
-      buttons[#buttons+1]={node=nodes[#nodes-1],fn=function() choose_priority(self,i) end}
+      buttons[#buttons+1]={node=hit,fn=function() choose_priority(self,i) end,title=name,x=x,y=y,w=390,h=70}
     end
-    label(365,254,"FLEXIBLE HOURS / WEEK",0.67,ink)
+    label(365,254,"FLEXIBLE HOURS / WEEK",0.78,ink)
     button(550,254,55,38,"-5",function() sim.set_hours(s,-5); render(self) end)
     button(620,254,45,38,"-1",function() sim.set_hours(s,-1); render(self) end)
     label(720,254,s.base_cap.." h",0.85,amber)
     button(820,254,45,38,"+1",function() sim.set_hours(s,1); render(self) end)
     button(890,254,55,38,"+5",function() sim.set_hours(s,5); render(self) end)
-    label(640,211,"Estimate after classes, required study, sleep, travel, care, and existing work.",0.61,muted)
-    label(337,170,"EFFORT TOLERANCE",0.67,ink)
-    for i,name in ipairs({"LOW","TYPICAL","HIGH"}) do
+    label(640,211,"Hours left after classes, required study, sleep, travel, care, and existing work.",0.72,muted)
+    label(337,170,"EFFORT TOLERANCE",0.78,ink)
+    for i,name in ipairs({"LOW","MEDIUM","HIGH"}) do
       button(610+(i-1)*173,170,150,38,name,function() s.energy_setting=i; render(self) end,true,s.energy_setting==i)
     end
     button(640,102,300,48,"ENTER THE SEMESTER",function() advance(self) end,selected_count(s)==2)
-    label(640,39,"Effort is a personal planning prompt; the game does not measure health or performance.",0.58,muted)
+    label(640,62,s.message,0.78,ink)
+    label(640,28,"Arrows move focus; Enter activates. Effort is a personal planning prompt.",0.72,muted)
+    focus_outline(self)
     return
   end
   local effort=sim.effort_status(s)
@@ -115,7 +143,7 @@ render=function(self)
   label(935,579,"EFFORT: "..effort,0.82,effort=="HEAVY" and red or ink)
   box(416,328,773,464,panel)
   label(188,529,"EXPLORE THE MAP",0.74,muted)
-  label(595,529,"Teal: chosen  |  Gold: open",0.59,muted)
+  label(595,529,"CHOSEN  /  OPEN  /  LOCKED",0.68,muted)
   -- Draw routes behind destinations. Their colour changes when the source is chosen.
   for i,card in ipairs(content.cards) do
     if card.requires then
@@ -131,10 +159,10 @@ render=function(self)
     local open=sim.available(s,card)
     local color=chosen and teal or open and amber or bg
     local hit=box(x,y,155,82,color)
-    label(x,y+15,card.title,0.68,(chosen or open) and bg or muted)
+    label(x,y+15,card.title,0.73,(chosen or open) and bg or muted)
     local status=chosen and (card.cadence=="once" and s.when[card.id]<s.round and "DONE" or "CHOSEN") or open and (sim.card_hours(s,card)..(card.cadence=="once" and " h ONCE" or " h / WEEK")) or card.round>s.round and ("CHAPTER "..card.round) or ("NEEDS "..card.requires)
-    label(x,y-16,status,0.57,(chosen or open) and bg or muted)
-    if chosen or open then buttons[#buttons+1]={node=hit,fn=function() show_card(self,card) end} end
+    label(x,y-16,status,0.65,(chosen or open) and bg or muted)
+    buttons[#buttons+1]={node=hit,fn=function() show_card(self,card) end,title=card.title,x=x,y=y,w=155,h=82}
   end
   box(1024,328,382,464,panel)
   local current
@@ -142,38 +170,46 @@ render=function(self)
   if current then
     label(1024,523,current.title,1.0,teal)
     label(1024,493,current.category.."  |  "..(current.cadence=="once" and "ONE-TIME" or "WEEKLY"),0.7,ink)
-    label(1024,469,"Effort guess: "..(current.energy==2 and "high" or current.energy==1 and "moderate" or "light"),0.62,muted)
+    label(1024,469,"Effort guess: "..(current.energy==2 and "high" or current.energy==1 and "moderate" or "light"),0.73,muted)
     if not (s.chosen[current.id] and current.cadence=="once" and s.when[current.id]<s.round) then
       button(899,437,38,33,"-",function() sim.adjust_card_hours(s,current,-1); render(self) end)
-      label(1024,437,"YOUR ESTIMATE: "..sim.card_hours(s,current).." h",0.67,amber)
+      label(1024,437,"YOUR ESTIMATE: "..sim.card_hours(s,current).." h",0.75,amber)
       button(1148,437,38,33,"+",function() sim.adjust_card_hours(s,current,1); render(self) end)
     else
-      label(1024,437,"USED "..sim.card_hours(s,current).." h IN CHAPTER "..s.when[current.id],0.65,muted)
+      label(1024,437,"USED "..sim.card_hours(s,current).." h IN CHAPTER "..s.when[current.id],0.72,muted)
     end
-    paragraph(1024,401,current.purpose,38,0.66,ink)
-    paragraph(1024,343,"Possible benefit: "..current.benefit,38,0.65,teal)
-    paragraph(1024,283,"Check: "..current.uncertainty,38,0.64,muted)
+    paragraph(1024,401,current.purpose,35,0.73,ink)
+    paragraph(1024,343,"Possible benefit: "..current.benefit,35,0.72,teal)
+    paragraph(1024,283,"Check: "..current.uncertainty,35,0.72,muted)
     if current.requires then
       local source=find_card(current.requires)
-      label(1024,235,"Opened by "..source.title,0.63,amber)
+      label(1024,235,"Opened by "..source.title,0.72,amber)
     end
     if s.chosen[current.id] and current.cadence=="once" and s.when[current.id]<s.round then
-      label(1024,205,"Completed in an earlier chapter",0.64,muted)
+      label(1024,205,"Completed in an earlier chapter",0.72,muted)
     elseif s.chosen[current.id] then
       button(1024,205,260,47,"RELEASE COMMITMENT",function() sim.drop(s,current); render(self) end)
-    else
+    elseif sim.available(s,current) then
       button(1024,205,260,47,"TAKE THIS PATH",function() sim.choose(s,current); render(self) end)
+    elseif current.round>s.round then
+      label(1024,205,"Opens in chapter "..current.round,0.75,amber)
+    else
+      local source=find_card(current.requires)
+      label(1024,205,"First choose "..source.title,0.73,amber)
     end
     if current.priority and s.priorities[current.priority] then
-      label(1024,157,"Relates to your chosen priority",0.62,teal)
+      label(1024,157,"Relates to your chosen priority",0.72,teal)
     end
   else
     label(1024,506,"Choose a place",0.96,ink)
-    paragraph(1024,455,"Each place has a time cost. Follow the connecting lines to open new routes.",36,0.7,muted)
-    paragraph(1024,350,"Some activities happen once. They use time only in the chapter when you choose them.",36,0.66,muted)
+    paragraph(1024,455,"Each place has a time cost. Follow the connecting lines to open new routes.",35,0.76,muted)
+    paragraph(1024,350,"Weekly actions continue. One-time actions use hours only in their chosen chapter.",35,0.74,muted)
+    local _,effort_note=sim.effort_status(s)
+    paragraph(1024,245,"Effort check: "..effort_note,35,0.73,muted)
+    label(1024,143,"Arrows + Enter explore; Esc closes a card.",0.71,muted)
   end
   box(640,73,1210,108,panel)
-  paragraph(400,101,s.message,63,0.69,sim.overloaded(s) and red or ink)
+  paragraph(400,101,s.message,61,0.76,sim.overloaded(s) and red or ink)
   if s.round<3 then
     button(1050,72,255,46,"NEXT CHAPTER",function() advance(self) end)
   else
@@ -212,8 +248,8 @@ render=function(self)
       if weekly==0 then label(345,393,"No ongoing options chosen.",0.67,muted) end
       if once==0 then label(935,393,"No one-time actions chosen.",0.67,muted) end
       label(640,178,"This busy week: "..sim.hours(s).." / "..s.cap.." flexible hours used; "..(s.cap-sim.hours(s)).." h unallocated.",0.78,amber)
-      label(640,145,"Energy check: "..sim.effort_status(s).." relative to the tolerance you chose.",0.66,ink)
-      label(640,112,"Estimates are yours to verify. One-time actions stop using hours after their chapter.",0.65,muted)
+      label(640,145,"Effort check: "..sim.effort_status(s).." relative to the tolerance you chose.",0.76,ink)
+      label(640,112,"Verify each estimate. One-time actions stop using hours after their chapter.",0.74,muted)
       button(640,57,260,46,"CHECK TRADEOFFS",function() self.plan_page=2; render(self) end)
     else
       local review=sim.review(s)
@@ -221,21 +257,22 @@ render=function(self)
         local y=557-(i-1)*107
         box(640,y,1160,96,panel)
         label(640,y+25,item.name..(item.supported and "  |  TIME RESERVED" or "  |  NO ACTION SHOWN"),0.75,item.supported and teal or amber)
-        paragraph(640,y-7,item.detail,94,0.64,ink)
+        paragraph(640,y-7,item.detail,88,0.73,ink)
       end
       box(640,274,1160,138,panel)
       label(640,328,"SPECIFIC TRADEOFFS",0.74,amber)
       for i,line in ipairs(review.tradeoffs) do
-        paragraph(640,301-(i-1)*36,line,98,0.62,ink)
+        paragraph(640,301-(i-1)*36,line,88,0.72,ink)
       end
-      label(640,174,"NEXT ACTION: "..review.next_action,0.65,teal)
-      label(640,139,"BACKUP: If a week becomes crowded, release or shrink an optional commitment.",0.65,muted)
-      label(640,108,"A chosen priority is an intention, not proof that time was set aside for it.",0.63,muted)
+      label(640,174,"NEXT ACTION: "..review.next_action,0.73,teal)
+      label(640,139,"BACKUP: If a week becomes crowded, release or shrink an optional commitment.",0.74,muted)
+      label(640,108,"A chosen priority is an intention, not proof that time was set aside for it.",0.73,muted)
       button(350,55,220,44,"BACK TO PLAN",function() self.plan_page=1; render(self) end)
       button(640,55,220,44,"REVISE MAP",function() self.finished=false; render(self) end)
       button(930,55,220,44,"PLAY AGAIN",function() self.state=sim.new(); self.finished=false; render(self) end)
     end
   end
+  focus_outline(self)
 end
 
 function init(self)
@@ -244,17 +281,46 @@ function init(self)
   self.finished=false
   self.plan_page=1
   self.focus=1
+  self.keyboard_focus=true
+  self.focus_title=content.priorities[1]
   render(self)
 end
 function on_input(self,action_id,action)
   if action_id==hash("click") and action.pressed then
-    for _,b in ipairs(buttons) do if gui.pick_node(b.node,action.x,action.y) then b.fn(); return true end end
+    for _,b in ipairs(buttons) do
+      if gui.pick_node(b.node,action.x,action.y) then
+        self.keyboard_focus=false
+        self.focus_title=nil
+        b.fn()
+        return true
+      end
+    end
   elseif action_id==hash("up") and action.pressed then
-    self.focus=math.max(1,self.focus-1)
+    self.keyboard_focus=true
+    self.focus=self.focus<=1 and #buttons or self.focus-1
+    self.focus_title=buttons[self.focus] and buttons[self.focus].title or nil
+    render(self)
+    return true
   elseif action_id==hash("down") and action.pressed then
-    self.focus=math.min(#buttons,self.focus+1)
-  elseif action_id==hash("confirm") and action.pressed and buttons[self.focus] then
-    buttons[self.focus].fn(); self.focus=1; return true
+    self.keyboard_focus=true
+    self.focus=self.focus>=#buttons and 1 or self.focus+1
+    self.focus_title=buttons[self.focus] and buttons[self.focus].title or nil
+    render(self)
+    return true
+  elseif action_id==hash("confirm") and action.pressed then
+    if not self.keyboard_focus then
+      self.keyboard_focus=true
+      self.focus=1
+      self.focus_title=buttons[1] and buttons[1].title or nil
+      render(self)
+      return true
+    end
+    local b=buttons[self.focus]
+    if b then
+      self.focus_title=nil
+      b.fn()
+      return true
+    end
   elseif action_id==hash("back") and action.pressed then
     self.state.selected=nil; render(self); return true
   end

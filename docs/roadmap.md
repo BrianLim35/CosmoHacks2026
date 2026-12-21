@@ -4,6 +4,9 @@ Current baseline: a locally tested Defold/HTML5 prototype with three chapters, 1
 
 ## 1. Usability and accessibility
 
+- Implemented: visible keyboard focus, clearer hour and effort labels, locked-place explanations, larger supporting text, and priority selection feedback.
+- Defold compile and HTML5 bundle pass. The opening screen and focus movement were checked at a 1280×720 browser viewport.
+- Still to verify with a person using the game: a complete keyboard and mouse playthrough, smaller desktop windows, and whether a new player understands the plan without guidance. Treat this iteration as in progress until those checks pass.
 - Add visible keyboard focus and test the entire mouse and keyboard flow.
 - Clarify the difference between fixed commitments, flexible hours, one-time actions, weekly actions, and the qualitative effort check in the game itself.
 - Check text size, contrast, and layout in a desktop browser at common window sizes.
