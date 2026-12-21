@@ -8,7 +8,31 @@ local STREAMS = {
 local AABB = hash("AABB")
 
 function M.create(capacity)
-  return { buffer = buffer.create(capacity, STREAMS), capacity = capacity, used = 0 }
+  local buf = buffer.create(capacity, STREAMS)
+  return { buffer = buf, capacity = capacity, used = 0,
+    positions = buffer.get_stream(buf, "position"), colors = buffer.get_stream(buf, "color0") }
+end
+
+-- Writes `builder` into the fixed-size slot starting at vertex `first` (slot
+-- holds `slot_cap` vertices), zeroing what a larger previous write left in it.
+-- `previous` is the vertex count last written there; returns the new count.
+-- Only this slot's vertices are touched, so unchanged actors cost nothing.
+function M.write_slot(target, builder, first, slot_cap, previous)
+  local n = builder.count
+  if n > slot_cap then error("mesh_buffer: " .. n .. " vertices exceed slot " .. slot_cap) end
+  local positions, colors = target.positions, target.colors
+  local p, c = builder.positions, builder.colors
+  local po, co = first * 3, first * 4
+  for i = 1, n * 3 do positions[po + i] = p[i] end
+  for i = 1, n * 4 do colors[co + i] = c[i] end
+  for i = n * 3 + 1, previous * 3 do positions[po + i] = 0 end
+  return n
+end
+
+-- Sends the whole buffer to the GPU after write_slot calls.
+function M.commit(resource_path, target, bounds)
+  buffer.set_metadata(target.buffer, AABB, bounds, buffer.VALUE_TYPE_FLOAT32)
+  resource.set_buffer(resource_path, target.buffer)
 end
 
 -- Copies the builder into `target` (from M.create), zeroing any vertices left

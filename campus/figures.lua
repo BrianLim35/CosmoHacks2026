@@ -55,7 +55,8 @@ local function limb(b, rot, root, pivot, swing, bend, dir, seg1, seg2, colour1, 
 end
 
 -- pose fields: shirt (colour), look (index into M.looks), phase (walk-cycle
--- radians), moving, wave, slump (0..1, story stress), bounce (metres).
+-- radians), moving, wave, slump (0..1, story stress), bounce (metres), far
+-- (true: distance LOD that drops collar, fringe, sideburns and eyes).
 function M.person(b, x, z, yaw, pose)
   local look = M.looks[pose.look or 1] or M.looks[1]
   local base = g.rot_y(yaw)
@@ -81,7 +82,7 @@ function M.person(b, x, z, yaw, pose)
   cx, cy, cz = at(0, 0.45, 0)
   g.box(b, cx, cy, cz, 0.54, 0.36, 0.3, pose.shirt, { rotation = body }) -- chest and shoulders
   cx, cy, cz = at(0, 0.66, 0.0)
-  g.box(b, cx, cy, cz, 0.2, 0.06, 0.22, pose.shirt, { rotation = body }) -- collar line
+  if not pose.far then g.box(b, cx, cy, cz, 0.2, 0.06, 0.22, pose.shirt, { rotation = body }) end -- collar line
   cx, cy, cz = at(0, 0.74, 0)
   g.box(b, cx, cy, cz, 0.12, 0.12, 0.12, look.skin, { rotation = body }) -- neck
 
@@ -105,6 +106,7 @@ function M.person(b, x, z, yaw, pose)
   ax, ay, az = head(0, 0.04, -0.17)
   g.box(b, ax, ay, az, 0.38, 0.3, 0.07, look.hair, { rotation = body }) -- back of the head
   ax, ay, az = head(0, 0.14, 0.18)
+  if pose.far then return end
   g.box(b, ax, ay, az, 0.36, 0.06, 0.05, look.hair, { rotation = body }) -- fringe
   for _, side in ipairs({ -1, 1 }) do
     ax, ay, az = head(side * 0.185, 0.02, 0)
