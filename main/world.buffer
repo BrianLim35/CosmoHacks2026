@@ -1,0 +1,4 @@
+[
+  {"name":"position","type":"float32","count":3,"data":[0,0,0,1,0,0,0,1,0]},
+  {"name":"color0","type":"float32","count":4,"data":[0,0,0,1,0,0,0,1,0,0,0,1]}
+]

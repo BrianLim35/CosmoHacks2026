@@ -8,4 +8,13 @@ instances {
     z: 0.0
   }
 }
+instances {
+  id: "camera"
+  prototype: "/main/camera.go"
+  position {
+    x: 640.0
+    y: 360.0
+    z: 1000.0
+  }
+}
 

@@ -7,7 +7,6 @@ local panel = vmath.vector4(0.10,0.16,0.23,1)
 local teal = vmath.vector4(0.22,0.75,0.68,1)
 local amber = vmath.vector4(0.98,0.71,0.32,1)
 local red = vmath.vector4(0.88,0.40,0.37,1)
-local route = vmath.vector4(0.30,0.43,0.52,1)
 local focus_color = vmath.vector4(1,1,1,1)
 local nodes, buttons = {}, {}
 
@@ -67,11 +66,6 @@ end
 local function position(i)
   return 145+((i-1)%4)*181,455-math.floor((i-1)/4)*128
 end
-local function route_line(x1,y1,x2,y2,color)
-  local mid=(y1+y2)/2
-  box(x1,mid,3,math.abs(y1-y2)+3,color)
-  box((x1+x2)/2,y2,math.abs(x1-x2)+3,3,color)
-end
 local function find_card(id)
   for i,card in ipairs(content.cards) do if card.id==id then return card,i end end
 end
@@ -79,6 +73,14 @@ local function selected_count(s)
   local n=0
   for _ in pairs(s.priorities) do n=n+1 end
   return n
+end
+local function sync_world(s)
+  local mask,selected=0,0
+  for i,card in ipairs(content.cards) do
+    if s.chosen[card.id] then mask=mask+2^(i-1) end
+    if s.selected==card.id then selected=i end
+  end
+  msg.post("/atlas#world","atlas_state",{mask=mask,round=s.round,selected=selected})
 end
 local render
 local function choose_priority(self,i)
@@ -95,6 +97,11 @@ local function choose_priority(self,i)
 end
 local function show_card(self,card)
   self.state.selected=card.id
+  if self.keyboard_focus then
+    if self.state.chosen[card.id] then self.focus_title="RELEASE COMMITMENT"
+    elseif sim.available(self.state,card) then self.focus_title="TAKE THIS PATH"
+    else self.focus_title=card.title end
+  end
   render(self)
 end
 local function advance(self)
@@ -106,7 +113,8 @@ end
 render=function(self)
   clear()
   local s=self.state
-  box(640,360,1280,720,bg)
+  sync_world(s)
+  if s.round==0 then box(640,360,1280,720,bg) end
   label(250,677,"THE OPPORTUNITY ATLAS",1.2,ink)
   label(1010,678,"A semester you can rehearse",0.7,muted)
   box(640,625,1210,2,teal)
@@ -141,25 +149,16 @@ render=function(self)
   label(210,578,content.rounds[s.round],1.0,teal)
   label(615,579,"FLEX TIME  "..sim.hours(s).." / "..s.cap.." h",0.82,sim.overloaded(s) and red or ink)
   label(935,579,"EFFORT: "..effort,0.82,effort=="HEAVY" and red or ink)
-  box(416,328,773,464,panel)
+  -- The procedural mesh underneath is the map surface and its raised places.
   label(188,529,"EXPLORE THE MAP",0.74,muted)
   label(595,529,"CHOSEN  /  OPEN  /  LOCKED",0.68,muted)
-  -- Draw routes behind destinations. Their colour changes when the source is chosen.
-  for i,card in ipairs(content.cards) do
-    if card.requires then
-      local _,source_i=find_card(card.requires)
-      local x1,y1=position(source_i)
-      local x2,y2=position(i)
-      route_line(x1,y1-42,x2,y2+42,s.chosen[card.requires] and teal or route)
-    end
-  end
+  -- The mesh draws routes underneath the raised destinations.
   for i,card in ipairs(content.cards) do
     local x,y=position(i)
     local chosen=s.chosen[card.id]
     local open=sim.available(s,card)
-    local color=chosen and teal or open and amber or bg
-    local hit=box(x,y,155,82,color)
-    label(x,y+15,card.title,0.73,(chosen or open) and bg or muted)
+    local hit=box(x,y,155,82,vmath.vector4(0,0,0,0))
+    label(x,y+6,card.title,#card.title>17 and 0.63 or 0.70,(chosen or open) and bg or muted)
     local status=chosen and (card.cadence=="once" and s.when[card.id]<s.round and "DONE" or "CHOSEN") or open and (sim.card_hours(s,card)..(card.cadence=="once" and " h ONCE" or " h / WEEK")) or card.round>s.round and ("CHAPTER "..card.round) or ("NEEDS "..card.requires)
     label(x,y-16,status,0.65,(chosen or open) and bg or muted)
     buttons[#buttons+1]={node=hit,fn=function() show_card(self,card) end,title=card.title,x=x,y=y,w=155,h=82}
@@ -190,7 +189,11 @@ render=function(self)
     elseif s.chosen[current.id] then
       button(1024,205,260,47,"RELEASE COMMITMENT",function() sim.drop(s,current); render(self) end)
     elseif sim.available(s,current) then
-      button(1024,205,260,47,"TAKE THIS PATH",function() sim.choose(s,current); render(self) end)
+      button(1024,205,260,47,"TAKE THIS PATH",function()
+        sim.choose(s,current)
+        self.focus_title="RELEASE COMMITMENT"
+        render(self)
+      end)
     elseif current.round>s.round then
       label(1024,205,"Opens in chapter "..current.round,0.75,amber)
     else
@@ -317,7 +320,6 @@ function on_input(self,action_id,action)
     end
     local b=buttons[self.focus]
     if b then
-      self.focus_title=nil
       b.fn()
       return true
     end

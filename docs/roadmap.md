@@ -7,17 +7,15 @@ Current baseline: a locally tested Defold/HTML5 prototype with three chapters, 1
 - Implemented: visible keyboard focus, clearer hour and effort labels, locked-place explanations, larger supporting text, and priority selection feedback.
 - Defold compile and HTML5 bundle pass. The opening screen and focus movement were checked at a 1280×720 browser viewport.
 - Still to verify with a person using the game: a complete keyboard and mouse playthrough, smaller desktop windows, and whether a new player understands the plan without guidance. Treat this iteration as in progress until those checks pass.
-- Add visible keyboard focus and test the entire mouse and keyboard flow.
-- Clarify the difference between fixed commitments, flexible hours, one-time actions, weekly actions, and the qualitative effort check in the game itself.
-- Check text size, contrast, and layout in a desktop browser at common window sizes.
+- A complete mouse and keyboard playthrough was verified during iteration 2. Text and layout still need review at smaller desktop sizes with an intended user.
 - **Done when:** a new player can finish and explain the plan without developer guidance.
 
-## 2. Small 3D atlas in Defold
+## 2. Small 3D atlas in Defold — implemented
 
-- Replace the flat location grid with a compact, original 3D campus/semester map while keeping readable 2D cards and controls.
-- Animate route openings and event changes; make locked, open, and chosen routes distinguishable without colour alone.
-- Keep mouse and keyboard destination selection so precise movement is unnecessary.
-- **Done when:** different decisions visibly change the 3D world and the HTML5 build remains smooth and readable.
+- Implemented: a procedural Defold mesh with raised destinations, animated height changes, and prerequisite routes that draw open when a source is chosen. The mesh shares state with the GUI, and the text cards remain available through mouse and keyboard.
+- Checked in an HTML5 build: choosing Extra study blocks turns its destination teal and draws a route to Study group; advancing to Midterms raises the newly available destinations.
+- The map uses an orthographic 3D mesh with different elevations and text status for locked, open, and chosen destinations. It remains a compact semester map, with original procedural geometry rather than external art.
+- An end-to-end browser playthrough reached both plan pages. Keyboard focus moved to a card action, Enter selected it, and the final review reflected that choice. A public hosted build and independent playtest remain later tasks.
 
 ## 3. Surprise scenario stress test
 

@@ -13,4 +13,12 @@ components {
     w: 1.0
   }
 }
+components {
+  id: "world"
+  component: "/main/world.script"
+}
+components {
+  id: "world_mesh"
+  component: "/main/world.mesh"
+}
 
