@@ -1,11 +1,5 @@
 -- Fictional planning assumptions. These are not measured event frequencies.
 local S={}
-S.frequencies={
-  {label="FIXED ONLY",chance=0},
-  {label="OCCASIONAL",chance=0.25},
-  {label="SOME CHANGE",chance=0.50},
-  {label="FREQUENT",chance=0.75},
-}
 S.events={
   {id="shift",title="Shift runs late",min=2,max=5,risk="shift",description="A work shift takes longer than planned, including the trip home."},
   {id="deadline",title="Deadline pileup",min=2,max=6,risk="deadline",description="An assignment needs another focused block before it is due."},

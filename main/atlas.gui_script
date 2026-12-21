@@ -1,13 +1,13 @@
 local content = require "main.content"
 local sim = require "main.sim"
-local scenarios = require "main.scenarios"
-local ink = vmath.vector4(0.89,0.93,0.96,1)
-local muted = vmath.vector4(0.61,0.70,0.76,1)
-local bg = vmath.vector4(0.055,0.09,0.15,1)
-local panel = vmath.vector4(0.10,0.16,0.23,1)
-local teal = vmath.vector4(0.22,0.75,0.68,1)
-local amber = vmath.vector4(0.98,0.71,0.32,1)
-local red = vmath.vector4(0.88,0.40,0.37,1)
+local ink = vmath.vector4(0.09,0.18,0.29,1)
+local muted = vmath.vector4(0.37,0.46,0.51,1)
+local bg = vmath.vector4(0.07,0.16,0.27,1)
+local panel = vmath.vector4(1.00,0.97,0.90,1)
+local teal = vmath.vector4(0.14,0.37,0.88,1)
+local amber = vmath.vector4(0.98,0.73,0.34,1)
+local red = vmath.vector4(0.74,0.23,0.19,1)
+local white = vmath.vector4(1,1,1,1)
 local focus_color = vmath.vector4(1,1,1,1)
 local nodes, buttons = {}, {}
 
@@ -27,7 +27,7 @@ local function label(x,y,value,size,color)
 end
 local function button(x,y,w,h,title,fn,active,selected)
   local n=box(x,y,w,h,active==false and panel or selected and amber or teal)
-  label(x,y,title,0.75,active==false and muted or bg)
+  label(x,y,title,0.75,active==false and muted or selected and ink or white)
   if active~=false then buttons[#buttons+1]={node=n,fn=fn,title=title,x=x,y=y,w=w,h=h} end
 end
 local function focus_outline(self)
@@ -65,7 +65,7 @@ local function paragraph(x,y,value,width,scale,color)
   for i,line in ipairs(wrap(value,width)) do label(x,y-(i-1)*22,line,scale or 0.72,color) end
 end
 local function position(i)
-  return 145+((i-1)%4)*181,455-math.floor((i-1)/4)*128
+  return 465+((i-1)%4)*185,500-math.floor((i-1)/4)*145
 end
 local function find_card(id)
   for i,card in ipairs(content.cards) do if card.id==id then return card,i end end
@@ -75,13 +75,14 @@ local function selected_count(s)
   for _ in pairs(s.priorities) do n=n+1 end
   return n
 end
-local function sync_world(s)
+local function sync_world(self)
+  local s=self.state
   local mask,selected=0,0
   for i,card in ipairs(content.cards) do
     if s.chosen[card.id] then mask=mask+2^(i-1) end
     if s.selected==card.id then selected=i end
   end
-  msg.post("/atlas#world","atlas_state",{mask=mask,round=s.round,selected=selected})
+  msg.post("/atlas#world","atlas_state",{mask=mask,round=self.welcome and 4 or s.round,selected=selected})
 end
 local render
 local function choose_priority(self,i)
@@ -110,104 +111,89 @@ local function advance(self)
     self.state.message="Overloaded by "..(sim.hours(self.state)-self.state.cap).." hours. Open a chosen place to revise its estimate or release it."
   else
     sim.advance(self.state)
-    self.event_open=self.state.pending_event~=nil
-    self.editing_event=false
-    if self.event_open then self.focus_title="APPLY EVENT" end
+    self.event_open=self.state.current_event~=nil
+    if self.event_open then self.focus_title="CONTINUE" end
   end
   render(self)
 end
 local function event_screen(self)
   local s=self.state
-  local event=s.pending_event
-  box(640,350,1280,550,bg)
+  local event=s.current_event
+  box(640,350,1280,550,vmath.vector4(0.06,0.15,0.25,0.78))
   box(640,354,1130,486,panel)
-  label(640,556,"A SURPRISE WEEK",1.18,amber)
-  label(640,521,"An editable example, not a prediction of your semester.",0.78,muted)
+  label(640,556,"A SURPRISE WEEK",1.18,red)
+  label(640,521,"A random fictional event has changed this chapter.",0.78,muted)
   label(640,475,event.title,1.05,ink)
   paragraph(640,443,event.description,80,0.80,ink)
   label(640,365,"Fixed example: "..sim.baseline_cap(s).." flexible h this week",0.78,muted)
-  label(640,331,"With this surprise: "..math.max(0,sim.baseline_cap(s)-event.hours).." h; your plan uses "..sim.hours(s).." h.",0.82,amber)
-  label(413,267,"EDIT EXTRA HOURS",0.76,ink)
-  button(586,267,55,42,"-",function() sim.adjust_event_hours(s,-1); render(self) end)
-  label(700,267,event.hours.." h  ("..event.min.."-"..event.max.." h)",0.82,amber)
-  button(822,267,55,42,"+",function() sim.adjust_event_hours(s,1); render(self) end)
-  label(640,211,"You can use the fixed example, draw another event, or apply this one.",0.76,muted)
-  button(350,139,230,48,"USE FIXED WEEK",function() sim.resolve_event(s,false); self.event_open=false; self.editing_event=false; render(self) end)
-  button(635,139,230,48,"REPLACE EVENT",function() sim.replace_event(s); render(self) end)
-  button(925,139,230,48,"APPLY EVENT",function() sim.resolve_event(s,true); self.event_open=false; self.editing_event=false; render(self) end)
-  label(640,66,self.editing_event and "Esc returns to the map without changing the applied event." or "Same seed and choices reproduce the event sequence. Esc uses the fixed week.",0.72,muted)
+  label(640,331,"With this surprise: "..math.max(0,sim.baseline_cap(s)-event.hours).." h; your plan uses "..sim.hours(s).." h.",0.82,red)
+  label(640,267,"The event is applied automatically. You can revise commitments on the map.",0.77,ink)
+  label(640,229,"The example is for rehearsal, not a personal forecast.",0.74,muted)
+  button(640,144,280,52,"CONTINUE",function() self.event_open=false; render(self) end)
+  label(640,190,"Another playthrough can produce different events and hour costs.",0.72,muted)
   focus_outline(self)
 end
 local function stress_screen(self)
   local s=self.state
   local result=sim.stress_test(s)
-  box(640,350,1280,550,bg)
+  box(640,350,1280,550,vmath.vector4(0.06,0.15,0.25,0.78))
   box(640,354,1170,495,panel)
   label(640,558,"REHEARSE A BUSY WEEK",1.16,teal)
-  label(640,525,"100 seeded fictional weeks; this share is not a real-world probability.",0.77,muted)
+  label(640,525,"100 generated fictional weeks; this share is not a real-world probability.",0.77,muted)
   if s.current_event then label(640,505,"Samples start from the fixed week; the applied event is one separate example.",0.69,muted) end
-  label(640,485,result.over.." of 100 sampled weeks exceed the plan's time limit.",0.95,result.over>0 and amber or teal)
+  label(640,485,result.over.." of 100 sampled weeks exceed the plan's time limit.",0.95,result.over>0 and red or teal)
   label(640,448,"Flexible hours left: "..result.lowest.." to "..result.highest.." h (negative means shortfall).",0.78,ink)
-  label(640,415,"Fixed week "..result.baseline.." h  |  planned "..result.planned.." h  |  extra event in "..math.floor(result.chance*100).." of 100 draws on average.",0.74,muted)
-  label(640,373,"ASSUMED FREQUENCY",0.76,ink)
-  for i,item in ipairs(scenarios.frequencies) do
-    button(220+(i-1)*280,335,250,40,item.label,function() s.variability=i; render(self) end,true,s.variability==i)
-  end
-  label(640,291,"KNOWN RISKS (WEIGHT EVENTS; NO PERSONAL DETAILS)",0.72,muted)
-  button(440,255,330,38,"SHIFT CHANGES: "..(s.risks.shift and "YES" or "NO"),function() s.risks.shift=not s.risks.shift; render(self) end,true,s.risks.shift)
-  button(840,255,330,38,"DEADLINE PILEUP: "..(s.risks.deadline and "YES" or "NO"),function() s.risks.deadline=not s.risks.deadline; render(self) end,true,s.risks.deadline)
-  button(520,208,55,38,"-",function() sim.set_seed(s,-1); render(self) end)
-  label(640,208,"SEED "..s.seed,0.82,amber)
-  button(760,208,55,38,"+",function() sim.set_seed(s,1); render(self) end)
-  paragraph(640,163,"Recovery: "..result.recovery,95,0.73,ink)
+  label(640,415,"Fixed week "..result.baseline.." h  |  planned "..result.planned.." h  |  one generated event per sample.",0.74,muted)
+  label(640,355,"SCENARIO ASSUMPTIONS",0.76,ink)
+  paragraph(640,320,"Extra events cost 1-6 hours. A shift surprise appears only if campus work was chosen.",95,0.76,ink)
+  label(640,270,"The real world may differ. Keep actual dates and obligations in your calendar.",0.74,muted)
+  paragraph(640,215,"Recovery: "..result.recovery,95,0.78,ink)
   button(640,101,250,46,"BACK TO MAP",function() self.stress_open=false; render(self) end)
-  label(640,54,"Assumptions: extra events cost 1-6 h; selected risks are sampled more often.",0.70,muted)
+  label(640,54,"Results stay stable within this playthrough; a new game generates a new sequence.",0.70,muted)
   focus_outline(self)
 end
 render=function(self)
   clear()
   local s=self.state
-  sync_world(s)
-  if s.round==0 then box(640,360,1280,720,bg) end
-  label(250,677,"THE OPPORTUNITY ATLAS",1.2,ink)
-  label(1010,678,"A semester you can rehearse",0.7,muted)
-  box(640,625,1210,2,teal)
+  sync_world(self)
+  if self.welcome then
+    box(300,360,600,720,vmath.vector4(0.06,0.15,0.25,0.91))
+    label(297,599,"A SEMESTER YOU CAN REHEARSE",0.83,amber)
+    label(300,507,"THE OPPORTUNITY",1.50,white)
+    label(300,447,"ATLAS",2.25,white)
+    paragraph(300,354,"Explore what you can take on this semester, what it may cost, and which paths it opens.",39,0.90,white)
+    label(300,235,"No perfect schedule. Real tradeoffs.",0.78,amber)
+    button(300,153,320,58,"BEGIN PLANNING",function() self.welcome=false; self.focus_title=content.priorities[1]; render(self) end)
+    label(300,82,"Mouse or Up/Down + Enter. Scenario examples are not predictions.",0.70,white)
+    focus_outline(self)
+    return
+  end
+  box(177,674,315,57,panel)
+  label(177,674,"THE OPPORTUNITY ATLAS",1.05,ink)
   if s.round==0 then
-    if self.setup_page==2 then
-      label(640,565,"How much can a week change?",1.25,ink)
-      label(640,522,"Choose fictional assumptions. No personal details are needed.",0.83,muted)
-      label(640,482,"SURPRISE FREQUENCY IN SIMULATED WEEKS",0.78,ink)
-      for i,item in ipairs(scenarios.frequencies) do
-        button(220+(i-1)*280,437,250,52,item.label,function() s.variability=i; render(self) end,true,s.variability==i)
-      end
-      label(640,374,"KNOWN RISKS (OPTIONAL)",0.78,ink)
-      button(440,333,330,50,"SHIFT CHANGES: "..(s.risks.shift and "YES" or "NO"),function() s.risks.shift=not s.risks.shift; render(self) end,true,s.risks.shift)
-      button(840,333,330,50,"DEADLINE PILEUP: "..(s.risks.deadline and "YES" or "NO"),function() s.risks.deadline=not s.risks.deadline; render(self) end,true,s.risks.deadline)
-      label(640,276,"REPRODUCIBLE EXAMPLE SEED",0.75,ink)
-      button(518,235,55,42,"-",function() sim.set_seed(s,-1); render(self) end)
-      label(640,235,s.seed,0.92,amber)
-      button(762,235,55,42,"+",function() sim.set_seed(s,1); render(self) end)
-      label(640,184,"Extra events use 1-6 h. These frequencies and ranges are invented planning inputs.",0.73,muted)
-      label(640,157,"Same seed and settings replay the same event sequence.",0.72,muted)
-      button(430,92,230,48,"BACK",function() self.setup_page=1; render(self) end)
-      button(820,92,300,48,"START SEMESTER",function() s.rng=s.seed; advance(self) end)
-      label(640,40,"You can rerun the stress test and change assumptions later.",0.73,muted)
-      focus_outline(self)
-      return
-    end
+    box(1100,674,290,57,panel)
+    label(1100,674,"PLAN A REALISTIC WEEK",0.75,ink)
+  else
+    box(621,674,205,57,panel)
+    label(621,674,"FLEX "..sim.hours(s).." / "..s.cap.." h",0.81,sim.overloaded(s) and red or ink)
+    box(832,674,180,57,panel)
+    label(832,674,"EFFORT "..sim.effort_status(s),0.75,ink)
+  end
+  if s.round==0 then
+    box(640,315,1080,630,panel)
     label(640,564,"What matters this semester?",1.3,ink)
     label(640,522,"Choose two priorities, then explore three chapters of choices and setbacks.",0.88,muted)
     for i,name in ipairs(content.priorities) do
       local x= i%2==1 and 410 or 870
       local y= i<=2 and 430 or 336
-      local hit=box(x,y,390,70,s.priorities[i] and teal or panel)
-      label(x,y,name,0.85,s.priorities[i] and bg or ink)
+      local hit=box(x,y,390,70,s.priorities[i] and teal or white)
+      label(x,y,name,0.85,s.priorities[i] and white or ink)
       buttons[#buttons+1]={node=hit,fn=function() choose_priority(self,i) end,title=name,x=x,y=y,w=390,h=70}
     end
     label(365,254,"FLEXIBLE HOURS / WEEK",0.78,ink)
     button(550,254,55,38,"-5",function() sim.set_hours(s,-5); render(self) end)
     button(620,254,45,38,"-1",function() sim.set_hours(s,-1); render(self) end)
-    label(720,254,s.base_cap.." h",0.85,amber)
+    label(720,254,s.base_cap.." h",0.85,ink)
     button(820,254,45,38,"+1",function() sim.set_hours(s,1); render(self) end)
     button(890,254,55,38,"+5",function() sim.set_hours(s,5); render(self) end)
     label(640,211,"Hours left after classes, required study, sleep, travel, care, and existing work.",0.72,muted)
@@ -215,89 +201,80 @@ render=function(self)
     for i,name in ipairs({"LOW","MEDIUM","HIGH"}) do
       button(610+(i-1)*173,170,150,38,name,function() s.energy_setting=i; render(self) end,true,s.energy_setting==i)
     end
-    button(640,102,300,48,"CONTINUE",function() self.setup_page=2; self.focus_title="START SEMESTER"; render(self) end,selected_count(s)==2)
+    button(640,102,300,48,"ENTER THE SEMESTER",function() advance(self) end,selected_count(s)==2)
     label(640,62,s.message,0.78,ink)
-    label(640,28,"Arrows move focus; Enter activates. Effort is a personal planning prompt.",0.72,muted)
+    label(640,28,"Mouse or Up/Down + Enter. The game offers scenarios, not predictions.",0.72,ink)
     focus_outline(self)
     return
+  end
+  box(432,674,180,57,panel)
+  label(432,674,content.rounds[s.round],0.83,ink)
+  if s.current_event then
+    box(1095,674,224,57,panel)
+    label(1095,674,"SURPRISE -"..s.surprise_loss.." h",0.75,red)
   end
   if self.event_open then event_screen(self); return end
   if self.stress_open then stress_screen(self); return end
   local effort=sim.effort_status(s)
-  label(210,578,content.rounds[s.round],1.0,teal)
-  label(615,579,"FLEX TIME  "..sim.hours(s).." / "..s.cap.." h",0.82,sim.overloaded(s) and red or ink)
-  label(935,579,"EFFORT: "..effort,0.82,effort=="HEAVY" and red or ink)
-  if s.current_event then
-    button(1133,579,185,36,"EDIT EVENT -"..s.surprise_loss.." h",function()
-      local event=s.current_event
-      s.pending_event={id=event.id,title=event.title,description=event.description,min=event.min,max=event.max,hours=event.hours}
-      self.event_open=true
-      self.editing_event=true
-      self.focus_title="APPLY EVENT"
-      render(self)
-    end)
-  end
-  -- The procedural mesh underneath is the map surface and its raised places.
-  label(188,529,"EXPLORE THE MAP",0.74,muted)
-  label(595,529,"CHOSEN  /  OPEN  /  LOCKED",0.68,muted)
+  label(748,593,"EXPLORE THE CAMPUS  /  CHOSEN  /  OPEN  /  LOCKED",0.72,ink)
   -- The mesh draws routes underneath the raised destinations.
   for i,card in ipairs(content.cards) do
     local x,y=position(i)
     local chosen=s.chosen[card.id]
     local open=sim.available(s,card)
     local hit=box(x,y,155,82,vmath.vector4(0,0,0,0))
-    label(x,y+6,card.title,#card.title>17 and 0.63 or 0.70,(chosen or open) and bg or muted)
+    label(x,y+6,card.title,#card.title>17 and 0.63 or 0.70,chosen and white or open and ink or muted)
     local status=chosen and (card.cadence=="once" and s.when[card.id]<s.round and "DONE" or "CHOSEN") or open and (sim.card_hours(s,card)..(card.cadence=="once" and " h ONCE" or " h / WEEK")) or card.round>s.round and ("CHAPTER "..card.round) or ("NEEDS "..card.requires)
-    label(x,y-16,status,0.65,(chosen or open) and bg or muted)
+    label(x,y-16,status,0.65,chosen and white or open and ink or muted)
     buttons[#buttons+1]={node=hit,fn=function() show_card(self,card) end,title=card.title,x=x,y=y,w=155,h=82}
   end
-  box(1024,328,382,464,panel)
+  box(205,350,328,450,panel)
   local current
   for _,card in ipairs(content.cards) do if card.id==s.selected then current=card end end
   if current then
-    label(1024,523,current.title,1.0,teal)
-    label(1024,493,current.category.."  |  "..(current.cadence=="once" and "ONE-TIME" or "WEEKLY"),0.7,ink)
-    label(1024,469,"Effort guess: "..(current.energy==2 and "high" or current.energy==1 and "moderate" or "light"),0.73,muted)
+    label(205,523,current.title,#current.title>18 and 0.79 or 0.91,ink)
+    label(205,493,current.category.."  |  "..(current.cadence=="once" and "ONE-TIME" or "WEEKLY"),0.7,muted)
+    label(205,469,"Effort guess: "..(current.energy==2 and "high" or current.energy==1 and "moderate" or "light"),0.73,muted)
     if not (s.chosen[current.id] and current.cadence=="once" and s.when[current.id]<s.round) then
-      button(899,437,38,33,"-",function() sim.adjust_card_hours(s,current,-1); render(self) end)
-      label(1024,437,"YOUR ESTIMATE: "..sim.card_hours(s,current).." h",0.75,amber)
-      button(1148,437,38,33,"+",function() sim.adjust_card_hours(s,current,1); render(self) end)
+      button(92,437,38,33,"-",function() sim.adjust_card_hours(s,current,-1); render(self) end)
+      label(205,437,"ESTIMATE: "..sim.card_hours(s,current).." h",0.75,ink)
+      button(319,437,38,33,"+",function() sim.adjust_card_hours(s,current,1); render(self) end)
     else
-      label(1024,437,"USED "..sim.card_hours(s,current).." h IN CHAPTER "..s.when[current.id],0.72,muted)
+      label(205,437,"USED "..sim.card_hours(s,current).." h IN CHAPTER "..s.when[current.id],0.72,muted)
     end
-    paragraph(1024,401,current.purpose,35,0.73,ink)
-    paragraph(1024,343,"Possible benefit: "..current.benefit,35,0.72,teal)
-    paragraph(1024,283,"Check: "..current.uncertainty,35,0.72,muted)
+    paragraph(205,401,current.purpose,31,0.73,ink)
+    paragraph(205,343,"Possible benefit: "..current.benefit,31,0.72,ink)
+    paragraph(205,283,"Check: "..current.uncertainty,31,0.72,muted)
     if current.requires then
       local source=find_card(current.requires)
-      label(1024,235,"Opened by "..source.title,0.72,amber)
+      label(205,235,"Opened by "..source.title,0.72,ink)
     end
     if s.chosen[current.id] and current.cadence=="once" and s.when[current.id]<s.round then
-      label(1024,205,"Completed in an earlier chapter",0.72,muted)
+      label(205,205,"Completed in an earlier chapter",0.72,muted)
     elseif s.chosen[current.id] then
-      button(1024,205,260,47,"RELEASE COMMITMENT",function() sim.drop(s,current); render(self) end)
+      button(205,205,260,47,"RELEASE COMMITMENT",function() sim.drop(s,current); render(self) end)
     elseif sim.available(s,current) then
-      button(1024,205,260,47,"TAKE THIS PATH",function()
+      button(205,205,260,47,"TAKE THIS PATH",function()
         sim.choose(s,current)
         self.focus_title="RELEASE COMMITMENT"
         render(self)
       end)
     elseif current.round>s.round then
-      label(1024,205,"Opens in chapter "..current.round,0.75,amber)
+      label(205,205,"Opens in chapter "..current.round,0.75,muted)
     else
       local source=find_card(current.requires)
-      label(1024,205,"First choose "..source.title,0.73,amber)
+      label(205,205,"First choose "..source.title,0.73,muted)
     end
     if current.priority and s.priorities[current.priority] then
-      label(1024,157,"Relates to your chosen priority",0.72,teal)
+      label(205,157,"Relates to your chosen priority",0.72,teal)
     end
   else
-    label(1024,506,"Choose a place",0.96,ink)
-    paragraph(1024,455,"Each place has a time cost. Follow the connecting lines to open new routes.",35,0.76,muted)
-    paragraph(1024,350,"Weekly actions continue. One-time actions use hours only in their chosen chapter.",35,0.74,muted)
+    label(205,520,"Choose a place",1.02,ink)
+    paragraph(205,466,"Select a building to see its time cost and the routes it can open.",31,0.76,ink)
+    paragraph(205,358,"Weekly actions continue. One-time actions use hours only in their chosen chapter.",31,0.74,muted)
     local _,effort_note=sim.effort_status(s)
-    paragraph(1024,245,"Effort check: "..effort_note,35,0.73,muted)
-    label(1024,143,"Arrows + Enter explore; Esc closes a card.",0.71,muted)
+    paragraph(205,251,"Effort check: "..effort_note,31,0.73,muted)
+    label(205,159,"Arrows + Enter explore; Esc closes.",0.69,muted)
   end
   box(640,73,1210,108,panel)
   paragraph(366,101,s.message,53,0.76,sim.overloaded(s) and red or ink)
@@ -309,8 +286,8 @@ render=function(self)
   end
   if self.finished then
     clear()
-    box(640,360,1280,720,bg)
-    label(640,661,"YOUR SEMESTER PLAN",1.25,teal)
+    box(640,360,1280,720,vmath.vector4(0.85,0.93,0.96,1))
+    label(640,661,"YOUR SEMESTER PLAN",1.25,ink)
     label(640,626,"Example busy-week plan  |  "..(self.plan_page==1 and "1 of 2: commitments" or "2 of 2: priority check"),0.72,muted)
     if self.plan_page==1 then
       box(640,553,1160,83,panel)
@@ -361,7 +338,7 @@ render=function(self)
       label(640,108,"A chosen priority is an intention, not proof that time was set aside for it.",0.73,muted)
       button(350,55,220,44,"BACK TO PLAN",function() self.plan_page=1; render(self) end)
       button(640,55,220,44,"REVISE MAP",function() self.finished=false; render(self) end)
-      button(930,55,220,44,"PLAY AGAIN",function() self.state=sim.new(); self.finished=false; render(self) end)
+      button(930,55,220,44,"PLAY AGAIN",function() self.state=sim.new(); self.finished=false; self.welcome=true; self.focus_title="BEGIN PLANNING"; render(self) end)
     end
   end
   focus_outline(self)
@@ -370,15 +347,14 @@ end
 function init(self)
   msg.post(".","acquire_input_focus")
   self.state=sim.new()
+  self.welcome=true
   self.finished=false
   self.plan_page=1
-  self.setup_page=1
   self.event_open=false
-  self.editing_event=false
   self.stress_open=false
   self.focus=1
   self.keyboard_focus=true
-  self.focus_title=content.priorities[1]
+  self.focus_title="BEGIN PLANNING"
   render(self)
 end
 function on_input(self,action_id,action)
@@ -417,13 +393,8 @@ function on_input(self,action_id,action)
       return true
     end
   elseif action_id==hash("back") and action.pressed then
-    if self.event_open then
-      if self.editing_event then self.state.pending_event=nil
-      else sim.resolve_event(self.state,false) end
-      self.event_open=false
-      self.editing_event=false
+    if self.event_open then self.event_open=false
     elseif self.stress_open then self.stress_open=false
-    elseif self.state.round==0 and self.setup_page==2 then self.setup_page=1
     else self.state.selected=nil end
     render(self); return true
   end

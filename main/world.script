@@ -1,19 +1,22 @@
 -- Small procedural 3D atlas. Vertices have real x/y/z positions; the material
 -- projects elevation diagonally so the map and GUI labels share coordinates.
 local positions = {
-  {145,455},{326,455},{507,455},{688,455},
-  {145,327},{326,327},{507,327},{688,327},
-  {145,199},{326,199},{507,199},{688,199},
+  {465,500},{650,500},{835,500},{1020,500},
+  {465,355},{650,355},{835,355},{1020,355},
+  {465,210},{650,210},{835,210},{1020,210},
 }
 local links = {{1,7},{2,8},{2,9},{6,12}}
 local available_round={1,1,1,1,1,1,2,2,2,2,3,3}
 local colors = {
-  background={0.055,0.09,0.15,1}, floor={0.09,0.14,0.20,1},
-  grid={0.15,0.22,0.29,1}, closed={0.19,0.28,0.36,1},
-  open={0.55,0.39,0.19,1}, open_top={0.77,0.53,0.25,1},
-  chosen={0.12,0.43,0.43,1}, chosen_top={0.20,0.64,0.60,1},
-  locked={0.13,0.19,0.25,1}, locked_top={0.18,0.25,0.32,1},
-  route={0.27,0.41,0.49,1}, active_route={0.24,0.75,0.67,1},
+  sky={0.67,0.85,0.95,1}, island_side={0.23,0.50,0.36,1},
+  grass={0.40,0.69,0.45,1}, grass_light={0.49,0.75,0.48,1},
+  road={0.25,0.34,0.40,1}, marking={0.92,0.94,0.85,1},
+  trunk={0.37,0.28,0.22,1}, tree={0.12,0.48,0.32,1}, tree_light={0.22,0.61,0.36,1},
+  closed={0.50,0.60,0.63,1}, open={0.70,0.57,0.41,1},
+  open_top={0.95,0.73,0.36,1}, chosen={0.12,0.31,0.58,1},
+  chosen_top={0.21,0.45,0.81,1}, locked={0.40,0.51,0.56,1},
+  locked_top={0.58,0.68,0.70,1}, route={0.41,0.54,0.58,1},
+  active_route={0.10,0.35,0.80,1},
 }
 
 local function vertex(list,x,y,z,c)
@@ -30,6 +33,15 @@ end
 local function flat_box(list,x,y,w,h,z,color)
   quad(list,{x-w/2,y-h/2,z},{x+w/2,y-h/2,z},
     {x+w/2,y+h/2,z},{x-w/2,y+h/2,z},color)
+end
+local function ellipse(list,x,y,rx,ry,z,color)
+  local center={x,y,z}
+  for i=0,31 do
+    local a=i*math.pi/16
+    local b=(i+1)*math.pi/16
+    triangle(list,center,{x+math.cos(a)*rx,y+math.sin(a)*ry,z},
+      {x+math.cos(b)*rx,y+math.sin(b)*ry,z},color)
+  end
 end
 local function segment(list,x1,y1,x2,y2,width,z,color,progress)
   progress=progress or 1
@@ -51,11 +63,17 @@ local function diamond(list,x,y,z,half_w,half_h,color)
   return left,top,right,bottom
 end
 local function platform(list,x,y,height,body,top_color)
-  local left,_,right,bottom=diamond(list,x,y,height,77,46,top_color)
-  local bx,by=x-height*0.40,y-height*0.55
-  local base_left={bx-77,by,0}; local base_right={bx+77,by,0}; local base_bottom={bx,by-46,0}
+  local top_z=height+5
+  local left,_,right,bottom=diamond(list,x,y,top_z,77,46,top_color)
+  local bx,by=x-top_z*0.40,y-top_z*0.55
+  local base_left={bx-77,by,5}; local base_right={bx+77,by,5}; local base_bottom={bx,by-46,5}
   quad(list,left,base_left,base_bottom,bottom,body)
   quad(list,bottom,base_bottom,base_right,right,body)
+end
+local function tree(list,x,y)
+  flat_box(list,x,y-9,7,24,5,colors.trunk)
+  diamond(list,x,y+12,15,19,22,colors.tree)
+  diamond(list,x-5,y+18,17,11,12,colors.tree_light)
 end
 local function upload(self,vertices)
   local buf=buffer.create(#vertices,{
@@ -74,19 +92,28 @@ local function upload(self,vertices)
 end
 local function draw(self)
   local verts={}
-  flat_box(verts,640,360,1280,720,0,colors.background)
-  flat_box(verts,416,328,773,464,1,colors.floor)
-  -- Chapter lanes provide a sense of progress through the semester.
-  for row=1,3 do
-    local y=positions[(row-1)*4+1][2]
-    segment(verts,70,y,762,y,2,2,colors.grid)
+  flat_box(verts,640,360,1280,720,0,colors.sky)
+  ellipse(verts,785,332,565,300,1,colors.island_side)
+  ellipse(verts,785,352,565,300,2,colors.grass)
+  ellipse(verts,810,348,490,245,2.1,colors.grass_light)
+  flat_box(verts,760,425,910,34,3,colors.road)
+  flat_box(verts,760,280,910,34,3,colors.road)
+  flat_box(verts,558,352,30,388,3,colors.road)
+  flat_box(verts,928,352,30,388,3,colors.road)
+  for i=1,8 do
+    flat_box(verts,320+i*95,425,42,3,3.2,colors.marking)
+    flat_box(verts,320+i*95,280,42,3,3.2,colors.marking)
+  end
+  for _,xy in ipairs({{370,560},{555,565},{745,570},{945,570},{1135,540},
+    {1185,385},{1170,205},{995,130},{775,125},{555,132},{362,225}}) do
+    tree(verts,xy[1],xy[2])
   end
   for _,link in ipairs(links) do
     local a,b=link[1],link[2]
     local x1,y1=positions[a][1],positions[a][2]
     local x2,y2=positions[b][1],positions[b][2]
     local active=self.chosen[a]
-    segment(verts,x1,y1,x2,y2,active and 8 or 4,3,
+    segment(verts,x1,y1,x2,y2,active and 8 or 4,4,
       active and colors.active_route or colors.route,
       active and self.route_progress[a] or 1)
   end
@@ -116,7 +143,7 @@ function update(self,dt)
     end
     local chosen=self.chosen[i]
     local open=available_round[i]<=self.round and (not self.required[i] or self.chosen[self.required[i]])
-    local target=(chosen and 31 or open and 20 or 9)+(i==self.selected and 5 or 0)
+    local target=(chosen and 54 or open and 39 or 18)+(i==self.selected and 6 or 0)
     if math.abs(self.heights[i]-target)>0.01 then
       local step=dt*68
       self.heights[i]=self.heights[i]+math.max(-step,math.min(step,target-self.heights[i]))

@@ -1,29 +1,29 @@
 local content = require "main.content"
 local scenarios = require "main.scenarios"
 local M = {}
+local session_counter=0
 local function has(state, id) return state.chosen[id] == true end
 function M.new()
-  return {round=0, chosen={}, when={}, hours_override={}, priorities={}, base_cap=20, cap=20, energy_setting=2, selected=nil, message="Choose two priorities to begin.", variability=3, risks={shift=false,deadline=false}, seed=2027, rng=2027, pending_event=nil, current_event=nil, surprise_loss=0}
+  session_counter=session_counter+1
+  local seed=((os.time()+session_counter*7919)%2147483646)+1
+  return {round=0, chosen={}, when={}, hours_override={}, priorities={}, base_cap=20, cap=20, energy_setting=2, selected=nil, message="Choose two priorities to begin.", seed=seed, rng=seed, current_event=nil, surprise_loss=0}
 end
 local function next_random(s)
   s.rng=(s.rng*16807)%2147483647
   return s.rng/2147483647
 end
-local function event_weight(s,event)
-  return event.risk and s.risks[event.risk] and 3 or 1
-end
 local function event_eligible(s,event)
-  return event.id~="shift" or s.risks.shift or (s.chosen and has(s,"job"))
+  return event.id~="shift" or (s.chosen and has(s,"job"))
 end
-local function draw_event(s,exclude)
+local function draw_event(s)
   local total=0
   for _,event in ipairs(scenarios.events) do
-    if event.id~=exclude and event_eligible(s,event) then total=total+event_weight(s,event) end
+    if event_eligible(s,event) then total=total+1 end
   end
   local pick=next_random(s)*total
   for _,event in ipairs(scenarios.events) do
-    if event.id~=exclude and event_eligible(s,event) then
-      pick=pick-event_weight(s,event)
+    if event_eligible(s,event) then
+      pick=pick-1
       if pick<0 then
         local hours=event.min+math.floor(next_random(s)*(event.max-event.min+1))
         return {id=event.id,title=event.title,description=event.description,min=event.min,max=event.max,hours=hours}
@@ -31,43 +31,8 @@ local function draw_event(s,exclude)
     end
   end
 end
-function M.set_seed(s,delta)
-  s.seed=math.max(1,math.min(999999,s.seed+delta))
-  s.rng=s.seed
-end
 function M.baseline_cap(s)
   return math.max(0,s.base_cap-({0,5,7})[math.max(1,s.round)])
-end
-function M.prepare_event(s)
-  s.pending_event=nil
-  if scenarios.frequencies[s.variability].chance==0 then return false end
-  if next_random(s)<scenarios.frequencies[s.variability].chance then
-    s.pending_event=draw_event(s)
-    return true
-  end
-  return false
-end
-function M.replace_event(s)
-  if s.pending_event then s.pending_event=draw_event(s,s.pending_event.id) end
-end
-function M.adjust_event_hours(s,delta)
-  local event=s.pending_event
-  if event then event.hours=math.max(event.min,math.min(event.max,event.hours+delta)) end
-end
-function M.resolve_event(s,apply)
-  local event=s.pending_event
-  if not event then return end
-  if apply then
-    s.current_event=event
-    s.surprise_loss=event.hours
-    s.message=event.title.." uses "..event.hours.." extra flexible hours. Revise commitments if this week is crowded."
-  else
-    s.current_event=nil
-    s.surprise_loss=0
-    s.message="Surprise dismissed. Using the fixed example week only; check your actual calendar."
-  end
-  s.cap=math.max(0,M.baseline_cap(s)-s.surprise_loss)
-  s.pending_event=nil
 end
 function M.recovery(s)
   local best
@@ -81,21 +46,19 @@ function M.recovery(s)
   return "Compare real dates and priorities. Shorten a chosen activity only if that is feasible; keep fixed duties intact."
 end
 function M.stress_test(s)
-  local sample={rng=s.seed+s.round*7919,risks=s.risks,chosen=s.chosen}
-  local chance=scenarios.frequencies[s.variability].chance
+  local sample={rng=(s.seed+s.round*7919)%2147483646+1,chosen=s.chosen}
   local baseline=M.baseline_cap(s)
   local planned=M.hours(s)
   local over=0
   local lowest,highest=math.huge,-math.huge
   for _=1,100 do
-    local loss=0
-    if next_random(sample)<chance then loss=draw_event(sample).hours end
+    local loss=draw_event(sample).hours
     local left=math.max(0,baseline-loss)-planned
     lowest=math.min(lowest,left)
     highest=math.max(highest,left)
     if left<0 then over=over+1 end
   end
-  return {over=over,lowest=lowest,highest=highest,baseline=baseline,planned=planned,chance=chance,recovery=M.recovery(s)}
+  return {over=over,lowest=lowest,highest=highest,baseline=baseline,planned=planned,recovery=M.recovery(s)}
 end
 function M.card_hours(s,card)
   return s.hours_override[card.id] or card.hours
@@ -175,7 +138,12 @@ function M.advance(s)
   s.cap=M.baseline_cap(s)
   s.selected=nil
   s.message=content.events[s.round].title..": "..content.events[s.round].text.." Available this week: "..s.cap.." h."
-  if s.round>1 then M.prepare_event(s) end
+  if s.round>1 then
+    s.current_event=draw_event(s)
+    s.surprise_loss=s.current_event.hours
+    s.cap=math.max(0,M.baseline_cap(s)-s.surprise_loss)
+    s.message=s.current_event.title.." uses "..s.surprise_loss.." extra flexible hours this week. Revise if crowded."
+  end
 end
 function M.overloaded(s) return M.hours(s)>s.cap end
 

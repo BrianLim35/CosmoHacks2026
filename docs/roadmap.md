@@ -17,11 +17,11 @@ Current baseline: a locally tested Defold/HTML5 prototype with three chapters, 1
 - The map uses an orthographic 3D mesh with different elevations and text status for locked, open, and chosen destinations. It remains a compact semester map, with original procedural geometry rather than external art.
 - An end-to-end browser playthrough reached both plan pages. Keyboard focus moved to a card action, Enter selected it, and the final review reflected that choice. A public hosted build and independent playtest remain later tasks.
 
-## 3. Surprise scenario stress test — implemented
+## 3. Surprise scenario stress test — implemented and revised
 
-- The setup asks for a fictional event frequency, optional shift/deadline risks, and a reproducible seed. No sensitive details are entered or stored.
-- Midterms and late semester can draw an extra event. The player can edit its hours, replace it, apply it, or use the fixed example week. The applied event changes available time and can require revision before advancing.
-- A local 100-week stress test reports sampled overload count and remaining-hour range, states its assumptions, and offers a recovery action. It explicitly says the sample is not a real-world probability.
+- Each playthrough gets an internal random seed. No sensitive details are entered or stored for surprises.
+- Midterms and late semester automatically draw and apply an eligible extra event. The player sees its cost and responds by revising commitments on the map; the event cannot be chosen or dismissed.
+- A local 100-week stress test draws one eligible event per sample, reports sampled overload count and remaining-hour range, states its assumptions, and offers a recovery action. It explicitly says the sample is not a real-world probability.
 - The event library and sampling rules are documented in [scenario assumptions](scenario-assumptions.md). A user playtest and calibration are still needed before any predictive claim.
 
 ### Optional later AI layer
@@ -38,7 +38,7 @@ An AI service may phrase an event or suggest a realistic recovery option using o
 
 ## 5. Polish, integrations, and public build
 
-- Improve visuals and sound without obscuring costs, choices, or explanations.
+- A scene-led campus UI with an introductory hero, bright procedural world, compact planning cards, chapter HUD, and surprise overlay has been implemented. Improve visuals and sound further without obscuring costs, choices, or explanations.
 - Bundle HTML5, host it, and verify a complete playthrough in a clean browser.
 - Consider Momen only if an optional companion adds value beyond the in-game plan. Consider GradBuddy only if verified API documentation supports a relevant feature; no sponsor eligibility is claimed until it works.
 - **Done when:** a judge can use the public link without setup and all external tools/assets are documented.
