@@ -7,7 +7,7 @@ local LINES = {
   "MOVE  W A S D or arrow keys. Or click the ground to walk there.",
   "CAMERA  Q and E turn the view.",
   "ENTER A PLACE  Walk to a door and press Enter or F, or click its sign.",
-  "MENUS  Number keys or the bar below. Tab or Up/Down moves focus, Enter selects, Esc goes back to the campus.",
+  "MENUS  Number keys or the bar below. Tab or Up/Down moves focus, Enter selects, Esc goes back one step.",
   "",
   "Your real tasks and the fictional story are kept separate. The coloured mode label at the top shows which one you are using.",
   "All game numbers are illustrative. Progress is self-reported and is not checked.",

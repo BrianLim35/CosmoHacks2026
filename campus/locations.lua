@@ -67,7 +67,7 @@ M.list = {
     npc = { name = "Mr Okafor", role = "Careers adviser", greeting = "One small application step this week beats a perfect plan next month.", shirt = { 0.20, 0.55, 0.55, 1 } },
   },
   {
-    id = "work", name = "Campus Café", style = "cafe",
+    id = "work", name = "Campus Cafe", style = "cafe",
     purpose = "Part-time shifts and employment commitments.",
     x = 14, z = 27, w = 9, d = 8, h = 5, door = "-z",
     wall = { 0.98, 0.93, 0.84, 1 }, roof = { 0.33, 0.68, 0.52, 1 },
