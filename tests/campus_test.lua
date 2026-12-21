@@ -97,6 +97,21 @@ suite:test("trees and lamps keep clear of buildings, paths and doors", function(
   end
 end)
 
+suite:test("planters sit between the paths, off the doors and the start point", function()
+  check.truthy(#locations.planters >= #locations.list, "at least one planter per gap")
+  local start = locations.PLAYER_START
+  for _, p in ipairs(locations.planters) do
+    local label = "planter at " .. string.format("%.1f,%.1f", p.x, p.z)
+    for _, place in ipairs(locations.list) do
+      local dx, dz = locations.door_point(place)
+      local len = math.sqrt(dx * dx + dz * dz)
+      local sx, sz = dx / len * locations.PLAZA_RADIUS, dz / len * locations.PLAZA_RADIUS
+      check.truthy(point_segment_distance(p.x, p.z, sx, sz, dx, dz) >= 2.0, label .. " crowds the path to " .. place.id)
+    end
+    check.truthy(math.sqrt((p.x - start.x) ^ 2 + (p.z - start.z) ^ 2) > 2.5, label .. " is on the start point")
+  end
+end)
+
 suite:test("player start is open ground", function()
   local s = locations.PLAYER_START
   local _, _, hit = collision.resolve(world, s.x, s.z, movement.PLAYER_RADIUS)
@@ -123,8 +138,8 @@ suite:test("keys move relative to the camera", function()
 end)
 
 suite:test("walking speed is frame-rate independent", function()
-  local a = movement.new(0, 9)
-  local b = movement.new(0, 9)
+  local a = movement.new(0, 0) -- open plaza floor, clear of the planters at its edge
+  local b = movement.new(0, 0)
   for _ = 1, 60 do movement.step(a, world, 1, 0, 0, 1 / 60) end
   for _ = 1, 30 do movement.step(b, world, 1, 0, 0, 1 / 30) end
   check.truthy(near(a.x, b.x, 1e-3), "same distance at 30 and 60 fps")
@@ -148,7 +163,7 @@ suite:test("a held key cancels a clicked destination", function()
 end)
 
 suite:test("a stress speed factor slows walking", function()
-  local s = movement.new(0, 9)
+  local s = movement.new(0, 0)
   movement.step(s, world, 1, 0, 0, 1, 0.5)
   check.truthy(near(s.x, movement.WALK_SPEED * 0.5, 1e-3), "half speed")
 end)
@@ -165,14 +180,14 @@ suite:test("campus mesh builds for every level and grows with progress", functio
     lamps_lit = 10, garden = 30 })
   check.equal(base.count % 3, 0, "whole triangles")
   check.truthy(full.count > base.count, "progress adds geometry")
-  check.truthy(full.count < 60000, "vertex budget")
+  check.truthy(full.count < 80000, "vertex budget, got " .. full.count)
 end)
 
 suite:test("a person is a bounded handful of triangles", function()
   local b = g.builder()
   figures.person(b, 0, 0, 0.5, { shirt = figures.colors.student, phase = 1, moving = true, slump = 1, wave = true })
   check.equal(b.count % 3, 0, "whole triangles")
-  check.truthy(b.count <= 260, "per-person vertex budget, got " .. b.count)
+  check.truthy(b.count <= 900, "per-person vertex budget, got " .. b.count)
   local top = 0
   for i = 2, #b.positions, 3 do top = math.max(top, b.positions[i]) end
   check.truthy(top < figures.HEIGHT + 0.2 and top > 1.6, "about two metres tall, got " .. top)

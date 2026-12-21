@@ -143,4 +143,30 @@ M.lamps = {
   { -18, 2 }, { 18, 2 }, { -6, 16 }, { 6, 16 },
 }
 
+-- Planters ring the plaza in the gaps between the paths. They are scenery that
+-- also blocks movement (campus/collision.lua), placed by angle so the layout of
+-- places, paths and doors is untouched. Wide gaps get two planters, so the
+-- student's starting point on the south side is flanked rather than blocked.
+M.PLANTER_RADIUS_FROM_CENTRE = M.PLAZA_RADIUS + 0.9
+do
+  local angles = {}
+  for _, place in ipairs(M.list) do
+    local x, z = M.door_point(place)
+    angles[#angles + 1] = math.atan2(z, x)
+  end
+  table.sort(angles)
+  M.planters = {}
+  for i, a in ipairs(angles) do
+    local b = angles[i % #angles + 1]
+    if b <= a then b = b + math.pi * 2 end
+    local gap = b - a
+    local spots = gap > math.rad(60) and { a + gap * 0.28, a + gap * 0.72 } or { a + gap * 0.5 }
+    for _, angle in ipairs(spots) do
+      local r = M.PLANTER_RADIUS_FROM_CENTRE
+      -- yaw makes the planter's long side run along the plaza's edge
+      M.planters[#M.planters + 1] = { x = math.cos(angle) * r, z = math.sin(angle) * r, yaw = math.atan2(-math.sin(angle), math.cos(angle)) + math.pi / 2 }
+    end
+  end
+end
+
 return M

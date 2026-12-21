@@ -10,7 +10,7 @@ local figures = require "campus.figures"
 local geometry = require "campus.geometry"
 local mesh_buffer = require "campus.mesh_buffer"
 
-local CAPACITY = 300 * (#locations.list + 2)
+local CAPACITY = 900 * (#locations.list + 2)
 local WAVE_DISTANCE = 5
 local IDLE_BOB = 0.025
 
@@ -29,7 +29,7 @@ function init(self)
   self.npcs = {}
   for i, place in ipairs(locations.list) do
     local x, z, yaw = locations.npc_point(place)
-    self.npcs[i] = { id = place.id, x = x, z = z, yaw = yaw, shirt = place.npc.shirt, phase = i * 1.7 }
+    self.npcs[i] = { id = place.id, x = x, z = z, yaw = yaw, shirt = place.npc.shirt, phase = i * 1.7, look = (i % (#figures.looks - 1)) + 2 }
   end
 end
 
@@ -66,7 +66,7 @@ function update(self, dt)
     local alert = shared.npc.alert[npc.id]
     local yaw = npc.yaw
     if near or alert then yaw = math.atan2(p.x - npc.x, p.z - npc.z) end
-    figures.person(b, npc.x, npc.z, yaw, { shirt = npc.shirt, phase = npc.phase, moving = false,
+    figures.person(b, npc.x, npc.z, yaw, { shirt = npc.shirt, look = npc.look, phase = npc.phase, moving = false,
       wave = (near or alert) and not calm, bounce = calm and 0 or math.sin(npc.phase * 0.7) * IDLE_BOB })
   end
   mesh_buffer.upload(self.mesh_path, self.target, b, bounds())

@@ -10,6 +10,9 @@ local TURN_RATE = 7.0
 local TURN_STEP = math.pi / 4
 local UP = vmath.vector3(0, 1, 0)
 local CAMERA_ID = hash("campus_camera")
+-- With a panel open on the right the student is kept in the visible left part:
+-- the camera looks a few metres to the student's screen-right.
+local PANEL_SHIFT = 5.5
 
 local function approach(current, target, rate, dt)
   return current + (target - current) * math.min(1, rate * dt)
@@ -19,6 +22,7 @@ function init(self)
   local start = locations.PLAYER_START
   self.x, self.z = start.x, start.z
   self.yaw, self.target_yaw = 0, 0
+  self.shift = 0
   msg.post("@render:", "use_camera_projection")
 end
 
@@ -39,10 +43,15 @@ function update(self, dt)
   end
   view.yaw = self.target_yaw
 
-  local ex, ey, ez = view.eye(self.x, view.TARGET_HEIGHT, self.z, self.yaw, view.PITCH, view.DISTANCE)
+  local want = shared.camera.panel and PANEL_SHIFT or 0
+  self.shift = instant and want or approach(self.shift, want, TURN_RATE, dt)
+  -- screen-right on the ground for the current yaw (see view.eye)
+  local tx = self.x + math.cos(self.yaw) * self.shift
+  local tz = self.z - math.sin(self.yaw) * self.shift
+  local ex, ey, ez = view.eye(tx, view.TARGET_HEIGHT, tz, self.yaw, view.PITCH, view.DISTANCE)
   local w, h = window.get_size()
   local aspect = (h > 0) and (w / h) or (16 / 9)
-  local view_matrix = vmath.matrix4_look_at(vmath.vector3(ex, ey, ez), vmath.vector3(self.x, view.TARGET_HEIGHT, self.z), UP)
+  local view_matrix = vmath.matrix4_look_at(vmath.vector3(ex, ey, ez), vmath.vector3(tx, view.TARGET_HEIGHT, tz), UP)
   local projection = vmath.matrix4_perspective(view.FOV, aspect, view.NEAR, view.FAR)
   view.view, view.projection = view_matrix, projection
   view.view_projection = projection * view_matrix

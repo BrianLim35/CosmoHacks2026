@@ -381,6 +381,7 @@ end
 
 render = function(self)
   local ui = self.ui
+  shared.camera.panel = self.screen ~= nil
   ui:clear()
   top_bar(self)
   if self.screen then panel(self) end

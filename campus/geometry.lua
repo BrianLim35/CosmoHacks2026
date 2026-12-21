@@ -13,11 +13,16 @@ function M.builder()
   return { positions = {}, colors = {}, count = 0 }
 end
 
+-- Warm sunlight on lit faces, cool sky-tinted light in shade, and a little
+-- less light under overhangs. Colours stay inside 0..1.
 function M.shade(color, nx, ny, nz)
   local d = nx * LIGHT_X + ny * LIGHT_Y + nz * LIGHT_Z
   if d < 0 then d = 0 end
-  local k = AMBIENT + DIFFUSE * d
-  return color[1] * k, color[2] * k, color[3] * k, color[4] or 1
+  local k = AMBIENT + DIFFUSE * d + 0.05 * ny
+  local r = k * (0.95 + 0.07 * d)
+  local g = k * (0.97 + 0.03 * d)
+  local b = k * (1.03 - 0.07 * d)
+  return math.min(1, color[1] * r), math.min(1, color[2] * g), math.min(1, color[3] * b), color[4] or 1
 end
 
 local function push(b, x, y, z, r, g, bl, a)
@@ -215,6 +220,45 @@ function M.panel(b, face, plane, u, v, w, h, color, offset)
     local sign = face == "+z" and 1 or -1
     local z = plane + sign * offset
     M.quad(b, { u0, v0, z }, { u1, v0, z }, { u1, v1, z }, { u0, v1, z }, 0, 0, sign, color)
+  end
+end
+
+-- Rounded organic mass (tree canopy, shrub): a ring-stacked ellipsoid with a
+-- gentle deterministic wobble so no two look identical. `seed` varies the
+-- wobble; `top` tints the upper rings lighter than `color`.
+function M.blob(b, cx, cy, cz, rx, ry, rz, sides, color, top, seed)
+  top = top or color
+  seed = seed or 0
+  local rings = { { -1, 0 }, { -0.62, 0.78 }, { 0, 1 }, { 0.62, 0.8 }, { 1, 0 } }
+  local function point(ring, i)
+    local a = i / sides * math.pi * 2
+    local wobble = 1 + 0.1 * math.sin(a * 3 + seed) + 0.06 * math.sin(a * 5 + seed * 2.3)
+    local r = ring[2] * wobble
+    return { cx + math.cos(a) * rx * r, cy + ring[1] * ry, cz + math.sin(a) * rz * r }, a
+  end
+  for ri = 1, #rings - 1 do
+    local lo, hi = rings[ri], rings[ri + 1]
+    local mix = (ri - 1) / (#rings - 2)
+    local c = { color[1] + (top[1] - color[1]) * mix, color[2] + (top[2] - color[2]) * mix,
+      color[3] + (top[3] - color[3]) * mix, 1 }
+    for i = 0, sides - 1 do
+      local p1, a1 = point(lo, i)
+      local p2 = point(lo, i + 1)
+      local p3 = point(hi, i + 1)
+      local p4 = point(hi, i)
+      local am = a1 + math.pi / sides
+      local ny = (ri <= 2) and -0.2 or 0.7
+      if ri == 1 then ny = -0.5 elseif ri == #rings - 1 then ny = 0.9 end
+      local hx, hz = math.cos(am), math.sin(am)
+      if lo[2] == 0 then
+        auto_triangle(b, p3, p4, p1, hx, ny, hz, c) -- apex below: skip degenerate edge
+      elseif hi[2] == 0 then
+        auto_triangle(b, p1, p2, p3, hx, ny, hz, c)
+      else
+        auto_triangle(b, p1, p2, p3, hx, ny, hz, c)
+        auto_triangle(b, p1, p3, p4, hx, ny, hz, c)
+      end
+    end
   end
 end
 

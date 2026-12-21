@@ -5,12 +5,14 @@
 --   pose     written by the GUI from story state, read by actors
 --   npc      written by the GUI (alerts), read by actors
 --   settings written by the GUI from the save file
+--   camera   written by the GUI (a panel is open), read by the camera
 local M = {
   input = { x = 0, y = 0, target = nil, turn = 0 },
   player = { x = 0, z = 0, yaw = 0 },
   pose = { slump = 0, speed = 1, cheer = false },
   npc = { alert = {} },
   settings = { reduced_motion = false },
+  camera = { panel = false },
 }
 
 function M.stop()
