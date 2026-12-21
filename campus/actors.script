@@ -94,7 +94,7 @@ function update(self, dt)
     end
     self.last_slump = pose.slump
     draw(self, 1, p.x, p.z, p.yaw, { shirt = figures.colors.student, phase = p.phase, moving = p.moving,
-      slump = pose.slump, bounce = bounce })
+      slump = pose.slump, bounce = bounce, marker = true })
     dirty = true
   end
 

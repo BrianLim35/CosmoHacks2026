@@ -4,6 +4,7 @@
 local shared = require "campus.shared"
 local view = require "campus.view"
 local locations = require "campus.locations"
+local occlusion = require "campus.occlusion"
 
 local FOLLOW_RATE = 6.0
 local TURN_RATE = 7.0
@@ -13,6 +14,7 @@ local CAMERA_ID = hash("campus_camera")
 -- With a panel open on the right the student is kept in the visible left part:
 -- the camera looks a few metres to the student's screen-right.
 local PANEL_SHIFT = 5.5
+local ZOOM_STEP, ZOOM_MIN, ZOOM_MAX = 0.12, 0.6, 1.4
 
 local function approach(current, target, rate, dt)
   return current + (target - current) * math.min(1, rate * dt)
@@ -23,6 +25,9 @@ function init(self)
   self.x, self.z = start.x, start.z
   self.yaw, self.target_yaw = 0, 0
   self.shift = 0
+  self.zoom = 1
+  self.offset, self.offset_target = 0, 0
+  self.pitch, self.distance = view.PITCH, view.DISTANCE
   msg.post("@render:", "use_camera_projection")
 end
 
@@ -31,6 +36,10 @@ function update(self, dt)
   if input.turn ~= 0 then
     self.target_yaw = self.target_yaw + input.turn * TURN_STEP
     input.turn = 0
+  end
+  if input.zoom ~= 0 then
+    self.zoom = math.max(ZOOM_MIN, math.min(ZOOM_MAX, self.zoom + input.zoom * ZOOM_STEP))
+    input.zoom = 0
   end
   local instant = shared.settings.reduced_motion
   local p = shared.player
@@ -46,9 +55,23 @@ function update(self, dt)
   local want = shared.camera.panel and PANEL_SHIFT or 0
   self.shift = instant and want or approach(self.shift, want, TURN_RATE, dt)
   -- screen-right on the ground for the current yaw (see view.eye)
-  local tx = self.x + math.cos(self.yaw) * self.shift
-  local tz = self.z - math.sin(self.yaw) * self.shift
-  local ex, ey, ez = view.eye(tx, view.TARGET_HEIGHT, tz, self.yaw, view.PITCH, view.DISTANCE)
+  local tx = self.x + math.cos(self.yaw + self.offset) * self.shift
+  local tz = self.z - math.sin(self.yaw + self.offset) * self.shift
+  -- raise or draw in the camera when scenery would hide the student
+  local offset, want_pitch, want_distance = occlusion.solve_view(p.x, p.z, tx, tz, self.yaw, view.PITCH,
+    view.DISTANCE * self.zoom, self.offset_target)
+  self.offset_target = offset
+  if instant then
+    self.pitch, self.distance, self.offset = want_pitch, want_distance, offset
+  else
+    self.pitch = approach(self.pitch, want_pitch, TURN_RATE, dt)
+    self.distance = approach(self.distance, want_distance, TURN_RATE, dt)
+    self.offset = approach(self.offset, offset, TURN_RATE, dt)
+  end
+  -- controls stay relative to the picture on screen, so they follow the swing
+  view.yaw = self.target_yaw + self.offset
+  local yaw = self.yaw + self.offset
+  local ex, ey, ez = view.eye(tx, view.TARGET_HEIGHT, tz, yaw, self.pitch, self.distance)
   local w, h = window.get_size()
   local aspect = (h > 0) and (w / h) or (16 / 9)
   local view_matrix = vmath.matrix4_look_at(vmath.vector3(ex, ey, ez), vmath.vector3(tx, view.TARGET_HEIGHT, tz), UP)

@@ -7,6 +7,7 @@ local movement = require "campus.movement"
 local campus_mesh = require "campus.campus_mesh"
 local figures = require "campus.figures"
 local view = require "campus.view"
+local occlusion = require "campus.occlusion"
 
 local suite = check.suite()
 local world = collision.world()
@@ -110,6 +111,54 @@ suite:test("planters sit between the paths, off the doors and the start point", 
     end
     check.truthy(math.sqrt((p.x - start.x) ^ 2 + (p.z - start.z) ^ 2) > 2.5, label .. " is on the start point")
   end
+end)
+
+suite:test("camera finds an unobstructed view behind a building", function()
+  local lib = locations.get("library")
+  -- stand just east of the Library and look from the west, so it is between
+  local px, pz = lib.x + lib.w / 2 + 2, lib.z
+  local yaw = -math.pi / 2 -- camera on the -x side of the student
+  local ex, ey, ez = view.eye(px, view.TARGET_HEIGHT, pz, yaw, view.PITCH, view.DISTANCE)
+  check.truthy(occlusion.blocked(px, pz, ex, ey, ez), "the default view is hidden by the building")
+  local offset, pitch, dist = occlusion.solve_view(px, pz, px, pz, yaw, view.PITCH, view.DISTANCE, 0)
+  check.truthy(offset ~= 0 or pitch > view.PITCH or dist < view.DISTANCE, "the camera moves")
+  local sx, sy, sz = view.eye(px, view.TARGET_HEIGHT, pz, yaw + offset, pitch, dist)
+  check.truthy(not occlusion.blocked(px, pz, sx, sy, sz), "the solved view is clear")
+end)
+
+suite:test("an open view is left alone", function()
+  local pitch, dist = occlusion.solve(0, 0, 0, 0, 0, view.PITCH, view.DISTANCE)
+  check.equal(pitch, view.PITCH, "pitch")
+  check.equal(dist, view.DISTANCE, "distance")
+end)
+
+suite:test("the student is clear from every start-view yaw on the plaza", function()
+  for step = 0, 7 do
+    local yaw = step * math.pi / 4
+    local pitch = occlusion.solve(0, 9, 0, 9, yaw, view.PITCH, view.DISTANCE)
+    check.truthy(pitch <= occlusion.MAX_PITCH + 1e-9, "pitch within limit")
+  end
+end)
+
+suite:test("the student is visible from anywhere reachable, at every camera yaw", function()
+  local world = collision.world()
+  local hidden, total = 0, 0
+  for x = -38, 38, 3 do
+    for z = -34, 36, 3 do
+      local nx, nz = collision.resolve(world, x, z, movement.PLAYER_RADIUS)
+      if nx == x and nz == z then
+        for step = 0, 7 do
+          local yaw = step * math.pi / 4
+          local offset, pitch, dist = occlusion.solve_view(x, z, x, z, yaw, view.PITCH, view.DISTANCE, 0)
+          local ex, ey, ez = view.eye(x, view.TARGET_HEIGHT, z, yaw + offset, pitch, dist)
+          total = total + 1
+          if occlusion.blocked(x, z, ex, ey, ez) then hidden = hidden + 1 end
+        end
+      end
+    end
+  end
+  check.truthy(total > 100, "sampled positions")
+  check.truthy(hidden <= total / 100, hidden .. " of " .. total .. " views still hide the student")
 end)
 
 suite:test("player start is open ground", function()

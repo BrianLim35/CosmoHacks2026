@@ -11,7 +11,7 @@ local M = {}
 M.colors = {
   trousers = { 0.16, 0.23, 0.31, 1 }, skin = { 0.87, 0.66, 0.48, 1 },
   hair = { 0.20, 0.16, 0.17, 1 }, shadow = { 0.30, 0.37, 0.31, 1 },
-  student = { 0.17, 0.37, 0.85, 1 }, shoe = { 0.13, 0.14, 0.17, 1 }, eye = { 0.10, 0.10, 0.13, 1 },
+  student = { 0.17, 0.37, 0.85, 1 }, shoe = { 0.13, 0.14, 0.17, 1 }, marker = { 1.0, 0.82, 0.25, 1 }, eye = { 0.10, 0.10, 0.13, 1 },
 }
 
 -- Residents' variations: skin, hair, trousers.
@@ -64,6 +64,7 @@ function M.person(b, x, z, yaw, pose)
   local swing = pose.moving and math.sin(pose.phase) * 0.62 or 0
   local slump = pose.slump or 0
   local hip = HIP_Y + (pose.bounce or 0) + (pose.moving and math.abs(math.sin(pose.phase)) * 0.045 or 0)
+  if pose.marker then g.disc(b, x, 0.09, z, 0.82, 14, c.marker) end -- ring that picks the student out
   g.disc(b, x, 0.1, z, 0.5, 10, c.shadow, 0.42)
 
   -- legs: the knee bends as the leg lifts through its swing

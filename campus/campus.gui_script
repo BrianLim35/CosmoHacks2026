@@ -59,7 +59,7 @@ local A = {
   forward = hash("move_forward"), backward = hash("move_back"), strafe_left = hash("move_left"),
   strafe_right = hash("move_right"), turn_left = hash("turn_left"), turn_right = hash("turn_right"),
   interact = hash("interact"), tab = hash("tab"), text = hash("text"), backspace = hash("backspace"),
-  submit = hash("submit"),
+  submit = hash("submit"), zoom_in = hash("zoom_in"), zoom_out = hash("zoom_out"),
 }
 local NAV_KEYS = {}
 for i = 1, 9 do NAV_KEYS[hash("nav_" .. i)] = i end
@@ -341,7 +341,7 @@ local function top_bar(self)
   ui:box(470, theme.H - 25, 190, 32, chip)
   ui:text(470, theme.H - 25, real_mode and "YOUR REAL PLAN" or (story_mode and "STORY (FICTIONAL)" or "CAMPUS"),
     { font = "small", color = (real_mode or story_mode) and theme.white or theme.ink })
-  ui:text(theme.W - 20, theme.H - 25, "Q/E turn  |  Enter or F: go inside  |  Esc: back",
+  ui:text(theme.W - 20, theme.H - 25, "Q/E turn  |  Wheel or +/-: zoom  |  Enter or F: go inside  |  Esc: back",
     { pivot = gui.PIVOT_E, font = "small", color = theme.white })
   if self.toast then
     local width = self.screen and 700 or 1000
@@ -569,6 +569,8 @@ function on_input(self, action_id, action)
     if item then nav_action(self, item.id) end
   elseif action_id == A.back then
     if self.screen then back(self) end
+  elseif action_id == A.zoom_in or action_id == A.zoom_out then
+    if not self.screen then shared.input.zoom = action_id == A.zoom_in and -1 or 1 end
   elseif action_id == A.turn_left or action_id == A.turn_right then
     if not self.screen then shared.input.turn = action_id == A.turn_left and -1 or 1 end
   elseif action_id == A.tab or (self.screen and (action_id == A.up or action_id == A.down or action_id == A.left or action_id == A.right)) then

@@ -7,7 +7,7 @@
 --   settings written by the GUI from the save file
 --   camera   written by the GUI (a panel is open), read by the camera
 local M = {
-  input = { x = 0, y = 0, target = nil, turn = 0 },
+  input = { x = 0, y = 0, target = nil, turn = 0, zoom = 0 },
   player = { x = 0, z = 0, yaw = 0 },
   pose = { slump = 0, speed = 1, cheer = false },
   npc = { alert = {} },
@@ -16,7 +16,7 @@ local M = {
 }
 
 function M.stop()
-  M.input.x, M.input.y, M.input.target = 0, 0, nil
+  M.input.x, M.input.y, M.input.target, M.input.zoom = 0, 0, nil, 0
 end
 
 return M
