@@ -1,5 +1,6 @@
 local content = require "main.content"
 local sim = require "main.sim"
+local layout = require "main.atlas_layout"
 local ink = vmath.vector4(0.09,0.18,0.29,1)
 local muted = vmath.vector4(0.37,0.46,0.51,1)
 local bg = vmath.vector4(0.07,0.16,0.27,1)
@@ -73,9 +74,7 @@ local function left_paragraph(x,y,value,width,scale,color)
     gui.set_pivot(n,gui.PIVOT_W)
   end
 end
-local function position(i)
-  return 465+((i-1)%4)*185,500-math.floor((i-1)/4)*145
-end
+local position=layout.position
 local function find_card(id)
   for i,card in ipairs(content.cards) do if card.id==id then return card,i end end
 end
@@ -298,7 +297,7 @@ render=function(self)
     local sign=box(x,y+58,164,43,chosen and teal or open and panel or vmath.vector4(0.82,0.87,0.86,1))
     local hit=box(x,y,155,110,vmath.vector4(0,0,0,0))
     label(x,y+67,card.title,#card.title>17 and 0.66 or 0.73,chosen and white or open and ink or muted)
-    local status=chosen and (card.cadence=="once" and s.when[card.id]<s.round and "DONE" or "CHOSEN") or open and (sim.card_hours(s,card)..(card.cadence=="once" and " h ONCE" or " h / WEEK")) or card.round>s.round and ("CHAPTER "..card.round) or ("NEEDS "..card.requires)
+    local status=chosen and (card.cadence=="once" and s.when[card.id]<s.round and "DONE" or "CHOSEN") or open and (sim.card_hours(s,card)..(card.cadence=="once" and " h ONCE" or " h / WEEK")) or card.round>s.round and ("CHAPTER "..card.round) or layout.requirement_label(card)
     label(x,y+48,status,0.62,chosen and white or open and ink or muted)
     buttons[#buttons+1]={node=hit,fn=function() show_card(self,card) end,title=card.title,x=x,y=y,w=155,h=110}
   end

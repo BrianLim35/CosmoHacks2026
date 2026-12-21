@@ -1,12 +1,15 @@
 -- Small procedural 3D atlas. Vertices have real x/y/z positions; the material
 -- projects elevation diagonally so the map and GUI labels share coordinates.
-local positions = {
-  {465,500},{650,500},{835,500},{1020,500},
-  {465,355},{650,355},{835,355},{1020,355},
-  {465,210},{650,210},{835,210},{1020,210},
-}
-local links = {{1,7},{2,8},{2,9},{6,12}}
-local available_round={1,1,1,1,1,1,2,2,2,2,3,3}
+local layout = require "main.atlas_layout"
+local destinations = layout.destinations()
+local links = layout.links()
+local positions, available_round, required = {}, {}, {}
+for i, destination in ipairs(destinations) do
+  positions[i] = {destination.x, destination.y}
+  available_round[i] = destination.round
+  required[i] = destination.required
+end
+local destination_count = #destinations
 local colors = {
   sky={0.67,0.85,0.95,1}, island_side={0.23,0.50,0.36,1},
   grass={0.40,0.69,0.45,1}, grass_light={0.49,0.75,0.48,1},
@@ -155,7 +158,7 @@ local function draw(self)
   end
   for i,pos in ipairs(positions) do
     local chosen=self.chosen[i]
-    local open=available_round[i]<=self.round and (not self.required[i] or self.chosen[self.required[i]])
+    local open=available_round[i]<=self.round and (not required[i] or self.chosen[required[i]])
     local height=self.heights[i]
     local body=chosen and colors.chosen or open and colors.open or colors.locked
     local roof=chosen and colors.chosen_top or open and roofs[(i-1)%#roofs+1] or colors.locked_top
@@ -180,9 +183,9 @@ local function draw(self)
 end
 function init(self)
   self.mesh_resource=go.get("#world_mesh","vertices")
-  self.chosen={}; self.required={[7]=1,[8]=2,[9]=2,[12]=6}
+  self.chosen={}
   self.route_progress={}; self.heights={}; self.round=0; self.selected=0
-  for i=1,12 do self.heights[i]=9 end
+  for i=1,destination_count do self.heights[i]=9 end
   self.player_x,self.player_y=745,176
   self.target_x,self.target_y=745,176
   self.walk_time=0
@@ -205,13 +208,13 @@ function update(self,dt)
     self.draw_clock=0
     animating=true
   end
-  for i=1,12 do
+  for i=1,destination_count do
     if self.route_progress[i] and self.route_progress[i]<1 then
       self.route_progress[i]=math.min(1,self.route_progress[i]+dt*2)
       animating=true
     end
     local chosen=self.chosen[i]
-    local open=available_round[i]<=self.round and (not self.required[i] or self.chosen[self.required[i]])
+    local open=available_round[i]<=self.round and (not required[i] or self.chosen[required[i]])
     local target=(chosen and 54 or open and 39 or 18)+(i==self.selected and 6 or 0)
     if math.abs(self.heights[i]-target)>0.01 then
       local step=dt*68
@@ -223,7 +226,7 @@ function update(self,dt)
 end
 function on_message(self,message_id,message)
   if message_id==hash("atlas_state") then
-    for i=1,12 do
+    for i=1,destination_count do
       local now=message.mask % (2^i)>=2^(i-1)
       if now and not self.chosen[i] then self.route_progress[i]=0 end
       self.chosen[i]=now
