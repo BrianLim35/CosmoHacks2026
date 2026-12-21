@@ -11,7 +11,10 @@ local dates = require "planner.dates"
 local tasks = require "planner.tasks"
 local progress = require "planner.progress"
 local storage = require "save.storage"
+local story_sim = require "story.sim"
+local story_events = require "story.events"
 require "campus.planner_activities"
+require "campus.story_activities"
 
 local screens = {
   places = require "ui.screens.places",
@@ -25,11 +28,16 @@ local screens = {
   review = require "ui.screens.review",
   progress = require "ui.screens.progress",
   profile = require "ui.screens.profile",
+  story = require "ui.screens.story",
+  story_setup = require "ui.screens.story_setup",
+  story_event = require "ui.screens.story_event",
 }
 
 -- Screens that show or change the player's real plan (the mode chip says so).
 local REAL_SCREENS = { today = true, tasks = true, task = true, task_edit = true, week = true, review = true,
   progress = true, profile = true }
+-- Screens of the fictional story (purple "STORY (FICTIONAL)" chip).
+local STORY_SCREENS = { story = true, story_setup = true, story_event = true }
 
 -- Bottom navigation: always visible, number keys jump straight to an item.
 local NAV = {
@@ -37,6 +45,7 @@ local NAV = {
   { id = "today", label = "Today" },
   { id = "week", label = "Week" },
   { id = "places", label = "Places" },
+  { id = "story", label = "Story" },
   { id = "progress", label = "Progress" },
   { id = "profile", label = "Profile" },
   { id = "rehearsal", label = "Rehearsal" },
@@ -138,6 +147,22 @@ local function refresh_campus(self)
   self.badges.board = today_open > 0 and (today_open .. " today") or ""
 end
 
+-- The fictional student's stress shows in the campus figure; the resident
+-- with news waves until the player hears it.
+local function sync_story(self)
+  local story = self.data.story
+  local active = story and not story.finished
+  local pose = active and story_sim.pose(story) or { slump = 0, speed = 1 }
+  shared.pose.slump, shared.pose.speed = pose.slump, pose.speed
+  shared.npc.alert = {}
+  local pending = active and story_sim.pending_event(story)
+  if pending then
+    shared.npc.alert[pending.place] = true
+    local badge = self.badges[pending.place]
+    self.badges[pending.place] = (badge ~= "" and (badge .. " | ") or "") .. "! story"
+  end
+end
+
 local function save(self)
   self.data.settings.reduced_motion = shared.settings.reduced_motion
   if not storage.save(self.data) then
@@ -148,6 +173,7 @@ end
 local function changed(self)
   save(self)
   refresh_campus(self)
+  sync_story(self)
   render(self)
 end
 
@@ -239,6 +265,57 @@ local function context(self)
       close(self)
       msg.post(LOADER, "open_rehearsal")
     end,
+    open_root = function(screen, args)
+      self.screen, self.stack = nil, {}
+      open(self, screen, args)
+    end,
+    story_start = function(draft)
+      local story, reason = story_sim.new(draft, os.time())
+      if not story then return nil, reason end
+      self.data.story = story
+      toast(self, "A fictional fortnight begins for " .. story.profile.name .. ". Your real plan is untouched.")
+      self.screen, self.stack = nil, {}
+      open(self, "story")
+      changed(self)
+      return true
+    end,
+    story_work = function(task_id, hours)
+      local ok, reason = story_sim.work(self.data.story, task_id, hours)
+      toast(self, ok and nil or reason)
+      changed(self)
+    end,
+    story_recover = function(kind, place)
+      local ok, reason = story_sim.recover(self.data.story, kind, place)
+      toast(self, ok and ("Story: " .. story_sim.RECOVERY[kind].label .. ". Stress " .. story_sim.RECOVERY[kind].stress) or reason)
+      changed(self)
+    end,
+    story_resolve = function(id, place)
+      local ok, reason = story_sim.resolve(self.data.story, id, place)
+      toast(self, ok and "Story: sorted out." or reason)
+      changed(self)
+    end,
+    story_late = function()
+      local ok, reason = story_sim.work_late(self.data.story)
+      toast(self, ok and "Story: +2 h tonight. Tomorrow will be shorter." or reason)
+      changed(self)
+    end,
+    story_end_day = function()
+      local story = self.data.story
+      local notes = story_sim.end_day(story)
+      local pending = story_sim.pending_event(story)
+      local text = "Story: day " .. story.day .. ". " .. table.concat(notes, ". ")
+      if pending then
+        local place = locations.get(pending.place)
+        text = "Story: day " .. story.day .. ". " .. place.npc.name .. " at the " .. place.name .. " wants to talk."
+      end
+      toast(self, text)
+      changed(self)
+    end,
+    story_choose = function(option_id)
+      local option = story_sim.choose(self.data.story, option_id)
+      changed(self)
+      return option
+    end,
     toggle_reduced_motion = function()
       shared.settings.reduced_motion = not shared.settings.reduced_motion
       changed(self)
@@ -259,10 +336,11 @@ local function top_bar(self)
   local ui = self.ui
   ui:box(theme.W / 2, theme.H - theme.TOP_HEIGHT / 2, theme.W, theme.TOP_HEIGHT, theme.bar)
   ui:text(20, theme.H - 25, "THE OPPORTUNITY ATLAS", { pivot = gui.PIVOT_W, font = "head", color = theme.white })
-  local real_mode = REAL_SCREENS[self.screen]
-  ui:box(470, theme.H - 25, 190, 32, real_mode and theme.real or theme.panel_alt)
-  ui:text(470, theme.H - 25, real_mode and "YOUR REAL PLAN" or "CAMPUS", { font = "small",
-    color = real_mode and theme.white or theme.ink })
+  local real_mode, story_mode = REAL_SCREENS[self.screen], STORY_SCREENS[self.screen]
+  local chip = real_mode and theme.real or (story_mode and theme.story or theme.panel_alt)
+  ui:box(470, theme.H - 25, 190, 32, chip)
+  ui:text(470, theme.H - 25, real_mode and "YOUR REAL PLAN" or (story_mode and "STORY (FICTIONAL)" or "CAMPUS"),
+    { font = "small", color = (real_mode or story_mode) and theme.white or theme.ink })
   ui:text(theme.W - 20, theme.H - 25, "Q/E turn  |  Enter or F: go inside  |  Esc: back",
     { pivot = gui.PIVOT_E, font = "small", color = theme.white })
   if self.toast then
@@ -283,7 +361,7 @@ local function nav_bar(self)
   for i, item in ipairs(NAV) do
     local x = theme.W / 2 - total / 2 + w / 2 + (i - 1) * (w + 8)
     local current = (item.id == "campus" and not self.screen) or item.id == self.screen
-    ui:button(x, theme.NAV_HEIGHT / 2, w, 42, i .. "  " .. item.label, function() nav_action(self, item.id) end,
+    ui:button(x, theme.NAV_HEIGHT / 2, w, 42, i .. " " .. item.label, function() nav_action(self, item.id) end,
       { id = "nav:" .. item.id, style = current and "selected" or "secondary" })
   end
 end
@@ -379,7 +457,7 @@ function init(self)
   self.ui = widgets.new()
   self.stack = {}
   local notice
-  self.data, notice = storage.load()
+  self.data, notice = storage.load(story_sim.sanitize)
   shared.settings.reduced_motion = self.data.settings.reduced_motion
   self.ctx = context(self)
   self.held = {}
@@ -387,6 +465,7 @@ function init(self)
   self.doors = interactables()
   create_labels(self)
   refresh_campus(self)
+  sync_story(self)
   if notice then toast(self, notice) end
   render(self)
 end
