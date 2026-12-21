@@ -29,13 +29,12 @@ Current baseline: a locally tested Defold/HTML5 prototype with three chapters, 1
 
 An AI service may phrase an event or suggest a realistic recovery option using only approved event types and bounds. Validate its structured output before using it. Keep any secret key on a server, never in the Defold HTML5 client. A genuinely personalized forecast requires consented planned-versus-actual history, calibration, and playtesting; do not claim one from the first scenario generator.
 
-## 4. Real-life planning and student playtest
+## 4. Real-life planning and student playtest — in progress
 
-- Add a simple day/time check or export so the plan can reveal overlapping commitments, not just total hours.
-- Treat non-negotiable work, care, and required coursework as fixed constraints. Make the final plan editable or copyable.
-- Test with about five intended users if recruitment is possible. An optional anonymous Formaloo survey can ask what priority, tradeoff, overload risk, and next action they identified.
-- Record findings and change at least one mechanic based on observed confusion.
-- **Done when:** the plan is actionable and the evidence shows what students understood or missed.
+- Implemented: a seven-day, three-window weekly check. Players mark windows blocked by fixed class, work, or care duties and place chosen activities; conflicts and still-unplaced hours are reported. These three-hour windows are planning placeholders, not an exact calendar.
+- Implemented: an editable HTML5 plan panel that can be selected and copied into the player's notes. It includes chosen priorities, commitments, time-window assignments, conflicts, surprise reductions, tradeoffs, and next action. It stays local to the browser session.
+- Prepared a [five-student playtest guide](playtest-guide.md) with an optional anonymous Formaloo question set. Recruitment, actual responses, and a mechanic change based on observation are still pending.
+- **Done when:** about five intended users complete the playtest, their observed misunderstandings are recorded, and the game is revised from that evidence.
 
 ## 5. Polish, integrations, and public build
 

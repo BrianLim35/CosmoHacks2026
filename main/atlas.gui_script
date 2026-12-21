@@ -159,6 +159,84 @@ local function stress_screen(self)
   label(640,54,"Results stay stable within this playthrough; a new game generates a new sequence.",0.70,muted)
   focus_outline(self)
 end
+local function schedule_screen(self)
+  local s=self.state
+  local report=sim.schedule_report(s)
+  box(640,347,1210,565,panel)
+  label(640,597,"CHECK YOUR WEEK",1.15,ink)
+  label(640,568,"Mark fixed busy windows, then place your chosen activities. Click a window again to clear it.",0.72,muted)
+  box(210,345,292,420,white)
+  label(210,531,"CURRENT COMMITMENTS",0.75,ink)
+  local row=0
+  for _,card in ipairs(content.cards) do
+    if sim.active(s,card) then
+      row=row+1
+      local selected=self.schedule_card==card.id
+      local y=502-(row-1)*29
+      local n=box(210,y,268,26,selected and teal or panel)
+      label(210,y,card.title,0.64,selected and white or ink)
+      buttons[#buttons+1]={node=n,fn=function() self.schedule_card=card.id; self.fixed_mode=false; render(self) end,title=card.title,x=210,y=y,w=268,h=26}
+    end
+  end
+  if row==0 then paragraph(210,450,"Choose a place on the map first.",27,0.72,muted) end
+  for day=1,7 do label(459+(day-1)*105,530,sim.slot_day(day),0.68,ink) end
+  local conflicts={}
+  for _,issue in ipairs(report.conflicts) do conflicts[issue.slot]=true end
+  for window=1,3 do
+    local y=448-(window-1)*105
+    label(360,y,sim.slot_window(window),0.66,ink)
+    for day=1,7 do
+      local slot=(day-1)*3+window
+      local x=459+(day-1)*105
+      local occupied=report.occupancy[slot] or {}
+      local fixed=s.fixed_slots[slot]
+      local color=conflicts[slot] and red or fixed and amber or #occupied>0 and teal or white
+      local n=box(x,y,98,79,color)
+      label(x,y+15,fixed and "FIXED" or #occupied>0 and "PLANNED" or "OPEN",0.62,(color==teal or color==red) and white or ink)
+      local short=#occupied>0 and occupied[1]:sub(1,13) or "3 h window"
+      label(x,y-9,short,0.58,(color==teal or color==red) and white or ink)
+      if #occupied>1 then label(x,y-27,"+"..(#occupied-1).." MORE",0.55,white) end
+      buttons[#buttons+1]={node=n,fn=function()
+        if self.fixed_mode then sim.toggle_fixed_slot(s,slot)
+        elseif self.schedule_card then sim.toggle_slot(s,self.schedule_card,slot)
+        else self.schedule_note="Select a commitment on the left first." end
+        render(self)
+      end,title=sim.slot_label(slot),x=x,y=y,w=98,h=79}
+    end
+  end
+  label(640,174,#report.conflicts.." overlapping windows  |  "..report.missing_hours.." commitment hours still unplaced",0.78,#report.conflicts>0 and red or ink)
+  label(640,149,"Each window reserves 3 h. Fixed duties were already excluded from your flexible-hour estimate.",0.68,muted)
+  button(441,105,250,42,self.fixed_mode and "MARKING FIXED TIME" or "MARK FIXED TIME",function() self.fixed_mode=not self.fixed_mode; render(self) end,true,self.fixed_mode)
+  button(1059,105,230,42,self.schedule_return_to_plan and "BACK TO PLAN" or "BACK TO MAP",function()
+    self.schedule_open=false
+    if self.schedule_return_to_plan then self.finished=true end
+    render(self)
+  end)
+  label(640,73,self.schedule_note or "This is a rough week check; confirm real days, times, and split sessions.",0.69,muted)
+  focus_outline(self)
+end
+local function js_quote(value)
+  return '"'..value:gsub("\\","\\\\"):gsub('"','\\"'):gsub("\n","\\n"):gsub("\r","\\r")..'"'
+end
+local function open_editable_plan(self)
+  if not html5 or not html5.run then
+    self.copy_status="The editable text view is available in the HTML5 browser build."
+  else
+    local js="(function(){var old=document.getElementById('atlas-plan-editor');if(old)old.remove();"..
+      "var wrap=document.createElement('div');wrap.id='atlas-plan-editor';wrap.style.cssText='position:fixed;inset:0;background:rgba(8,22,36,.82);z-index:99999;display:flex;align-items:center;justify-content:center;font-family:sans-serif';"..
+      "var panel=document.createElement('div');panel.style.cssText='width:min(760px,90vw);height:min(610px,88vh);background:#fff9e8;padding:20px;box-sizing:border-box;display:flex;flex-direction:column;gap:10px;color:#172d49';"..
+      "var title=document.createElement('strong');title.textContent='Edit your semester plan';title.style.fontSize='22px';panel.appendChild(title);"..
+      "var note=document.createElement('div');note.textContent='Check real dates and hours, then select and copy the text into your notes.';panel.appendChild(note);"..
+      "var area=document.createElement('textarea');area.id='atlas-plan-text';area.value="..js_quote(sim.plan_text(self.state))..";area.style.cssText='flex:1;resize:vertical;font:14px/1.45 monospace;padding:12px;color:#172d49';panel.appendChild(area);"..
+      "var controls=document.createElement('div');controls.style.cssText='display:flex;gap:10px';"..
+      "var copy=document.createElement('button');copy.textContent='Select all text';copy.onclick=function(){area.focus();area.select();};controls.appendChild(copy);"..
+      "var close=document.createElement('button');close.textContent='Close';close.onclick=function(){wrap.remove();};controls.appendChild(close);"..
+      "panel.appendChild(controls);wrap.appendChild(panel);document.body.appendChild(wrap);area.focus();return 'opened';})()"
+    html5.run(js)
+    self.copy_status="Editable plan opened. Select the text and copy it into your notes."
+  end
+  render(self)
+end
 render=function(self)
   clear()
   local s=self.state
@@ -222,6 +300,7 @@ render=function(self)
   end
   if self.event_open then event_screen(self); return end
   if self.stress_open then stress_screen(self); return end
+  if self.schedule_open then schedule_screen(self); return end
   local effort=sim.effort_status(s)
   -- Location names sit in high-contrast signs above the 3D buildings.
   for i,card in ipairs(content.cards) do
@@ -293,7 +372,8 @@ render=function(self)
     label(205,159,"Arrows + Enter explore; Esc closes.",0.69,muted)
   end
   box(640,73,1210,108,panel)
-  paragraph(366,101,s.message,53,0.76,sim.overloaded(s) and red or ink)
+  paragraph(310,101,s.message,44,0.70,sim.overloaded(s) and red or ink)
+  button(625,72,166,46,"CHECK WEEK",function() self.schedule_open=true; self.schedule_return_to_plan=false; self.fixed_mode=false; self.schedule_note=nil; self.focus_title="BACK TO MAP"; render(self) end)
   button(812,72,170,46,"STRESS TEST",function() self.stress_open=true; self.focus_title="BACK TO MAP"; render(self) end)
   if s.round<3 then
     button(1085,72,230,46,"NEXT CHAPTER",function() advance(self) end)
@@ -333,9 +413,13 @@ render=function(self)
       if weekly==0 then label(345,393,"No ongoing options chosen.",0.67,muted) end
       if once==0 then label(935,393,"No one-time actions chosen.",0.67,muted) end
       label(640,178,"This busy week: "..sim.hours(s).." / "..s.cap.." flexible hours used; "..(s.cap-sim.hours(s)).." h unallocated.",0.78,amber)
-      label(640,145,"Effort check: "..sim.effort_status(s).." relative to the tolerance you chose.",0.76,ink)
+      local time_report=sim.schedule_report(s)
+      label(640,145,"Time windows: "..#time_report.conflicts.." overlaps; "..time_report.missing_hours.." h still unplaced. Effort: "..sim.effort_status(s)..".",0.73,ink)
       label(640,112,s.current_event and ("Surprises reduced flexible time from "..s.base_cap.." to "..s.cap.." h. Verify their timing and your estimates.") or "Verify each estimate. One-time actions stop using hours after their chapter.",0.72,muted)
+      button(340,57,220,46,"CHECK WINDOWS",function() self.finished=false; self.schedule_open=true; self.schedule_return_to_plan=true; self.fixed_mode=false; self.focus_title="BACK TO PLAN"; render(self) end)
       button(640,57,260,46,"CHECK TRADEOFFS",function() self.plan_page=2; render(self) end)
+      button(940,57,220,46,"EDIT / COPY PLAN",function() open_editable_plan(self) end)
+      if self.copy_status then label(640,87,self.copy_status,0.65,teal) end
     else
       local review=sim.review(s)
       for i,item in ipairs(review.priorities) do
@@ -368,6 +452,10 @@ function init(self)
   self.plan_page=1
   self.event_open=false
   self.stress_open=false
+  self.schedule_open=false
+  self.schedule_return_to_plan=false
+  self.schedule_card=nil
+  self.fixed_mode=false
   self.focus=1
   self.keyboard_focus=true
   self.focus_title="BEGIN PLANNING"
@@ -411,6 +499,9 @@ function on_input(self,action_id,action)
   elseif action_id==hash("back") and action.pressed then
     if self.event_open then self.event_open=false
     elseif self.stress_open then self.stress_open=false
+    elseif self.schedule_open then
+      self.schedule_open=false
+      if self.schedule_return_to_plan then self.finished=true end
     else self.state.selected=nil end
     render(self); return true
   end
