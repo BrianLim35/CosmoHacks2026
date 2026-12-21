@@ -10,6 +10,9 @@ local red = vmath.vector4(0.74,0.23,0.19,1)
 local white = vmath.vector4(1,1,1,1)
 local focus_color = vmath.vector4(1,1,1,1)
 local nodes, buttons = {}, {}
+local function cue(self,name)
+  if self.sound_on then sound.play("#"..name) end
+end
 
 local function box(x,y,w,h,color)
   local n=gui.new_box_node(vmath.vector3(x,y,0),vmath.vector3(w,h,0))
@@ -118,6 +121,7 @@ local function advance(self)
   else
     sim.advance(self.state)
     self.event_open=self.state.current_event~=nil
+    cue(self,self.event_open and "surprise" or "path")
     if self.event_open then self.focus_title="CONTINUE" end
   end
   render(self)
@@ -221,28 +225,6 @@ local function schedule_screen(self)
   label(640,73,help,0.69,report.fixed_count==21 and red or muted)
   focus_outline(self)
 end
-local function js_quote(value)
-  return '"'..value:gsub("\\","\\\\"):gsub('"','\\"'):gsub("\n","\\n"):gsub("\r","\\r")..'"'
-end
-local function open_editable_plan(self)
-  if not html5 or not html5.run then
-    self.copy_status="Desktop copy needs HTML5: Project > Build HTML5, then open the plan in a browser."
-  else
-    local js="(function(){var old=document.getElementById('atlas-plan-editor');if(old)old.remove();"..
-      "var wrap=document.createElement('div');wrap.id='atlas-plan-editor';wrap.style.cssText='position:fixed;inset:0;background:rgba(8,22,36,.82);z-index:99999;display:flex;align-items:center;justify-content:center;font-family:sans-serif';"..
-      "var panel=document.createElement('div');panel.style.cssText='width:min(760px,90vw);height:min(610px,88vh);background:#fff9e8;padding:20px;box-sizing:border-box;display:flex;flex-direction:column;gap:10px;color:#172d49';"..
-      "var title=document.createElement('strong');title.textContent='Edit your semester plan';title.style.fontSize='22px';panel.appendChild(title);"..
-      "var note=document.createElement('div');note.textContent='Check real dates and hours, then select and copy the text into your notes.';panel.appendChild(note);"..
-      "var area=document.createElement('textarea');area.id='atlas-plan-text';area.value="..js_quote(sim.plan_text(self.state))..";area.style.cssText='flex:1;resize:vertical;font:14px/1.45 monospace;padding:12px;color:#172d49';panel.appendChild(area);"..
-      "var controls=document.createElement('div');controls.style.cssText='display:flex;gap:10px';"..
-      "var copy=document.createElement('button');copy.textContent='Select all text';copy.onclick=function(){area.focus();area.select();};controls.appendChild(copy);"..
-      "var close=document.createElement('button');close.textContent='Close';close.onclick=function(){wrap.remove();};controls.appendChild(close);"..
-      "panel.appendChild(controls);wrap.appendChild(panel);document.body.appendChild(wrap);area.focus();return 'opened';})()"
-    html5.run(js)
-    self.copy_status="Editable plan opened. Select the text and copy it into your notes."
-  end
-  render(self)
-end
 render=function(self)
   clear()
   local s=self.state
@@ -255,7 +237,7 @@ render=function(self)
     paragraph(300,354,"Explore what you can take on this semester, what it may cost, and which paths it opens.",39,0.90,white)
     label(300,235,"No perfect schedule. Real tradeoffs.",0.78,amber)
     button(300,153,320,58,"BEGIN PLANNING",function() self.welcome=false; self.focus_title=content.priorities[1]; render(self) end)
-    label(300,82,"Mouse or Up/Down + Enter. Scenario examples are not predictions.",0.70,white)
+    label(300,82,"Mouse or Up/Down + Enter. Press M to mute. Scenarios are examples.",0.70,white)
     focus_outline(self)
     return
   end
@@ -357,6 +339,7 @@ render=function(self)
     elseif sim.available(s,current) then
       button(205,205,260,47,"TAKE THIS PATH",function()
         sim.choose(s,current)
+        cue(self,"path")
         self.focus_title="RELEASE COMMITMENT"
         render(self)
       end)
@@ -422,10 +405,8 @@ render=function(self)
       local time_report=sim.schedule_report(s)
       label(640,145,"Time windows: "..#time_report.conflicts.." overlaps; "..time_report.missing_hours.." h still unplaced. Effort: "..sim.effort_status(s)..".",0.73,ink)
       label(640,112,s.current_event and ("Surprises reduced flexible time from "..s.base_cap.." to "..s.cap.." h. Verify their timing and your estimates.") or "Verify each estimate. One-time actions stop using hours after their chapter.",0.72,muted)
-      button(340,57,220,46,"CHECK WINDOWS",function() self.finished=false; self.schedule_open=true; self.schedule_return_to_plan=true; self.fixed_mode=false; self.focus_title="BACK TO PLAN"; render(self) end)
-      button(640,57,260,46,"CHECK TRADEOFFS",function() self.plan_page=2; render(self) end)
-      button(940,57,220,46,html5 and html5.run and "EDIT / COPY PLAN" or "COPY IN BROWSER",function() open_editable_plan(self) end)
-      if self.copy_status then label(640,87,self.copy_status,0.65,teal) end
+      button(465,57,250,46,"CHECK WINDOWS",function() self.finished=false; self.schedule_open=true; self.schedule_return_to_plan=true; self.fixed_mode=false; self.focus_title="BACK TO PLAN"; render(self) end)
+      button(815,57,280,46,"CHECK TRADEOFFS",function() self.plan_page=2; render(self) end)
     else
       local review=sim.review(s)
       for i,item in ipairs(review.priorities) do
@@ -465,12 +446,14 @@ function init(self)
   self.focus=1
   self.keyboard_focus=true
   self.focus_title="BEGIN PLANNING"
+  self.sound_on=true
   render(self)
 end
 function on_input(self,action_id,action)
   if action_id==hash("click") and action.pressed then
     for _,b in ipairs(buttons) do
       if gui.pick_node(b.node,action.x,action.y) then
+        cue(self,"tap")
         self.keyboard_focus=false
         self.focus_title=nil
         b.fn()
@@ -499,9 +482,15 @@ function on_input(self,action_id,action)
     end
     local b=buttons[self.focus]
     if b then
+      cue(self,"tap")
       b.fn()
       return true
     end
+  elseif action_id==hash("mute") and action.pressed then
+    self.sound_on=not self.sound_on
+    self.state.message=self.sound_on and "Sound on. Your choices are still yours to revise." or "Sound off. Press M to turn it on."
+    render(self)
+    return true
   elseif action_id==hash("back") and action.pressed then
     if self.event_open then self.event_open=false
     elseif self.stress_open then self.stress_open=false

@@ -8,9 +8,9 @@ This repository was an empty README before the Cosmo Hacks build window. The cur
 
 Open `game.project` in the [Defold editor](https://defold.com/). Build and run from the editor. For a browser bundle, use **Project → Bundle → HTML5 Application**, then serve the output over HTTP. Defold's [HTML5 manual](https://defold.com/manuals/html5/) explains why opening `index.html` directly is insufficient.
 
-Mouse: begin on the welcome screen; choose two priorities; set flexible hours and effort tolerance; select a map location; adjust its sample hours with −/+; take or release a commitment; use **Check Week** to place activities into three-hour windows and mark fixed busy time; advance chapters; review both plan pages. Midterms and late semester each apply a random surprise without asking the player to select it. The final plan has **Edit / Copy Plan** in HTML5, which opens editable text that can be selected and copied into notes. Keyboard: Up/Down moves the visible focus outline, Enter or Space activates the focused action, Escape closes a card. Locked places can be inspected to see what opens them.
+Mouse: begin on the welcome screen; choose two priorities; set flexible hours and effort tolerance; select a map location; adjust its sample hours with −/+; take or release a commitment; use **Check Week** to place activities into three-hour windows and mark fixed busy time; advance chapters; review both plan pages. Midterms and late semester each apply a random surprise without asking the player to select it. Keyboard: Up/Down moves the visible focus outline, Enter or Space activates the focused action, Escape closes a card, and M toggles sound. Locked places can be inspected to see what opens them.
 
-See [how to use the weekly check and final plan](docs/how-to-use.md) for the time-window meanings, fixed-time mode, overlap colors, and browser copy steps.
+See [how to use the weekly check and final plan](docs/how-to-use.md) for the time-window meanings, fixed-time mode, and overlap colors.
 
 ## Architecture and rules
 
@@ -26,11 +26,11 @@ The default 20-hour opening budget is a **fictional example** of flexible time a
 
 The revised opportunity wording follows [Cornell's guidance on regular study blocks and balanced schedules](https://lsc.cornell.edu/how-to-study/studying-for-and-taking-exams/guidelines-for-creating-a-study-schedule/) and [UC San Diego's advice to calendar coursework, breaks, and obligations](https://digitallearning.ucsd.edu/learners/learning-remotely/strategies.html). Those sources support the planning approach; they do not validate the fictional hour estimates. See the [planning audit](docs/planning-audit.md) for checked flows and the [roadmap](docs/roadmap.md) for the remaining iterations.
 
-There is no account, persistence, external API call, or collection of personal data. The ending has two pages: ongoing and one-time actions, then a priority/tradeoff review. It explicitly flags a selected priority without a related commitment, names paths left out, and gives a next action. Applied surprises are reflected in the available hours and tradeoff review. **Revise Map** and **Play Again** remain available. The current profile is fictional; screen reader support and automatic saving remain later work. The HTML5 build opens the plan in an editable text panel so players can correct dates and copy it into their own notes. The native Defold build still displays the in-game plan without that browser text panel.
+There is no account, persistence, external API call, or collection of personal data. The ending has two pages: ongoing and one-time actions, then a priority/tradeoff review. It explicitly flags a selected priority without a related commitment, names paths left out, and gives a next action. Applied surprises are reflected in the available hours and tradeoff review. **Revise Map** and **Play Again** remain available. The current profile is fictional; screen reader support and automatic saving remain later work.
 
 ## Workshop and integration decisions
 
-**Defold:** Main engine and all gameplay are in Defold Lua. The HTML5 build has loaded and been played through on the editor's local server; public hosting remains to do.
+**Defold:** Main engine and all gameplay are in Defold Lua. The HTML5 build has loaded and been played through locally. The app is not hosted.
 
 **GradBuddy:** The event links to its [Plan API page](https://uat.gradbuddy.io/developers), which currently describes student costs, grants, loans, a college plan, and a co-branded link. That financial planning scope does not yet fit this semester commitment scenario. No endpoint, authorization method, or terms were available in the accessible page, so no call is implemented and no sponsor eligibility is claimed. A future feature would require verified documentation, permission to use the API, and a server-side proxy so credentials never enter an HTML5 client. The game is complete without it.
 

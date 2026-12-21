@@ -29,5 +29,5 @@ The Defold editor returned `success: true` with no issues for compile and HTML5 
 - It does not ask for actual course credits, deadlines, wages, commute times, or income needs. A campus work shift may be necessary and cannot always be released; the game presents releasing it only as a scenario choice.
 - The fictional events draw hour amounts from illustrative ranges. Real weeks vary; the player should review their own calendar and obligations.
 - Effort tolerance is a personal reflection aid. The labels and card estimates have not been validated with users.
-- The HTML5 build opens an editable plan text panel that players can select and copy. It does not save the plan or synchronize edits back into the game. The native build still shows only the in-game plan.
+- The final plan is visible in-game and is not automatically saved. Players should check real dates and obligations before using it.
 - Keyboard focus has a visible indicator, but independent accessibility testing remains to be done.

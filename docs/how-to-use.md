@@ -12,8 +12,6 @@ If every window is orange, the game is not saying your entire week is permanentl
 
 The flexible-hour number entered at setup should already exclude required duties. Marking their windows here checks *when* you are busy; it does not subtract those hours a second time. If a campus job is already included as existing work in that setup estimate, do not add the same job as a new opportunity too.
 
-## Edit or copy the plan
+## Review the plan
 
-In the **HTML5 browser build**, finish a playthrough and click **Edit / Copy Plan** on the first plan page. A text panel opens over the game. Review it, replace example days and hours with real details, click **Select all text**, then use `⌘C` on Mac or `Ctrl+C` on Windows/Linux and paste into your notes. Close the panel when done. Edits in that panel are not saved back into the game.
-
-The native Defold game window currently has no editable browser text panel. It labels this action **Copy in Browser** and explains that you need **Project → Build HTML5** in the Defold editor. Open the locally served browser game, complete the plan there, and use **Edit / Copy Plan**. The plan remains visible for review in the native game.
+The first plan page lists recurring and one-time commitments, available hours, and the rough time-window check. Use **Check Windows** to return to the weekly grid. Use **Check Tradeoffs** for the priority review, specific tradeoffs, next action, and backup. **Revise Map** lets you change choices before finishing.

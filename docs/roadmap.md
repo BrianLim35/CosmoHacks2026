@@ -32,16 +32,18 @@ An AI service may phrase an event or suggest a realistic recovery option using o
 ## 4. Real-life planning and student playtest — in progress
 
 - Implemented: a seven-day, three-window weekly check. Players mark windows blocked by fixed class, work, or care duties and place chosen activities; conflicts and still-unplaced hours are reported. These three-hour windows are planning placeholders, not an exact calendar.
-- Implemented: an editable HTML5 plan panel that can be selected and copied into the player's notes. It includes chosen priorities, commitments, time-window assignments, conflicts, surprise reductions, tradeoffs, and next action. It stays local to the browser session.
+- Implemented: a two-page in-game plan with commitments, time-window status, surprise reductions, priority review, tradeoffs, and next action.
 - Prepared a [five-student playtest guide](playtest-guide.md) with an optional anonymous Formaloo question set. Recruitment, actual responses, and a mechanic change based on observation are still pending.
 - **Done when:** about five intended users complete the playtest, their observed misunderstandings are recorded, and the game is revised from that evidence.
 
-## 5. Polish, integrations, and public build
+## 5. Polish and local build
 
 - A scene-led campus UI with an introductory hero, bright procedural world, compact planning cards, chapter HUD, and surprise overlay has been implemented. Improve visuals and sound further without obscuring costs, choices, or explanations.
-- Bundle HTML5, host it, and verify a complete playthrough in a clean browser.
+- Added three original short interface cues and a mute key.
+- Bundled an optimized HTML5 release locally in ignored `dist/wasm-web/TheOpportunityAtlas/`. A local browser playthrough covered both automatic surprise weeks and the final plan.
+- The player requested no app hosting. Keep build output local.
 - Consider Momen only if an optional companion adds value beyond the in-game plan. Consider GradBuddy only if verified API documentation supports a relevant feature; no sponsor eligibility is claimed until it works.
-- **Done when:** a judge can use the public link without setup and all external tools/assets are documented.
+- **Done when:** the local build is playable and all external tools/assets are documented.
 
 ## 6. Submission
 

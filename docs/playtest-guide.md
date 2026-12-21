@@ -7,7 +7,7 @@ This is a draft protocol for intended users, not a report of completed testing. 
 1. Ask the participant to choose two priorities and estimate flexible hours after required class, study, sleep, travel, care, and existing work.
 2. Let them explore the campus and choose commitments without coaching. Observe whether they understand weekly versus one-time hours, locked paths, and the effort label.
 3. Ask them to use **Check Week**: mark one fixed busy window, place at least one commitment, and resolve an overlap if one appears.
-4. Let them advance through the surprise weeks and reach the plan. Ask them to open **Edit / Copy Plan** and name one real calendar check they would make before using it.
+4. Let them advance through the surprise weeks and reach the plan. Ask them to review both plan pages and name one real calendar check they would make before using it.
 
 Record where the participant hesitates, what they believe the hour numbers mean, and whether they notice unplaced hours. Do not record personal schedule details.
 
