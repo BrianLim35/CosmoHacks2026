@@ -2,7 +2,7 @@
 
 A Defold game for first-year students rehearsing a semester plan. Players choose two priorities, explore opportunities, spend a limited weekly time budget, adapt to midterms and a family commitment, and leave with a draft plan. All numbers and outcomes are illustrative scenario assumptions, not predictions or advice.
 
-## Current milestone: playable 3D atlas prototype
+## Current milestone: playable atlas with surprise scenarios
 
 This repository was an empty README before the Cosmo Hacks build window. The current code was added December 20, 2026 (Singapore time), within the official December 19, 2026–January 18, 2027 build window. The project compiled in Defold 1.14.2 and an HTML5 build loaded through the editor's local server. No public hosted demo has been produced yet.
 
@@ -17,12 +17,13 @@ Mouse: choose two priorities; set flexible hours and effort tolerance; select a 
 - `main/sim.lua` also prepares the final priority review. It checks whether each selected priority has a related, chosen activity with time reserved. An intention alone never counts as support. For academic progress, **Extra study blocks** and **Study group** count; **Extra elective** adds academic workload but does not by itself show how existing coursework will be supported.
 - `main/atlas.gui_script`: Defold GUI and input handling. The UI shows open, chosen, and locked places, card details, event feedback, and the closing plan.
 - `main/world.script`, `main/world.mesh`, and `main/world.material`: procedural 3D map geometry and shader. Raised destinations represent locked, open, and chosen paths. Choosing a prerequisite animates its route; chapter changes animate newly available places. The GUI keeps the labels, detail cards, and controls readable over the mesh.
+- `main/scenarios.lua` and `main/sim.lua`: a local, seeded library of optional disruptions and a 100-week stress test. Players set an assumed event frequency and optional known risks, then can edit, replace, apply, or dismiss a drawn event. Results are scenario rehearsals, not predictions; see [scenario assumptions](docs/scenario-assumptions.md).
 
 The default 20-hour opening budget is a **fictional example** of flexible time after classes, required study, sleep, travel, care, and existing work. Players can change it in one-hour or five-hour steps, and change the hours on individual cards. The game does not verify a calendar; actual students should replace every estimate with their own schedule. Effort is a qualitative check against the player's own low, medium, or high tolerance selection. The 0/1/2 effort markers on cards are rough assumptions, scaled when the player changes hours, and are not a measurement of health, character, or productivity; protected downtime reserves time but does not magically increase capacity. The final screen describes a busy-week plan, not a fixed schedule for every week of a semester. The numbers are not sourced averages.
 
 The revised opportunity wording follows [Cornell's guidance on regular study blocks and balanced schedules](https://lsc.cornell.edu/how-to-study/studying-for-and-taking-exams/guidelines-for-creating-a-study-schedule/) and [UC San Diego's advice to calendar coursework, breaks, and obligations](https://digitallearning.ucsd.edu/learners/learning-remotely/strategies.html). Those sources support the planning approach; they do not validate the fictional hour estimates. See the [planning audit](docs/planning-audit.md) for checked flows and the [roadmap](docs/roadmap.md) for the remaining iterations, including the surprise scenario feature.
 
-There is no account, persistence, external API call, or collection of personal data. The ending has two pages: ongoing and one-time actions, then a priority/tradeoff review. It explicitly flags a selected priority without a related commitment, names paths left out, and gives a next action. **Revise Map** and **Play Again** remain available. The current profile is fictional; plan export, screen reader support, and richer event responses are next iterations. The closing plan is a draft displayed in game; it is not yet editable or copyable in the app.
+There is no account, persistence, external API call, or collection of personal data. The ending has two pages: ongoing and one-time actions, then a priority/tradeoff review. It explicitly flags a selected priority without a related commitment, names paths left out, and gives a next action. An applied surprise is named in the plan and tradeoff review. **Revise Map** and **Play Again** remain available. The current profile is fictional; plan export and screen reader support are later work. The closing plan is a draft displayed in game; it is not yet editable or copyable in the app.
 
 ## Workshop and integration decisions
 

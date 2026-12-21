@@ -1,5 +1,6 @@
 local content = require "main.content"
 local sim = require "main.sim"
+local scenarios = require "main.scenarios"
 local ink = vmath.vector4(0.89,0.93,0.96,1)
 local muted = vmath.vector4(0.61,0.70,0.76,1)
 local bg = vmath.vector4(0.055,0.09,0.15,1)
@@ -107,8 +108,61 @@ end
 local function advance(self)
   if sim.overloaded(self.state) then
     self.state.message="Overloaded by "..(sim.hours(self.state)-self.state.cap).." hours. Open a chosen place to revise its estimate or release it."
-  else sim.advance(self.state) end
+  else
+    sim.advance(self.state)
+    self.event_open=self.state.pending_event~=nil
+    self.editing_event=false
+    if self.event_open then self.focus_title="APPLY EVENT" end
+  end
   render(self)
+end
+local function event_screen(self)
+  local s=self.state
+  local event=s.pending_event
+  box(640,350,1280,550,bg)
+  box(640,354,1130,486,panel)
+  label(640,556,"A SURPRISE WEEK",1.18,amber)
+  label(640,521,"An editable example, not a prediction of your semester.",0.78,muted)
+  label(640,475,event.title,1.05,ink)
+  paragraph(640,443,event.description,80,0.80,ink)
+  label(640,365,"Fixed example: "..sim.baseline_cap(s).." flexible h this week",0.78,muted)
+  label(640,331,"With this surprise: "..math.max(0,sim.baseline_cap(s)-event.hours).." h; your plan uses "..sim.hours(s).." h.",0.82,amber)
+  label(413,267,"EDIT EXTRA HOURS",0.76,ink)
+  button(586,267,55,42,"-",function() sim.adjust_event_hours(s,-1); render(self) end)
+  label(700,267,event.hours.." h  ("..event.min.."-"..event.max.." h)",0.82,amber)
+  button(822,267,55,42,"+",function() sim.adjust_event_hours(s,1); render(self) end)
+  label(640,211,"You can use the fixed example, draw another event, or apply this one.",0.76,muted)
+  button(350,139,230,48,"USE FIXED WEEK",function() sim.resolve_event(s,false); self.event_open=false; self.editing_event=false; render(self) end)
+  button(635,139,230,48,"REPLACE EVENT",function() sim.replace_event(s); render(self) end)
+  button(925,139,230,48,"APPLY EVENT",function() sim.resolve_event(s,true); self.event_open=false; self.editing_event=false; render(self) end)
+  label(640,66,self.editing_event and "Esc returns to the map without changing the applied event." or "Same seed and choices reproduce the event sequence. Esc uses the fixed week.",0.72,muted)
+  focus_outline(self)
+end
+local function stress_screen(self)
+  local s=self.state
+  local result=sim.stress_test(s)
+  box(640,350,1280,550,bg)
+  box(640,354,1170,495,panel)
+  label(640,558,"REHEARSE A BUSY WEEK",1.16,teal)
+  label(640,525,"100 seeded fictional weeks; this share is not a real-world probability.",0.77,muted)
+  if s.current_event then label(640,505,"Samples start from the fixed week; the applied event is one separate example.",0.69,muted) end
+  label(640,485,result.over.." of 100 sampled weeks exceed the plan's time limit.",0.95,result.over>0 and amber or teal)
+  label(640,448,"Flexible hours left: "..result.lowest.." to "..result.highest.." h (negative means shortfall).",0.78,ink)
+  label(640,415,"Fixed week "..result.baseline.." h  |  planned "..result.planned.." h  |  extra event in "..math.floor(result.chance*100).." of 100 draws on average.",0.74,muted)
+  label(640,373,"ASSUMED FREQUENCY",0.76,ink)
+  for i,item in ipairs(scenarios.frequencies) do
+    button(220+(i-1)*280,335,250,40,item.label,function() s.variability=i; render(self) end,true,s.variability==i)
+  end
+  label(640,291,"KNOWN RISKS (WEIGHT EVENTS; NO PERSONAL DETAILS)",0.72,muted)
+  button(440,255,330,38,"SHIFT CHANGES: "..(s.risks.shift and "YES" or "NO"),function() s.risks.shift=not s.risks.shift; render(self) end,true,s.risks.shift)
+  button(840,255,330,38,"DEADLINE PILEUP: "..(s.risks.deadline and "YES" or "NO"),function() s.risks.deadline=not s.risks.deadline; render(self) end,true,s.risks.deadline)
+  button(520,208,55,38,"-",function() sim.set_seed(s,-1); render(self) end)
+  label(640,208,"SEED "..s.seed,0.82,amber)
+  button(760,208,55,38,"+",function() sim.set_seed(s,1); render(self) end)
+  paragraph(640,163,"Recovery: "..result.recovery,95,0.73,ink)
+  button(640,101,250,46,"BACK TO MAP",function() self.stress_open=false; render(self) end)
+  label(640,54,"Assumptions: extra events cost 1-6 h; selected risks are sampled more often.",0.70,muted)
+  focus_outline(self)
 end
 render=function(self)
   clear()
@@ -119,6 +173,28 @@ render=function(self)
   label(1010,678,"A semester you can rehearse",0.7,muted)
   box(640,625,1210,2,teal)
   if s.round==0 then
+    if self.setup_page==2 then
+      label(640,565,"How much can a week change?",1.25,ink)
+      label(640,522,"Choose fictional assumptions. No personal details are needed.",0.83,muted)
+      label(640,482,"SURPRISE FREQUENCY IN SIMULATED WEEKS",0.78,ink)
+      for i,item in ipairs(scenarios.frequencies) do
+        button(220+(i-1)*280,437,250,52,item.label,function() s.variability=i; render(self) end,true,s.variability==i)
+      end
+      label(640,374,"KNOWN RISKS (OPTIONAL)",0.78,ink)
+      button(440,333,330,50,"SHIFT CHANGES: "..(s.risks.shift and "YES" or "NO"),function() s.risks.shift=not s.risks.shift; render(self) end,true,s.risks.shift)
+      button(840,333,330,50,"DEADLINE PILEUP: "..(s.risks.deadline and "YES" or "NO"),function() s.risks.deadline=not s.risks.deadline; render(self) end,true,s.risks.deadline)
+      label(640,276,"REPRODUCIBLE EXAMPLE SEED",0.75,ink)
+      button(518,235,55,42,"-",function() sim.set_seed(s,-1); render(self) end)
+      label(640,235,s.seed,0.92,amber)
+      button(762,235,55,42,"+",function() sim.set_seed(s,1); render(self) end)
+      label(640,184,"Extra events use 1-6 h. These frequencies and ranges are invented planning inputs.",0.73,muted)
+      label(640,157,"Same seed and settings replay the same event sequence.",0.72,muted)
+      button(430,92,230,48,"BACK",function() self.setup_page=1; render(self) end)
+      button(820,92,300,48,"START SEMESTER",function() s.rng=s.seed; advance(self) end)
+      label(640,40,"You can rerun the stress test and change assumptions later.",0.73,muted)
+      focus_outline(self)
+      return
+    end
     label(640,564,"What matters this semester?",1.3,ink)
     label(640,522,"Choose two priorities, then explore three chapters of choices and setbacks.",0.88,muted)
     for i,name in ipairs(content.priorities) do
@@ -139,16 +215,28 @@ render=function(self)
     for i,name in ipairs({"LOW","MEDIUM","HIGH"}) do
       button(610+(i-1)*173,170,150,38,name,function() s.energy_setting=i; render(self) end,true,s.energy_setting==i)
     end
-    button(640,102,300,48,"ENTER THE SEMESTER",function() advance(self) end,selected_count(s)==2)
+    button(640,102,300,48,"CONTINUE",function() self.setup_page=2; self.focus_title="START SEMESTER"; render(self) end,selected_count(s)==2)
     label(640,62,s.message,0.78,ink)
     label(640,28,"Arrows move focus; Enter activates. Effort is a personal planning prompt.",0.72,muted)
     focus_outline(self)
     return
   end
+  if self.event_open then event_screen(self); return end
+  if self.stress_open then stress_screen(self); return end
   local effort=sim.effort_status(s)
   label(210,578,content.rounds[s.round],1.0,teal)
   label(615,579,"FLEX TIME  "..sim.hours(s).." / "..s.cap.." h",0.82,sim.overloaded(s) and red or ink)
   label(935,579,"EFFORT: "..effort,0.82,effort=="HEAVY" and red or ink)
+  if s.current_event then
+    button(1133,579,185,36,"EDIT EVENT -"..s.surprise_loss.." h",function()
+      local event=s.current_event
+      s.pending_event={id=event.id,title=event.title,description=event.description,min=event.min,max=event.max,hours=event.hours}
+      self.event_open=true
+      self.editing_event=true
+      self.focus_title="APPLY EVENT"
+      render(self)
+    end)
+  end
   -- The procedural mesh underneath is the map surface and its raised places.
   label(188,529,"EXPLORE THE MAP",0.74,muted)
   label(595,529,"CHOSEN  /  OPEN  /  LOCKED",0.68,muted)
@@ -212,11 +300,12 @@ render=function(self)
     label(1024,143,"Arrows + Enter explore; Esc closes a card.",0.71,muted)
   end
   box(640,73,1210,108,panel)
-  paragraph(400,101,s.message,61,0.76,sim.overloaded(s) and red or ink)
+  paragraph(366,101,s.message,53,0.76,sim.overloaded(s) and red or ink)
+  button(812,72,170,46,"STRESS TEST",function() self.stress_open=true; self.focus_title="BACK TO MAP"; render(self) end)
   if s.round<3 then
-    button(1050,72,255,46,"NEXT CHAPTER",function() advance(self) end)
+    button(1085,72,230,46,"NEXT CHAPTER",function() advance(self) end)
   else
-    button(1050,72,255,46,"MAKE MY PLAN",function() self.finished=true; self.plan_page=1; render(self) end,not sim.overloaded(s))
+    button(1085,72,230,46,"MAKE MY PLAN",function() self.finished=true; self.plan_page=1; render(self) end,not sim.overloaded(s))
   end
   if self.finished then
     clear()
@@ -252,7 +341,7 @@ render=function(self)
       if once==0 then label(935,393,"No one-time actions chosen.",0.67,muted) end
       label(640,178,"This busy week: "..sim.hours(s).." / "..s.cap.." flexible hours used; "..(s.cap-sim.hours(s)).." h unallocated.",0.78,amber)
       label(640,145,"Effort check: "..sim.effort_status(s).." relative to the tolerance you chose.",0.76,ink)
-      label(640,112,"Verify each estimate. One-time actions stop using hours after their chapter.",0.74,muted)
+      label(640,112,s.current_event and ("Scenario: "..s.current_event.title.." used "..s.surprise_loss.." extra h; verify it and your estimates.") or "Verify each estimate. One-time actions stop using hours after their chapter.",0.72,muted)
       button(640,57,260,46,"CHECK TRADEOFFS",function() self.plan_page=2; render(self) end)
     else
       local review=sim.review(s)
@@ -265,7 +354,7 @@ render=function(self)
       box(640,274,1160,138,panel)
       label(640,328,"SPECIFIC TRADEOFFS",0.74,amber)
       for i,line in ipairs(review.tradeoffs) do
-        paragraph(640,301-(i-1)*36,line,88,0.72,ink)
+        paragraph(640,301-(i-1)*36,line,105,0.72,ink)
       end
       label(640,174,"NEXT ACTION: "..review.next_action,0.73,teal)
       label(640,139,"BACKUP: If a week becomes crowded, release or shrink an optional commitment.",0.74,muted)
@@ -283,6 +372,10 @@ function init(self)
   self.state=sim.new()
   self.finished=false
   self.plan_page=1
+  self.setup_page=1
+  self.event_open=false
+  self.editing_event=false
+  self.stress_open=false
   self.focus=1
   self.keyboard_focus=true
   self.focus_title=content.priorities[1]
@@ -324,6 +417,14 @@ function on_input(self,action_id,action)
       return true
     end
   elseif action_id==hash("back") and action.pressed then
-    self.state.selected=nil; render(self); return true
+    if self.event_open then
+      if self.editing_event then self.state.pending_event=nil
+      else sim.resolve_event(self.state,false) end
+      self.event_open=false
+      self.editing_event=false
+    elseif self.stress_open then self.stress_open=false
+    elseif self.state.round==0 and self.setup_page==2 then self.setup_page=1
+    else self.state.selected=nil end
+    render(self); return true
   end
 end

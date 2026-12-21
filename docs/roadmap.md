@@ -17,13 +17,12 @@ Current baseline: a locally tested Defold/HTML5 prototype with three chapters, 1
 - The map uses an orthographic 3D mesh with different elevations and text status for locked, open, and chosen destinations. It remains a compact semester map, with original procedural geometry rather than external art.
 - An end-to-end browser playthrough reached both plan pages. Keyboard focus moved to a card action, Enter selected it, and the final review reflected that choice. A public hosted build and independent playtest remain later tasks.
 
-## 3. Surprise scenario stress test
+## 3. Surprise scenario stress test — implemented
 
-- Ask for a stability setting and optional known risks, such as variable shifts or a deadline-heavy week. Do not request sensitive personal details.
-- Create a documented library of plausible disruptions with editable hour ranges. Use a seed so a playthrough can be reproduced and tested.
-- Sample possible weeks locally in Lua. Show a range or share of simulated weeks where the plan exceeds available time, the assumptions behind that result, and at least one recovery action. Do not present that share as a validated real-world probability.
-- Let the player dismiss, edit, or replace a generated event. Keep the fixed example events as an offline fallback.
-- **Done when:** a player can see how a surprise changes their hours, revise the plan, and understand that this is scenario rehearsal rather than prediction.
+- The setup asks for a fictional event frequency, optional shift/deadline risks, and a reproducible seed. No sensitive details are entered or stored.
+- Midterms and late semester can draw an extra event. The player can edit its hours, replace it, apply it, or use the fixed example week. The applied event changes available time and can require revision before advancing.
+- A local 100-week stress test reports sampled overload count and remaining-hour range, states its assumptions, and offers a recovery action. It explicitly says the sample is not a real-world probability.
+- The event library and sampling rules are documented in [scenario assumptions](scenario-assumptions.md). A user playtest and calibration are still needed before any predictive claim.
 
 ### Optional later AI layer
 
@@ -50,4 +49,4 @@ An AI service may phrase an event or suggest a realistic recovery option using o
 - Prepare the Devpost description, AI-use disclosure, research/playtest notes, and a two-to-three-minute demo video that states the team's actual division at the start.
 - Submit before January 18, 2027 at 4:00 PM CST (January 19 at 6:00 AM Singapore time). Verify the current official rules before submission.
 
-The surprise feature is **iteration 3**. It is possible in the existing Defold project without an external AI API; a real predictive model is a later research task with data and validation requirements.
+The surprise feature is implemented locally in Defold without an external AI API. A real predictive model remains a later research task with data and validation requirements.
