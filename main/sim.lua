@@ -6,14 +6,18 @@ local function has(state, id) return state.chosen[id] == true end
 function M.new()
   session_counter=session_counter+1
   local seed=((os.time()+session_counter*7919)%2147483646)+1
-  return {round=0, chosen={}, when={}, hours_override={}, priorities={}, base_cap=20, cap=20, energy_setting=2, selected=nil, message="Choose two priorities to begin.", seed=seed, rng=seed, current_event=nil, surprise_loss=0}
+  return {round=0, chosen={}, when={}, hours_override={}, priorities={}, base_cap=20, before_event_cap=20, cap=20, energy_setting=2, selected=nil, message="Choose two priorities to begin.", seed=seed, rng=seed, current_event=nil, event_history={}, surprise_loss=0}
 end
 local function next_random(s)
   s.rng=(s.rng*16807)%2147483647
   return s.rng/2147483647
 end
 local function event_eligible(s,event)
-  return event.id~="shift" or (s.chosen and has(s,"job"))
+  if event.id=="shift" and not (s.chosen and has(s,"job")) then return false end
+  for _,previous in ipairs(s.event_history or {}) do
+    if previous.id==event.id then return false end
+  end
+  return true
 end
 local function draw_event(s)
   local total=0
@@ -32,7 +36,7 @@ local function draw_event(s)
   end
 end
 function M.baseline_cap(s)
-  return s.base_cap
+  return s.before_event_cap
 end
 function M.recovery(s)
   local best
@@ -89,6 +93,7 @@ function M.effort_status(s)
 end
 function M.set_hours(s,delta)
   s.base_cap=math.max(0,math.min(40,s.base_cap+delta))
+  s.before_event_cap=s.base_cap
   s.cap=s.base_cap
 end
 function M.adjust_card_hours(s,card,delta)
@@ -132,17 +137,19 @@ function M.drop(s,card)
 end
 function M.advance(s)
   if s.round>=3 then return end
+  local hours_entering=s.cap
   s.round=s.round+1
   s.surprise_loss=0
   s.current_event=nil
-  s.cap=M.baseline_cap(s)
+  s.before_event_cap=hours_entering
   s.selected=nil
   s.message=content.events[s.round].title..": "..content.events[s.round].text.." Available this week: "..s.cap.." h."
   if s.round>1 then
     s.current_event=draw_event(s)
     s.surprise_loss=s.current_event.hours
-    s.cap=math.max(0,M.baseline_cap(s)-s.surprise_loss)
-    s.message=s.current_event.title.." uses "..s.surprise_loss.." extra flexible hours this week. Revise if crowded."
+    s.cap=math.max(0,hours_entering-s.surprise_loss)
+    s.event_history[#s.event_history+1]={id=s.current_event.id,title=s.current_event.title,hours=s.surprise_loss,round=s.round}
+    s.message=s.current_event.title.." uses "..s.surprise_loss.." h. "..hours_entering.." h became "..s.cap.." h; revise if crowded."
   end
 end
 function M.overloaded(s) return M.hours(s)>s.cap end
@@ -189,7 +196,7 @@ function M.review(s)
     end
   end
   local remaining=s.cap-M.hours(s)
-  local event_prefix=s.current_event and ("Extra "..s.surprise_loss.." h for "..s.current_event.title..". ") or ""
+  local event_prefix=#s.event_history>0 and ("Surprises have used "..(s.base_cap-s.cap).." h of the starting estimate. ") or ""
   if remaining==0 then
     review.tradeoffs[#review.tradeoffs+1]=event_prefix.."All flexible hours are allocated; adding a commitment needs a change."
   else

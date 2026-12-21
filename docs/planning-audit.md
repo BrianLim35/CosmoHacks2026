@@ -8,7 +8,7 @@ Checked December 20, 2026 against the local Defold 1.14.2 HTML5 build. This is a
 2. Choose two intentions. An intention does not automatically add an activity. The closing review flags selected priorities without a relevant action; it does not claim that a student has failed a priority. Existing activities outside the game may already support it.
 3. Treat each card's hours and effort as a starting guess. Open it and change the hours before or after accepting it. Confirm the actual duration, travel, course workload, and eligibility before acting in real life.
 4. Weekly commitments remain in future chapters. A one-time conversation, search, or meeting takes time only in the chapter when chosen. The closing plan separates these two kinds of action.
-5. The starting estimate stays the baseline in every chapter. Midterms and late semester each generate one fictional surprise and subtract only that event's hours, never taking availability below zero. The game asks the player to revise a plan that no longer fits.
+5. The first surprise subtracts from the starting estimate. The second subtracts from the reduced hours carried into the last chapter, never taking availability below zero. The game asks the player to revise a plan that no longer fits.
 6. Effort markers are rough qualitative prompts, compared with the player's selected tolerance. They scale with edited hours. They do not diagnose fatigue, disability, or health. Protected downtime reserves time; it does not erase other demands.
 
 ## Walkthroughs verified in browser
@@ -18,7 +18,8 @@ Checked December 20, 2026 against the local Defold 1.14.2 HTML5 build. This is a
 | Choose extra study blocks, coding club, and protected downtime | Weekly hours total 11 | 11 hours shown in the first chapter |
 | Add a two-hour career conversation in midterms | Count 13 hours in midterms, then remove its time cost next chapter | Conversation remained in one-time history; late-week allocation returned to 11 hours |
 | Choose no academic action after selecting Academic progress | Ending explains the gap | Priority check showed “No action shown” and a next action |
-| Set starting flexible time to 25 hours, then reach Midterms | Use 25 hours as the baseline and subtract only the generated event | Surprise screen showed 25 starting hours, a 4-hour event, and 21 available hours (December 21 build) |
+| Set starting flexible time to 25 hours, then reach Midterms | Use 25 hours as the starting amount and subtract the generated event | Surprise screen showed 25 starting hours, a 4-hour event, and 21 available hours (December 21 build) |
+| Start at 20 hours and advance through both surprises | Carry the first reduced amount into the second event and avoid a duplicate event type | Unexpected errand showed 20 − 2 = 18 hours; group task follow-up showed 18 − 1 = 17 hours (December 21 build) |
 
 The Defold editor returned `success: true` with no issues for compile and HTML5 build. This does not establish usability with real students; no external playtest has been conducted.
 
