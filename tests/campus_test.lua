@@ -133,8 +133,8 @@ suite:test("an open view is left alone", function()
 end)
 
 suite:test("the student is clear from every start-view yaw on the plaza", function()
-  for step = 0, 7 do
-    local yaw = step * math.pi / 4
+  for step = 0, 15 do
+    local yaw = step * math.pi / 8
     local pitch = occlusion.solve(0, 9, 0, 9, yaw, view.PITCH, view.DISTANCE)
     check.truthy(pitch <= occlusion.MAX_PITCH + 1e-9, "pitch within limit")
   end
@@ -143,12 +143,12 @@ end)
 suite:test("the student is visible from anywhere reachable, at every camera yaw", function()
   local world = collision.world()
   local hidden, total = 0, 0
-  for x = -38, 38, 3 do
-    for z = -34, 36, 3 do
+  for x = -38, 38, 2 do
+    for z = -34, 36, 2 do
       local nx, nz = collision.resolve(world, x, z, movement.PLAYER_RADIUS)
       if nx == x and nz == z then
-        for step = 0, 7 do
-          local yaw = step * math.pi / 4
+        for step = 0, 15 do
+          local yaw = step * math.pi / 8
           local offset, pitch, dist = occlusion.solve_view(x, z, x, z, yaw, view.PITCH, view.DISTANCE, 0)
           local ex, ey, ez = view.eye(x, view.TARGET_HEIGHT, z, yaw + offset, pitch, dist)
           total = total + 1
@@ -158,7 +158,22 @@ suite:test("the student is visible from anywhere reachable, at every camera yaw"
     end
   end
   check.truthy(total > 100, "sampled positions")
-  check.truthy(hidden <= total / 100, hidden .. " of " .. total .. " views still hide the student")
+  check.equal(hidden, 0, hidden .. " of " .. total .. " views still hide the student")
+end)
+
+suite:test("forward and strafe keys follow the rendered camera at any yaw", function()
+  for step = 0, 15 do
+    local yaw = step * math.pi / 8 + 0.123 -- includes in-between angles seen during a smooth turn
+    local ex, _, ez = view.eye(0, view.TARGET_HEIGHT, 0, yaw, view.PITCH, view.DISTANCE)
+    local s = movement.new(0, 0)
+    movement.step(s, { bounds = locations.BOUNDS, boxes = {}, circles = {} }, 0, 1, yaw, 0.1) -- pressing forward
+    -- moving forward goes away from the camera, i.e. up the screen
+    check.truthy(s.x * -ex + s.z * -ez > 0, "forward points away from the camera at yaw " .. yaw)
+    local right_x, right_z = math.cos(yaw), -math.sin(yaw) -- camera right on the ground
+    local r = movement.new(0, 0)
+    movement.step(r, { bounds = locations.BOUNDS, boxes = {}, circles = {} }, 1, 0, yaw, 0.1) -- pressing right
+    check.truthy(r.x * right_x + r.z * right_z > 0.5 and math.abs(r.x * -right_z + r.z * right_x) < 1e-6, "right key moves along camera right")
+  end
 end)
 
 suite:test("player start is open ground", function()

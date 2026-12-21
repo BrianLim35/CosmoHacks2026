@@ -7,7 +7,10 @@ local view = require "campus.view"
 local M = {}
 
 local BUILDING_PAD = 0.6      -- footprint margin, metres
-local PORCH = 2.6          -- how far the entrance projects
+local PORTICO = { library = true, hall = true } -- styles with a columned or gabled porch
+local PORTICO_DEPTH = 2.6
+local AWNING_DEPTH, AWNING_HALF_WIDTH = 1.6, 1.9
+local AWNING_BOTTOM, AWNING_TOP = 2.4, 3.2
 local ROOF_PAD = 1.4          -- parapets, chimneys and cupolas above `h`
 local TREE_RADIUS = 1.9       -- canopy
 local TREE_BOTTOM, TREE_TOP = 1.4, 5.6
@@ -20,12 +23,24 @@ local PLAYER_HEIGHT = 1.0
 -- True when the point is inside a building volume or a tree canopy.
 function M.solid_at(x, y, z)
   for _, place in ipairs(locations.list) do
-    -- the door side also carries porches, columns and awnings
     local fx, fz = locations.face_direction(place.door)
-    local ox, oz = fx * PORCH / 2, fz * PORCH / 2
+    -- the door side: columns and a gable (library, hall) fill the whole porch
+    -- volume; elsewhere only the awning is above the student, a thin slab
+    local portico = PORTICO[place.style]
+    local depth = portico and PORTICO_DEPTH or AWNING_DEPTH
+    local face_half = (fz ~= 0 and place.w or place.d) / 2
+    local half_along = portico and face_half + BUILDING_PAD or AWNING_HALF_WIDTH
+    -- extent across the face: width for ±z doors, depth for ±x doors
+    local across_x = fx ~= 0 and (depth / 2) or half_along
+    local across_z = fz ~= 0 and (depth / 2) or half_along
+    local cx = place.x + fx * (place.w / 2 + depth / 2)
+    local cz = place.z + fz * (place.d / 2 + depth / 2)
+    local low, high = 0, place.h + ROOF_PAD
+    if not portico then low, high = AWNING_BOTTOM, AWNING_TOP end
+    if y > low and y < high and math.abs(x - cx) < across_x and math.abs(z - cz) < across_z then return true end
     if y < place.h + ROOF_PAD
-      and math.abs(x - place.x - ox) < place.w / 2 + BUILDING_PAD + math.abs(ox)
-      and math.abs(z - place.z - oz) < place.d / 2 + BUILDING_PAD + math.abs(oz) then
+      and math.abs(x - place.x) < place.w / 2 + BUILDING_PAD
+      and math.abs(z - place.z) < place.d / 2 + BUILDING_PAD then
       return true
     end
   end

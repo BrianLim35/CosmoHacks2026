@@ -68,9 +68,10 @@ function update(self, dt)
     self.distance = approach(self.distance, want_distance, TURN_RATE, dt)
     self.offset = approach(self.offset, offset, TURN_RATE, dt)
   end
-  -- controls stay relative to the picture on screen, so they follow the swing
-  view.yaw = self.target_yaw + self.offset
+  -- Controls follow the picture actually on screen, including while it turns
+  -- or swings, so "forward" always means up the screen.
   local yaw = self.yaw + self.offset
+  view.yaw = yaw
   local ex, ey, ez = view.eye(tx, view.TARGET_HEIGHT, tz, yaw, self.pitch, self.distance)
   local w, h = window.get_size()
   local aspect = (h > 0) and (w / h) or (16 / 9)
