@@ -1,0 +1,332 @@
+-- Campus interface and the campus's single input handler. It moves the player
+-- (through campus/shared.lua), labels buildings, offers "enter" prompts at
+-- doors, and shows feature panels on the right while the campus stays visible.
+local theme = require "ui.theme"
+local widgets = require "ui.widgets"
+local shared = require "campus.shared"
+local view = require "campus.view"
+local locations = require "campus.locations"
+local movement = require "campus.movement"
+
+local screens = {
+  places = require "ui.screens.places",
+  place = require "ui.screens.place",
+  help = require "ui.screens.help",
+}
+
+-- Bottom navigation: always visible, number keys jump straight to an item.
+local NAV = {
+  { id = "campus", label = "Campus" },
+  { id = "places", label = "Places" },
+  { id = "rehearsal", label = "Rehearsal" },
+  { id = "help", label = "Help" },
+}
+
+local A = {
+  click = hash("click"), confirm = hash("confirm"), back = hash("back"),
+  up = hash("up"), down = hash("down"), left = hash("left"), right = hash("right"),
+  forward = hash("move_forward"), backward = hash("move_back"), strafe_left = hash("move_left"),
+  strafe_right = hash("move_right"), turn_left = hash("turn_left"), turn_right = hash("turn_right"),
+  interact = hash("interact"), tab = hash("tab"), text = hash("text"), backspace = hash("backspace"),
+  submit = hash("submit"),
+}
+local NAV_KEYS = {}
+for i = 1, 9 do NAV_KEYS[hash("nav_" .. i)] = i end
+
+local INTERACT_RADIUS = 3.4
+local LABEL_HEIGHT = 3.2
+local LOADER = "app:/loader#loader"
+
+local render
+
+local function interactables()
+  local list = {}
+  for _, place in ipairs(locations.list) do
+    local x, z = locations.door_point(place)
+    list[#list + 1] = { id = place.id, x = x, z = z }
+  end
+  local bx, bz = locations.door_point(locations.board)
+  list[#list + 1] = { id = "board", x = bx, z = bz }
+  return list
+end
+
+local function open(self, screen, args)
+  shared.stop()
+  self.held = {}
+  self.screen, self.args = screen, args or {}
+  self.ui.editing = nil
+  self.ui.focus_id = nil
+  render(self)
+end
+
+local function close(self)
+  self.screen, self.args = nil, nil
+  self.ui.editing = nil
+  render(self)
+end
+
+local function walk_to_place(id)
+  local place = locations.get(id)
+  if not place then return end
+  local x, z = locations.door_point(place)
+  shared.input.target = { x = x, z = z }
+end
+
+local function context(self)
+  return {
+    settings = shared.settings,
+    open = function(screen, args) open(self, screen, args) end,
+    close = function() close(self) end,
+    render = function() render(self) end,
+    open_place = function(id)
+      walk_to_place(id)
+      open(self, "place", { id = id })
+    end,
+    open_rehearsal = function()
+      close(self)
+      msg.post(LOADER, "open_rehearsal")
+    end,
+    toggle_reduced_motion = function()
+      shared.settings.reduced_motion = not shared.settings.reduced_motion
+      render(self)
+    end,
+  }
+end
+
+local function nav_action(self, id)
+  if id == "campus" then close(self)
+  elseif id == "rehearsal" then self.ctx.open_rehearsal()
+  else open(self, id) end
+end
+
+local function top_bar(self)
+  local ui = self.ui
+  ui:box(theme.W / 2, theme.H - theme.TOP_HEIGHT / 2, theme.W, theme.TOP_HEIGHT, theme.bar)
+  ui:text(20, theme.H - 25, "THE OPPORTUNITY ATLAS", { pivot = gui.PIVOT_W, font = "head", color = theme.white })
+  ui:box(470, theme.H - 25, 170, 32, theme.real)
+  ui:text(470, theme.H - 25, "CAMPUS", { font = "small", color = theme.white })
+  ui:text(theme.W - 20, theme.H - 25, "Q/E turn  |  Enter or F: go inside  |  Esc: campus",
+    { pivot = gui.PIVOT_E, font = "small", color = theme.white })
+end
+
+local function nav_bar(self)
+  local ui = self.ui
+  ui:box(theme.W / 2, theme.NAV_HEIGHT / 2, theme.W, theme.NAV_HEIGHT, theme.bar)
+  local w = math.min(150, (theme.W - 40) / #NAV - 8)
+  local total = #NAV * (w + 8) - 8
+  for i, item in ipairs(NAV) do
+    local x = theme.W / 2 - total / 2 + w / 2 + (i - 1) * (w + 8)
+    local current = (item.id == "campus" and not self.screen) or item.id == self.screen
+    ui:button(x, theme.NAV_HEIGHT / 2, w, 42, i .. "  " .. item.label, function() nav_action(self, item.id) end,
+      { id = "nav:" .. item.id, style = current and "selected" or "secondary" })
+  end
+end
+
+local function panel(self)
+  local ui = self.ui
+  local module = screens[self.screen]
+  local x, w = theme.PANEL_X, theme.PANEL_W
+  local h = theme.PANEL_TOP - theme.PANEL_BOTTOM
+  ui:box(x, theme.PANEL_BOTTOM + h / 2, w, h, theme.panel)
+  local title = type(module.title) == "function" and module.title(self.args) or module.title
+  ui:text(x - w / 2 + 20, theme.PANEL_TOP - 28, title, { pivot = gui.PIVOT_W, font = "head" })
+  ui:button(x + w / 2 - 70, theme.PANEL_TOP - 28, 120, 36, "Close (Esc)", function() close(self) end,
+    { id = "close", style = "secondary", font = "small" })
+  module.build(ui, self.ctx, self.args)
+end
+
+render = function(self)
+  local ui = self.ui
+  ui:clear()
+  top_bar(self)
+  if self.screen then panel(self) end
+  nav_bar(self)
+  ui:draw_focus()
+end
+
+---------------------------------------------------------------------------
+-- Building labels follow the 3D scene; they are persistent nodes moved each
+-- frame rather than rebuilt.
+---------------------------------------------------------------------------
+local function create_labels(self)
+  self.labels = {}
+  local all = {}
+  for _, place in ipairs(locations.list) do all[#all + 1] = place end
+  all[#all + 1] = locations.board
+  for _, place in ipairs(all) do
+    local width = #place.name * theme.char_width.body + 24
+    local bg = gui.new_box_node(vmath.vector3(0, 0, 0), vmath.vector3(width, 30, 0))
+    gui.set_color(bg, vmath.vector4(1, 0.97, 0.90, 0.92))
+    gui.set_adjust_mode(bg, gui.ADJUST_STRETCH)
+    local text = gui.new_text_node(vmath.vector3(0, 0, 0), place.name)
+    gui.set_font(text, theme.fonts.body)
+    gui.set_color(text, theme.ink)
+    gui.set_parent(text, bg)
+    local badge = gui.new_text_node(vmath.vector3(0, -24, 0), "")
+    gui.set_font(badge, theme.fonts.small)
+    gui.set_color(badge, theme.white)
+    gui.set_outline(badge, theme.ink)
+    gui.set_parent(badge, bg)
+    local top = place.h and (place.h + LABEL_HEIGHT) or 3.6
+    self.labels[#self.labels + 1] = { id = place.id, node = bg, badge = badge, x = place.x, y = top, z = place.z }
+  end
+  self.prompt_bg = gui.new_box_node(vmath.vector3(theme.W / 2 - 160, theme.NAV_HEIGHT + 40, 0), vmath.vector3(560, 40, 0))
+  gui.set_color(self.prompt_bg, theme.bar)
+  self.prompt = gui.new_text_node(vmath.vector3(0, 0, 0), "")
+  gui.set_font(self.prompt, theme.fonts.body)
+  gui.set_color(self.prompt, theme.white)
+  gui.set_parent(self.prompt, self.prompt_bg)
+  gui.set_enabled(self.prompt_bg, false)
+end
+
+local function update_labels(self)
+  for _, label in ipairs(self.labels) do
+    local nx, ny = view.to_ndc(label.x, label.y, label.z)
+    local visible = nx and nx > -1.05 and nx < 1.05 and ny > -1.05 and ny < 1.05
+    if visible then
+      gui.set_position(label.node, vmath.vector3((nx + 1) / 2 * theme.W, (ny + 1) / 2 * theme.H, 0))
+      gui.set_text(label.badge, self.badges[label.id] or "")
+    end
+    gui.set_enabled(label.node, visible and true or false)
+  end
+end
+
+local function label_at(self, x, y)
+  for _, label in ipairs(self.labels) do
+    if gui.is_enabled(label.node) and gui.pick_node(label.node, x, y) then return label.id end
+  end
+  return nil
+end
+
+local function update_prompt(self)
+  local p = shared.player
+  local near = not self.screen and movement.nearest(self.doors, p.x, p.z, INTERACT_RADIUS) or nil
+  self.near = near and near.id or nil
+  if near then
+    gui.set_text(self.prompt, "Enter or F: go into " .. locations.get(near.id).name)
+  end
+  gui.set_enabled(self.prompt_bg, near ~= nil)
+end
+
+function init(self)
+  msg.post(".", "acquire_input_focus")
+  self.ui = widgets.new()
+  self.ctx = context(self)
+  self.held = {}
+  self.badges = {}
+  self.doors = interactables()
+  create_labels(self)
+  render(self)
+end
+
+local function held_axis(self)
+  local h = self.held
+  local x = (h.right and 1 or 0) - (h.left and 1 or 0)
+  local y = (h.up and 1 or 0) - (h.down and 1 or 0)
+  return x, y
+end
+
+function update(self, dt)
+  self.just_submitted = false
+  if not self.screen then
+    shared.input.x, shared.input.y = held_axis(self)
+  end
+  update_labels(self)
+  update_prompt(self)
+end
+
+local MOVE_KEYS = {
+  [A.up] = "up", [A.forward] = "up", [A.down] = "down", [A.backward] = "down",
+  [A.left] = "left", [A.strafe_left] = "left", [A.right] = "right", [A.strafe_right] = "right",
+}
+
+local function handle_text_entry(self, action_id, action)
+  local ui = self.ui
+  if action_id == A.text then
+    ui:edit(action.text)
+  elseif action_id == A.backspace and (action.pressed or action.repeated) then
+    ui:edit(nil, true)
+  elseif (action_id == A.submit or action_id == A.back) and action.pressed then
+    local item = ui:find(ui.editing)
+    ui.editing = nil
+    -- Enter is bound to both "submit" and "confirm"; ignore this frame's confirm.
+    self.just_submitted = true
+    if action_id == A.submit and item and item.on_submit then item.on_submit() end
+  elseif action_id == A.click and action.pressed then
+    ui.editing = nil
+    return false -- let the click be handled normally
+  else
+    return true
+  end
+  render(self)
+  return true
+end
+
+local function handle_click(self, action)
+  local ui = self.ui
+  local item = ui:item_at(action.x, action.y)
+  if item then
+    ui.keyboard = false
+    ui:activate(item)
+    render(self)
+    return
+  end
+  local label = label_at(self, action.x, action.y)
+  if label then
+    self.ctx.open_place(label)
+    return
+  end
+  local over_panel = self.screen and action.x > theme.PANEL_X - theme.PANEL_W / 2
+  local over_bars = action.y < theme.NAV_HEIGHT or action.y > theme.H - theme.TOP_HEIGHT
+  if over_panel or over_bars then return end
+  local gx, gz = view.ground_from_ndc(action.x / theme.W * 2 - 1, action.y / theme.H * 2 - 1)
+  if gx then
+    if self.screen then close(self) end
+    shared.input.target = { x = gx, z = gz }
+  end
+end
+
+function on_input(self, action_id, action)
+  if not action_id then return false end
+  local ui = self.ui
+  if ui.editing and handle_text_entry(self, action_id, action) then return true end
+
+  local move = MOVE_KEYS[action_id]
+  if move and not self.screen then
+    if action.pressed then self.held[move] = true elseif action.released then self.held[move] = false end
+    return true
+  end
+  if not (action.pressed or (action.repeated and (action_id == A.up or action_id == A.down or action_id == A.tab))) then
+    return false
+  end
+
+  if action_id == A.click then
+    handle_click(self, action)
+  elseif NAV_KEYS[action_id] then
+    local item = NAV[NAV_KEYS[action_id]]
+    if item then nav_action(self, item.id) end
+  elseif action_id == A.back then
+    if self.screen then close(self) end
+  elseif action_id == A.turn_left or action_id == A.turn_right then
+    if not self.screen then shared.input.turn = action_id == A.turn_left and -1 or 1 end
+  elseif action_id == A.tab or (self.screen and (action_id == A.up or action_id == A.down or action_id == A.left or action_id == A.right)) then
+    local delta = (action_id == A.up or action_id == A.left) and -1 or 1
+    ui:move_focus(delta)
+    render(self)
+  elseif (action_id == A.confirm or action_id == A.interact) and not self.just_submitted then
+    local item = ui.keyboard and ui:focused()
+    if item then
+      ui:activate(item)
+      render(self)
+    elseif not self.screen and self.near then
+      self.ctx.open_place(self.near)
+    end
+  end
+  return true
+end
+
+function on_message(self, message_id, message)
+  if message_id == hash("badges") then
+    self.badges = message
+  end
+end

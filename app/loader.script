@@ -1,0 +1,67 @@
+-- Switches between the explorable campus and the original semester rehearsal
+-- (main/main.collection, unchanged). The campus stays loaded and is only
+-- disabled while the rehearsal is shown, so it keeps its state. The rehearsal
+-- is unloaded when the player leaves it: its camera component stays registered
+-- with the render script while merely disabled, which would hide the campus.
+-- Like the original game, each rehearsal visit is therefore a fresh session.
+local CAMPUS = "#campus"
+local REHEARSAL = "#rehearsal"
+local MSG_OPEN_CAMPUS = hash("open_campus")
+local MSG_OPEN_REHEARSAL = hash("open_rehearsal")
+local MSG_PROXY_LOADED = hash("proxy_loaded")
+local MSG_PROXY_UNLOADED = hash("proxy_unloaded")
+
+local function proxy_name(url)
+  return url.fragment == hash("campus") and CAMPUS or REHEARSAL
+end
+
+local function request(self, name)
+  self.wanted = name
+  if name == CAMPUS then
+    if self.state[REHEARSAL] == "ready" then
+      msg.post(REHEARSAL, "unload")
+      self.state[REHEARSAL] = "unloading"
+    end
+    if self.state[CAMPUS] == "ready" then
+      msg.post(CAMPUS, "enable")
+    elseif not self.state[CAMPUS] then
+      self.state[CAMPUS] = "loading"
+      msg.post(CAMPUS, "async_load")
+    end
+  else
+    if self.state[CAMPUS] == "ready" then msg.post(CAMPUS, "disable") end
+    if not self.state[REHEARSAL] then
+      self.state[REHEARSAL] = "loading"
+      msg.post(REHEARSAL, "async_load")
+    end
+  end
+end
+
+function init(self)
+  -- Input reaches a proxied collection only through the proxy's game object.
+  msg.post(".", "acquire_input_focus")
+  self.state = {}
+  request(self, CAMPUS)
+end
+
+function on_message(self, message_id, message, sender)
+  if message_id == MSG_PROXY_LOADED then
+    local name = proxy_name(sender)
+    self.state[name] = "ready"
+    msg.post(sender, "init")
+    if self.wanted == name then
+      msg.post(sender, "enable")
+    elseif name == REHEARSAL then
+      msg.post(sender, "unload") -- the player went back before it finished loading
+      self.state[name] = "unloading"
+    end
+  elseif message_id == MSG_PROXY_UNLOADED then
+    local name = proxy_name(sender)
+    self.state[name] = nil
+    if self.wanted == name then request(self, name) end
+  elseif message_id == MSG_OPEN_REHEARSAL then
+    request(self, REHEARSAL)
+  elseif message_id == MSG_OPEN_CAMPUS then
+    request(self, CAMPUS)
+  end
+end

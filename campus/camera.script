@@ -1,0 +1,51 @@
+-- Elevated third-person camera that follows the player. Q/E (or the on-screen
+-- turn buttons) rotate it in 45-degree steps. It publishes its matrices through
+-- campus/view.lua and hands them to the render script.
+local shared = require "campus.shared"
+local view = require "campus.view"
+local locations = require "campus.locations"
+
+local FOLLOW_RATE = 6.0
+local TURN_RATE = 7.0
+local TURN_STEP = math.pi / 4
+local UP = vmath.vector3(0, 1, 0)
+local CAMERA_ID = hash("campus_camera")
+
+local function approach(current, target, rate, dt)
+  return current + (target - current) * math.min(1, rate * dt)
+end
+
+function init(self)
+  local start = locations.PLAYER_START
+  self.x, self.z = start.x, start.z
+  self.yaw, self.target_yaw = 0, 0
+  msg.post("@render:", "use_camera_projection")
+end
+
+function update(self, dt)
+  local input = shared.input
+  if input.turn ~= 0 then
+    self.target_yaw = self.target_yaw + input.turn * TURN_STEP
+    input.turn = 0
+  end
+  local instant = shared.settings.reduced_motion
+  local p = shared.player
+  if instant then
+    self.x, self.z, self.yaw = p.x, p.z, self.target_yaw
+  else
+    self.x = approach(self.x, p.x, FOLLOW_RATE, dt)
+    self.z = approach(self.z, p.z, FOLLOW_RATE, dt)
+    self.yaw = approach(self.yaw, self.target_yaw, TURN_RATE, dt)
+  end
+  view.yaw = self.target_yaw
+
+  local ex, ey, ez = view.eye(self.x, view.TARGET_HEIGHT, self.z, self.yaw, view.PITCH, view.DISTANCE)
+  local w, h = window.get_size()
+  local aspect = (h > 0) and (w / h) or (16 / 9)
+  local view_matrix = vmath.matrix4_look_at(vmath.vector3(ex, ey, ez), vmath.vector3(self.x, view.TARGET_HEIGHT, self.z), UP)
+  local projection = vmath.matrix4_perspective(view.FOV, aspect, view.NEAR, view.FAR)
+  view.view, view.projection = view_matrix, projection
+  view.view_projection = projection * view_matrix
+  view.inverse_view_projection = vmath.inv(view.view_projection)
+  msg.post("@render:", "set_view_projection", { id = CAMERA_ID, view = view_matrix, projection = projection })
+end

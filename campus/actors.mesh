@@ -1,0 +1,4 @@
+material: "/campus/campus.material"
+vertices: "/campus/actors.buffer"
+primitive_type: PRIMITIVE_TRIANGLES
+position_stream: "position"

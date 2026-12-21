@@ -1,0 +1,17 @@
+name: "campus"
+instances {
+  id: "world"
+  prototype: "/campus/world.go"
+}
+instances {
+  id: "actors"
+  prototype: "/campus/actors.go"
+}
+instances {
+  id: "camera"
+  prototype: "/campus/camera.go"
+}
+instances {
+  id: "ui"
+  prototype: "/campus/ui.go"
+}

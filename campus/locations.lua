@@ -1,0 +1,146 @@
+-- Single source of truth for the explorable campus: buildings, what each place
+-- is for, where its door and resident are, and the colours that identify it.
+-- World units are metres: x runs east, z runs south (towards the default camera)
+-- and y is up. Geometry, collision, GUI labels and task categories all read
+-- this table.
+local M = {}
+
+M.BOUNDS = { min_x = -40, max_x = 40, min_z = -36, max_z = 38 }
+M.PLAYER_START = { x = 0, z = 9 }
+M.PLAZA_RADIUS = 9
+
+-- Colours follow the rehearsal world's palette (main/world.script).
+M.colors = {
+  grass = { 0.40, 0.69, 0.45, 1 }, grass_light = { 0.49, 0.75, 0.48, 1 },
+  island_side = { 0.23, 0.50, 0.36, 1 }, path = { 0.80, 0.76, 0.66, 1 },
+  plaza = { 0.86, 0.82, 0.72, 1 }, plaza_ring = { 0.70, 0.66, 0.58, 1 },
+  trunk = { 0.37, 0.28, 0.22, 1 }, tree = { 0.12, 0.48, 0.32, 1 }, tree_light = { 0.22, 0.61, 0.36, 1 },
+  wall = { 0.94, 0.89, 0.76, 1 }, wall_side = { 0.70, 0.72, 0.66, 1 },
+  window = { 0.18, 0.39, 0.57, 1 }, window_lit = { 1.00, 0.86, 0.45, 1 },
+  door = { 0.28, 0.22, 0.20, 1 }, water = { 0.36, 0.64, 0.86, 1 },
+  lamp_post = { 0.25, 0.34, 0.40, 1 }, lamp_off = { 0.62, 0.66, 0.66, 1 }, lamp_on = { 1.00, 0.88, 0.50, 1 },
+  flower = { 0.95, 0.52, 0.55, 1 }, flower_alt = { 0.98, 0.80, 0.35, 1 },
+  board = { 0.09, 0.18, 0.29, 1 }, track = { 0.80, 0.45, 0.35, 1 },
+}
+
+-- door: the side of the building that faces the plaza ("+x", "-x", "+z", "-z").
+-- categories: kinds of real tasks this place holds (see planner/tasks.lua).
+M.list = {
+  {
+    id = "home", name = "Dorm", style = "dorm",
+    purpose = "Daily check-in, weekly planning, personal and family responsibilities, and your progress review.",
+    x = -27, z = 8, w = 10, d = 12, h = 7, door = "+x",
+    wall = { 0.96, 0.88, 0.78, 1 }, roof = { 0.93, 0.59, 0.39, 1 },
+    categories = { "personal", "family" },
+    npc = { name = "Sam", role = "Your flatmate", greeting = "Morning! Plan the day here, and check in tonight. Rest counts as progress too.", shirt = { 0.55, 0.40, 0.78, 1 } },
+  },
+  {
+    id = "library", name = "Library", style = "library",
+    purpose = "Assignments, study sessions and revision.",
+    x = -24, z = -15, w = 14, d = 10, h = 7, door = "+x",
+    wall = { 0.93, 0.90, 0.82, 1 }, roof = { 0.38, 0.65, 0.86, 1 },
+    categories = { "assignment", "study" },
+    npc = { name = "Ms Ortega", role = "Librarian", greeting = "Quiet desks are free. Break a big assignment into sessions you can actually finish.", shirt = { 0.25, 0.47, 0.70, 1 } },
+  },
+  {
+    id = "lecture", name = "Lecture Hall", style = "hall",
+    purpose = "Classes, deadlines and academic commitments.",
+    x = 0, z = -26, w = 16, d = 10, h = 9, door = "+z",
+    wall = { 0.90, 0.86, 0.80, 1 }, roof = { 0.77, 0.60, 0.77, 1 },
+    categories = { "class", "deadline" },
+    npc = { name = "Dr Rahman", role = "Course tutor", greeting = "Put class times and deadlines in early, so nothing sneaks up on you.", shirt = { 0.45, 0.32, 0.55, 1 } },
+  },
+  {
+    id = "student", name = "Student Centre", style = "centre",
+    purpose = "Clubs, events, social activities and hackathons.",
+    x = 24, z = -15, w = 14, d = 11, h = 6, door = "-x",
+    wall = { 0.97, 0.91, 0.78, 1 }, roof = { 0.93, 0.74, 0.36, 1 },
+    categories = { "club", "event" },
+    npc = { name = "Priya", role = "Club organiser", greeting = "Clubs and events are great. Keep them in the plan so they don't crowd out rest.", shirt = { 0.93, 0.55, 0.30, 1 } },
+  },
+  {
+    id = "career", name = "Career Centre", style = "tower",
+    purpose = "Internship applications, career goals and job opportunities.",
+    x = 28, z = 9, w = 9, d = 9, h = 12, door = "-x",
+    wall = { 0.82, 0.90, 0.92, 1 }, roof = { 0.44, 0.70, 0.72, 1 },
+    categories = { "career" },
+    npc = { name = "Mr Okafor", role = "Careers adviser", greeting = "One small application step this week beats a perfect plan next month.", shirt = { 0.20, 0.55, 0.55, 1 } },
+  },
+  {
+    id = "work", name = "Campus Café", style = "cafe",
+    purpose = "Part-time shifts and employment commitments.",
+    x = 14, z = 27, w = 9, d = 8, h = 5, door = "-z",
+    wall = { 0.98, 0.93, 0.84, 1 }, roof = { 0.33, 0.68, 0.52, 1 },
+    categories = { "work" },
+    npc = { name = "Jordan", role = "Shift manager", greeting = "Shifts are fixed commitments. Swap them through me rather than just skipping.", shirt = { 0.30, 0.62, 0.40, 1 } },
+  },
+  {
+    id = "rec", name = "Recreation Centre", style = "dome",
+    purpose = "Exercise, relaxation and protected rest.",
+    x = -14, z = 27, w = 11, d = 11, h = 5, door = "-z",
+    wall = { 0.90, 0.95, 0.92, 1 }, roof = { 0.49, 0.75, 0.80, 1 },
+    categories = { "rest", "exercise" },
+    npc = { name = "Coach Lee", role = "Recreation staff", greeting = "Protected rest isn't time lost. Book it like any other commitment.", shirt = { 0.85, 0.30, 0.30, 1 } },
+  },
+}
+
+-- The plaza's map board opens the original semester rehearsal.
+M.board = { id = "board", name = "Atlas Board", x = 0, z = -4, w = 4.4, d = 0.8, door = "+z",
+  purpose = "Rehearse a whole semester: priorities, chapters, surprises and tradeoffs." }
+
+local DOOR_CLEARANCE = 2.2
+local NPC_OFFSET = 2.4
+
+local FACE_DIRECTION = { ["+x"] = { 1, 0 }, ["-x"] = { -1, 0 }, ["+z"] = { 0, 1 }, ["-z"] = { 0, -1 } }
+
+function M.face_direction(face)
+  local d = FACE_DIRECTION[face]
+  if not d then error("unknown face " .. tostring(face)) end
+  return d[1], d[2]
+end
+
+-- Ground point just outside the door, where the player stands to enter.
+function M.door_point(place)
+  local dx, dz = M.face_direction(place.door)
+  local half = (dx ~= 0) and place.w / 2 or place.d / 2
+  return place.x + dx * (half + DOOR_CLEARANCE), place.z + dz * (half + DOOR_CLEARANCE)
+end
+
+-- Where the building's resident stands: beside the door, facing out.
+function M.npc_point(place)
+  local x, z = M.door_point(place)
+  local dx, dz = M.face_direction(place.door)
+  return x - dz * NPC_OFFSET, z + dx * NPC_OFFSET, math.atan2(dx, dz)
+end
+
+local by_id = {}
+for _, place in ipairs(M.list) do by_id[place.id] = place end
+by_id[M.board.id] = M.board
+
+function M.get(id) return by_id[id] end
+
+-- Place that holds a task category, or nil.
+function M.for_category(category)
+  for _, place in ipairs(M.list) do
+    for _, c in ipairs(place.categories) do
+      if c == category then return place end
+    end
+  end
+  return nil
+end
+
+-- Trees ring the campus; positions are fixed so the layout is stable.
+M.trees = {
+  { -34, -28 }, { -20, -30 }, { 13, -33 }, { -13, -33 }, { 20, -30 }, { 34, -28 },
+  { -36, -4 }, { 36, -4 }, { -35, 20 }, { 37, 22 }, { -33, 32 }, { 33, 32 },
+  { -2, 33 }, { 4, 34 }, { -12, -3 }, { 12, -3 }, { 16, 14 }, { -16, 14 },
+  { 22, 18 }, { -22, -2 }, { 24, -2 }, { 0, 20 },
+}
+
+-- Lamp posts along the main paths; weekly reviews light them one by one.
+M.lamps = {
+  { -11, 0 }, { 11, 0 }, { -12, -6 }, { 12, -6 }, { -4, -14 }, { 4, -14 },
+  { -18, 2 }, { 18, 2 }, { -6, 16 }, { 6, 16 },
+}
+
+return M

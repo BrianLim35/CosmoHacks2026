@@ -93,6 +93,11 @@ local function sync_world(self)
   msg.post("/atlas#world","atlas_state",{mask=mask,round=self.welcome and 4 or s.round,selected=selected})
 end
 local render
+-- The rehearsal runs inside the campus app (app/loader.script).
+local function back_to_campus(self)
+  cue(self,"tap")
+  msg.post("app:/loader#loader","open_campus")
+end
 local function choose_priority(self,i)
   if self.state.priorities[i] then
     self.state.priorities[i]=nil
@@ -237,11 +242,13 @@ render=function(self)
     label(300,235,"No perfect schedule. Real tradeoffs.",0.78,amber)
     button(300,153,320,58,"BEGIN PLANNING",function() self.welcome=false; self.focus_title=content.priorities[1]; render(self) end)
     label(300,82,"Mouse or Up/Down + Enter. Press M to mute. Scenarios are examples.",0.70,white)
+    button(300,34,260,36,"BACK TO CAMPUS",function() back_to_campus(self) end)
     focus_outline(self)
     return
   end
-  box(177,674,315,57,panel)
-  label(177,674,"THE OPPORTUNITY ATLAS",1.05,ink)
+  button(66,674,96,50,"CAMPUS",function() back_to_campus(self) end)
+  box(232,674,214,57,panel)
+  label(232,674,"THE OPPORTUNITY ATLAS",0.88,ink)
   if s.round==0 then
     box(1100,674,290,57,panel)
     label(1100,674,"PLAN A REALISTIC WEEK",0.75,ink)

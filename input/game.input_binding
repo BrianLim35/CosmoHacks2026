@@ -27,3 +27,91 @@ key_trigger {
   action: "mute"
 }
 
+key_trigger {
+  input: KEY_ENTER
+  action: "submit"
+}
+key_trigger {
+  input: KEY_LEFT
+  action: "left"
+}
+key_trigger {
+  input: KEY_RIGHT
+  action: "right"
+}
+key_trigger {
+  input: KEY_W
+  action: "move_forward"
+}
+key_trigger {
+  input: KEY_S
+  action: "move_back"
+}
+key_trigger {
+  input: KEY_A
+  action: "move_left"
+}
+key_trigger {
+  input: KEY_D
+  action: "move_right"
+}
+key_trigger {
+  input: KEY_Q
+  action: "turn_left"
+}
+key_trigger {
+  input: KEY_E
+  action: "turn_right"
+}
+key_trigger {
+  input: KEY_F
+  action: "interact"
+}
+key_trigger {
+  input: KEY_TAB
+  action: "tab"
+}
+key_trigger {
+  input: KEY_BACKSPACE
+  action: "backspace"
+}
+key_trigger {
+  input: KEY_1
+  action: "nav_1"
+}
+key_trigger {
+  input: KEY_2
+  action: "nav_2"
+}
+key_trigger {
+  input: KEY_3
+  action: "nav_3"
+}
+key_trigger {
+  input: KEY_4
+  action: "nav_4"
+}
+key_trigger {
+  input: KEY_5
+  action: "nav_5"
+}
+key_trigger {
+  input: KEY_6
+  action: "nav_6"
+}
+key_trigger {
+  input: KEY_7
+  action: "nav_7"
+}
+key_trigger {
+  input: KEY_8
+  action: "nav_8"
+}
+key_trigger {
+  input: KEY_9
+  action: "nav_9"
+}
+text_trigger {
+  input: TEXT
+  action: "text"
+}

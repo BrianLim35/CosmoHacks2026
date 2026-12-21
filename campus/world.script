@@ -1,0 +1,27 @@
+-- Static campus scenery. Built once at start and again only when progress
+-- changes (message "progress"), never per frame.
+local campus_mesh = require "campus.campus_mesh"
+local locations = require "campus.locations"
+local mesh_buffer = require "campus.mesh_buffer"
+
+local SKY = vmath.vector4(0.67, 0.85, 0.95, 1)
+local MSG_PROGRESS = hash("progress")
+
+local function bounds()
+  local b = locations.BOUNDS
+  return { b.min_x - 6, -5, b.min_z - 6, b.max_x + 6, 25, b.max_z + 6 }
+end
+
+local function rebuild(self, progress)
+  mesh_buffer.upload_exact(self.mesh_path, campus_mesh.build(progress), bounds())
+end
+
+function init(self)
+  self.mesh_path = go.get("#mesh", "vertices")
+  msg.post("@render:", "clear_color", { color = SKY })
+  rebuild(self, {})
+end
+
+function on_message(self, message_id, message)
+  if message_id == MSG_PROGRESS then rebuild(self, message) end
+end

@@ -1,0 +1,20 @@
+-- Hand-off between the campus scripts, which share one Lua state in Defold.
+-- Each field has a single writer:
+--   input    written by the GUI script (the only input handler), read by actors
+--   player   written by actors.script, read by the GUI and camera
+--   pose     written by the GUI from story state, read by actors
+--   npc      written by the GUI (alerts), read by actors
+--   settings written by the GUI from the save file
+local M = {
+  input = { x = 0, y = 0, target = nil, turn = 0 },
+  player = { x = 0, z = 0, yaw = 0 },
+  pose = { slump = 0, speed = 1, cheer = false },
+  npc = { alert = {} },
+  settings = { reduced_motion = false },
+}
+
+function M.stop()
+  M.input.x, M.input.y, M.input.target = 0, 0, nil
+end
+
+return M

@@ -1,0 +1,81 @@
+-- The player and campus residents: movement, animation and their shared mesh.
+-- Movement rules live in campus/movement.lua; this script feeds them input
+-- from campus/shared.lua and redraws the people each frame.
+local shared = require "campus.shared"
+local view = require "campus.view"
+local movement = require "campus.movement"
+local collision = require "campus.collision"
+local locations = require "campus.locations"
+local figures = require "campus.figures"
+local geometry = require "campus.geometry"
+local mesh_buffer = require "campus.mesh_buffer"
+
+local CAPACITY = 300 * (#locations.list + 2)
+local WAVE_DISTANCE = 5
+local IDLE_BOB = 0.025
+
+local function bounds()
+  local b = locations.BOUNDS
+  return { b.min_x, 0, b.min_z, b.max_x, 3, b.max_z }
+end
+
+function init(self)
+  self.mesh_path = go.get("#mesh", "vertices")
+  self.target = mesh_buffer.create(CAPACITY)
+  self.world = collision.world()
+  local start = locations.PLAYER_START
+  self.player = movement.new(start.x, start.z)
+  self.clock = 0
+  self.npcs = {}
+  for i, place in ipairs(locations.list) do
+    local x, z, yaw = locations.npc_point(place)
+    self.npcs[i] = { id = place.id, x = x, z = z, yaw = yaw, shirt = place.npc.shirt, phase = i * 1.7 }
+  end
+end
+
+local function sync_shared(self)
+  local p = self.player
+  shared.player.x, shared.player.z, shared.player.yaw = p.x, p.z, p.yaw
+  shared.player.moving = p.moving
+end
+
+function update(self, dt)
+  local input = shared.input
+  if input.target then
+    self.player.target = input.target
+    input.target = nil
+  end
+  local pose = shared.pose
+  movement.step(self.player, self.world, input.x, input.y, view.yaw, dt, pose.speed)
+  sync_shared(self)
+
+  local calm = shared.settings.reduced_motion
+  self.clock = self.clock + dt
+  local b = geometry.builder()
+  local p = self.player
+  local bounce = 0
+  if not p.moving and not calm then
+    bounce = pose.cheer and math.abs(math.sin(self.clock * 4)) * 0.08 or math.sin(self.clock * 2) * IDLE_BOB
+  end
+  figures.person(b, p.x, p.z, p.yaw, { shirt = figures.colors.student, phase = p.phase, moving = p.moving,
+    slump = pose.slump, bounce = bounce })
+
+  for _, npc in ipairs(self.npcs) do
+    npc.phase = npc.phase + dt * 3
+    local near = (npc.x - p.x) ^ 2 + (npc.z - p.z) ^ 2 < WAVE_DISTANCE * WAVE_DISTANCE
+    local alert = shared.npc.alert[npc.id]
+    local yaw = npc.yaw
+    if near or alert then yaw = math.atan2(p.x - npc.x, p.z - npc.z) end
+    figures.person(b, npc.x, npc.z, yaw, { shirt = npc.shirt, phase = npc.phase, moving = false,
+      wave = (near or alert) and not calm, bounce = calm and 0 or math.sin(npc.phase * 0.7) * IDLE_BOB })
+  end
+  mesh_buffer.upload(self.mesh_path, self.target, b, bounds())
+end
+
+function on_message(self, message_id, message)
+  if message_id == hash("place_player") then
+    self.player.x, self.player.z = message.x, message.z
+    self.player.target = nil
+    sync_shared(self)
+  end
+end

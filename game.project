@@ -3,7 +3,7 @@ title = The Opportunity Atlas
 version = 0.1.0
 
 [bootstrap]
-main_collection = /main/main.collectionc
+main_collection = /app/app.collectionc
 
 [display]
 width = 1280
