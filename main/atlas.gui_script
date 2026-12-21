@@ -164,7 +164,8 @@ local function schedule_screen(self)
   local report=sim.schedule_report(s)
   box(640,347,1210,565,panel)
   label(640,597,"CHECK YOUR WEEK",1.15,ink)
-  label(640,568,"Mark fixed busy windows, then place your chosen activities. Click a window again to clear it.",0.72,muted)
+  label(640,574,"09-12 means 9 AM-noon; 13-16 means 1-4 PM; 18-21 means 6-9 PM.",0.70,muted)
+  label(640,550,"Orange = unavailable fixed time  |  Blue = your activity  |  Red = overlap. Click again to clear.",0.69,muted)
   box(210,345,292,420,white)
   label(210,531,"CURRENT COMMITMENTS",0.75,ink)
   local row=0
@@ -206,13 +207,18 @@ local function schedule_screen(self)
   end
   label(640,174,#report.conflicts.." overlapping windows  |  "..report.missing_hours.." commitment hours still unplaced",0.78,#report.conflicts>0 and red or ink)
   label(640,149,"Each window reserves 3 h. Fixed duties were already excluded from your flexible-hour estimate.",0.68,muted)
-  button(441,105,250,42,self.fixed_mode and "MARKING FIXED TIME" or "MARK FIXED TIME",function() self.fixed_mode=not self.fixed_mode; render(self) end,true,self.fixed_mode)
+  button(441,105,250,42,self.fixed_mode and "DONE MARKING FIXED" or "MARK FIXED TIME",function()
+    self.fixed_mode=not self.fixed_mode
+    if self.fixed_mode then self.schedule_card=nil end
+    render(self)
+  end,true,self.fixed_mode)
   button(1059,105,230,42,self.schedule_return_to_plan and "BACK TO PLAN" or "BACK TO MAP",function()
     self.schedule_open=false
     if self.schedule_return_to_plan then self.finished=true end
     render(self)
   end)
-  label(640,73,self.schedule_note or "This is a rough week check; confirm real days, times, and split sessions.",0.69,muted)
+  local help=self.schedule_note or (report.fixed_count==21 and "Every window is blocked. Click orange windows to reopen some." or self.fixed_mode and "Fixed mode: mark class, required work, or care; click Done to place activities." or "Select an activity on the left, then click open windows until its hours are placed.")
+  label(640,73,help,0.69,report.fixed_count==21 and red or muted)
   focus_outline(self)
 end
 local function js_quote(value)
@@ -220,7 +226,7 @@ local function js_quote(value)
 end
 local function open_editable_plan(self)
   if not html5 or not html5.run then
-    self.copy_status="The editable text view is available in the HTML5 browser build."
+    self.copy_status="Desktop copy needs HTML5: Project > Build HTML5, then open the plan in a browser."
   else
     local js="(function(){var old=document.getElementById('atlas-plan-editor');if(old)old.remove();"..
       "var wrap=document.createElement('div');wrap.id='atlas-plan-editor';wrap.style.cssText='position:fixed;inset:0;background:rgba(8,22,36,.82);z-index:99999;display:flex;align-items:center;justify-content:center;font-family:sans-serif';"..
@@ -418,7 +424,7 @@ render=function(self)
       label(640,112,s.current_event and ("Surprises reduced flexible time from "..s.base_cap.." to "..s.cap.." h. Verify their timing and your estimates.") or "Verify each estimate. One-time actions stop using hours after their chapter.",0.72,muted)
       button(340,57,220,46,"CHECK WINDOWS",function() self.finished=false; self.schedule_open=true; self.schedule_return_to_plan=true; self.fixed_mode=false; self.focus_title="BACK TO PLAN"; render(self) end)
       button(640,57,260,46,"CHECK TRADEOFFS",function() self.plan_page=2; render(self) end)
-      button(940,57,220,46,"EDIT / COPY PLAN",function() open_editable_plan(self) end)
+      button(940,57,220,46,html5 and html5.run and "EDIT / COPY PLAN" or "COPY IN BROWSER",function() open_editable_plan(self) end)
       if self.copy_status then label(640,87,self.copy_status,0.65,teal) end
     else
       local review=sim.review(s)

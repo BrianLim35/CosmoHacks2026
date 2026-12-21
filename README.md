@@ -10,6 +10,8 @@ Open `game.project` in the [Defold editor](https://defold.com/). Build and run f
 
 Mouse: begin on the welcome screen; choose two priorities; set flexible hours and effort tolerance; select a map location; adjust its sample hours with −/+; take or release a commitment; use **Check Week** to place activities into three-hour windows and mark fixed busy time; advance chapters; review both plan pages. Midterms and late semester each apply a random surprise without asking the player to select it. The final plan has **Edit / Copy Plan** in HTML5, which opens editable text that can be selected and copied into notes. Keyboard: Up/Down moves the visible focus outline, Enter or Space activates the focused action, Escape closes a card. Locked places can be inspected to see what opens them.
 
+See [how to use the weekly check and final plan](docs/how-to-use.md) for the time-window meanings, fixed-time mode, overlap colors, and browser copy steps.
+
 ## Architecture and rules
 
 - `main/content.lua`: 12 opportunity records and three chapter events. Each card has ID, title, category, first available round, hours, estimated effort, benefit, uncertainty, takeaway, optional prerequisite, and either weekly or one-time cadence.
