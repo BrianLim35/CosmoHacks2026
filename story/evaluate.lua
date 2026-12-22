@@ -46,7 +46,8 @@ end
 
 local function totals(state)
   local t = { planned = 0, kept = 0, missed = 0, freed = 0, event_unavoidable = 0, event_voluntary = 0, displaced = 0,
-    buffer_used = 0, free_used = 0, obligations = 0, attended = 0, missed_obligations = 0, excused_obligations = 0 }
+    buffer_used = 0, free_used = 0, obligations = 0, attended = 0, missed_obligations = 0, excused_obligations = 0,
+    worked = 0, unplanned_work = 0, rec_planned = 0, rec_done = 0, breaks = 0 }
   for _, d in pairs(state.exec.settled) do
     for k in pairs(t) do t[k] = t[k] + (d[k] or 0) end
   end
