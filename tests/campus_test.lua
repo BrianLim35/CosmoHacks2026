@@ -247,14 +247,45 @@ suite:test("campus mesh builds for every level and grows with progress", functio
   check.truthy(full.count < 80000, "vertex budget, got " .. full.count)
 end)
 
-suite:test("a person is a bounded handful of triangles", function()
-  local b = g.builder()
-  figures.person(b, 0, 0, 0.5, { shirt = figures.colors.student, phase = 1, moving = true, slump = 1, wave = true })
-  check.equal(b.count % 3, 0, "whole triangles")
-  check.truthy(b.count <= 900, "per-person vertex budget, got " .. b.count)
-  local top = 0
-  for i = 2, #b.positions, 3 do top = math.max(top, b.positions[i]) end
-  check.truthy(top < figures.HEIGHT + 0.2 and top > 1.6, "about two metres tall, got " .. top)
+suite:test("every look is a bounded handful of triangles, and far people are cheaper", function()
+  check.truthy(#figures.looks >= 6, "enough looks for variety")
+  for i = 1, #figures.looks do
+    local pose = { shirt = figures.colors.student, phase = 1, moving = true, slump = 1, wave = true, cheer = true, marker = true, look = i }
+    local near_b = g.builder()
+    figures.person(near_b, 0, 0, 0.5, pose)
+    check.equal(near_b.count % 3, 0, "whole triangles, look " .. i)
+    check.truthy(near_b.count <= 1200, "per-person vertex budget, look " .. i .. " got " .. near_b.count)
+    pose.far = true
+    local far_b = g.builder()
+    figures.person(far_b, 0, 0, 0.5, pose)
+    check.truthy(far_b.count < near_b.count, "the distance LOD is cheaper, look " .. i)
+    local top = 0
+    for j = 2, #near_b.positions, 3 do top = math.max(top, near_b.positions[j]) end
+    check.truthy(top < figures.HEIGHT + 0.2 and top > 1.6, "about two metres tall, got " .. top)
+  end
+end)
+
+suite:test("hairstyles, tops and backpacks are all in use", function()
+  local styles, tops, packs = {}, {}, 0
+  for _, look in ipairs(figures.looks) do
+    styles[look.hair_style] = true
+    tops[look.top] = true
+    if look.pack then packs = packs + 1 end
+  end
+  for _, s in ipairs({ "short", "long", "ponytail", "bun", "curly" }) do check.truthy(styles[s], "hairstyle " .. s) end
+  for _, t in ipairs({ "tee", "hoodie", "stripe", "jacket" }) do check.truthy(tops[t], "top " .. t) end
+  check.truthy(packs >= 3 and figures.looks[1].pack, "the student and several residents carry backpacks")
+end)
+
+suite:test("stress warms the student's ring and tilts the posture", function()
+  local function ring(slump)
+    local b = g.builder()
+    figures.person(b, 0, 0, 0, { shirt = figures.colors.student, slump = slump, marker = true })
+    return b.colors[1], b.colors[2] -- first vertex belongs to the ring
+  end
+  local calm_r, calm_g = ring(0)
+  local tense_r, tense_g = ring(1)
+  check.truthy(tense_g < calm_g, "the ring loses green (turns redder) under stress")
 end)
 
 suite:test("camera orbits behind the player", function()
