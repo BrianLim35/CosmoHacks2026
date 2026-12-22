@@ -796,16 +796,16 @@ suite:test("skipped and unfinished tasks are reported separately and never infla
   while perfect.phase == "locked" do assert(sim.end_day(perfect, true)) end
   local est_skip = s.result.metrics[1]
   local est_good = perfect.result.metrics[1]
-  check.truthy(est_good.score > est_skip.score, "skipping does not score better than doing the work")
+  check.truthy(not est_skip.score or est_good.score > est_skip.score, "skipping does not score better than doing the work")
 end)
 
-suite:test("a semester that does nothing scores zero accuracy, not a perfect one", function()
+suite:test("a semester that does nothing gets no accuracy score, not a perfect one", function()
   local s = planning({ load = "standard" })
   lock(s, 2)
   while s.phase == "locked" do assert(sim.end_day(s, true)) end
   check.equal(s.result.metrics[1].id, "estimation")
-  check.equal(s.result.metrics[1].score, 0)
-  check.truthy(s.result.overall < 60)
+  check.equal(s.result.metrics[1].score, nil)
+  check.truthy(s.result.overall < 45)
 end)
 
 suite:test("days 7 and 14: concise read-only reviews, final week folded into the results", function()
@@ -1037,6 +1037,8 @@ suite:test("an empty plan gets no adherence score and no praise", function()
   local r = finish(s)
   check.equal(metric(r, "adherence").score, nil, "nothing to follow is not 100")
   check.equal(metric(r, "coverage").score, 0)
+  check.equal(metric(r, "estimation").score, nil, "never started is not also a bad estimate")
+  check.equal(metric(r, "sustainability").score, nil, "doing nothing is not a sustainable workload")
   check.equal(metric(r, "completion").score, 0)
   check.truthy(r.overall < 45, "overall " .. r.overall)
   check.contains(r.lessons[1], "no study time")

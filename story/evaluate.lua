@@ -92,21 +92,24 @@ local function estimation(state)
   local rows, sum = M.compare(state)
   local rel, bias, n, notes = 0, 0, 0, {}
   for _, r in ipairs(rows) do
-    n = n + 1
     local rr = r.need > 0 and r.error / r.need or 0
     if r.status == "skipped" then
-      rel = rel + 1 -- never attempted: no accuracy credit
       notes[#notes + 1] = r.title .. ": never started, so your estimate (" .. hm(r.estimate) .. ") was not tested."
     else
+      -- only attempted work tests an estimate; not doing it is already
+      -- counted under work completed
+      n = n + 1
       rel = rel + math.min(1, rr)
       bias = bias + (r.estimate - r.need) / r.need
       local obs = r.status == "unfinished" and (" You worked " .. hm(r.worked) .. " of the " .. hm(r.need) .. " it needed.") or ""
       notes[#notes + 1] = r.title .. ": estimated " .. hm(r.estimate) .. ", needed " .. hm(r.need) .. " (" .. r.verdict .. ")." .. obs
     end
   end
-  if n == 0 then return { score = 100, bias = 0, notes = notes, summary = "No estimates to compare.", rows = rows, sum = sum } end
-  local attempted = n - #sum.skipped
-  local mean_bias = attempted > 0 and bias / attempted or 0
+  if n == 0 then
+    return { score = nil, bias = 0, notes = notes, rows = rows, sum = sum,
+      summary = "Not assessed: no task was started, so no estimate was tested." }
+  end
+  local mean_bias = bias / n
   local tendency
   if sum.abs_error < 60 then tendency = "Your estimates were close."
   elseif sum.under > sum.over * 1.5 then tendency = "You mostly underestimated. Allow more time next time."
@@ -219,6 +222,11 @@ end
 local function sustainability(state)
   local s = state.stats
   local long, pushed = workload(state)
+  local worked = 0
+  for _, d in pairs(state.exec.settled) do worked = worked + (d.worked or 0) end
+  if worked == 0 then
+    return { score = nil, long = long, pushed = pushed, summary = "Not assessed: no work was done, so there was no workload." }
+  end
   local score = 100 - 12 * s.late_nights - 10 * math.max(0, s.peak_stress - 6.5) - 12 * long - 8 * pushed
   if s.rest_days < state.days / 4 then score = score - 15 end
   return { score = pct(score / 100), long = long, pushed = pushed,
