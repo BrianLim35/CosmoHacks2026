@@ -43,9 +43,7 @@ end
 local function estimates_step(ui, ctx, story, args)
   local plan = story.plan
   local y = layout.TOP
-  y = tips.show(ui, ctx, "plan_estimates", "Step 1. Estimate how long each piece of work will really take. You will be " ..
-    "compared with what happens. Estimating is separate from scheduling.", y)
-  y = y - layout.label(ui, y, story.profile.name .. "'s semester. Estimates are minutes of focused work.",
+  y = y - layout.label(ui, y, story.profile.name .. "'s semester. How many hours of focused work will each task take?",
     { font = "small", color = theme.story }) - 4
   local tasks = {}
   for _, item in ipairs(plan.items) do if item.kind == "task" then tasks[#tasks + 1] = item end end
@@ -77,10 +75,14 @@ local function estimates_step(ui, ctx, story, args)
     y = y - 38
   end
   if story.previous then
-    y = y - layout.label(ui, y, "Lesson from last time: " .. (story.previous.lessons[1] or ""), { font = "small", color = theme.story })
+    y = y - layout.label(ui, y, "Fix these from last semester:", { font = "small", color = theme.story }) - 2
+    for i = 1, math.min(2, #story.previous.lessons) do
+      y = y - layout.label(ui, y, "- " .. story.previous.lessons[i], { font = "small", color = theme.story }) - 2
+    end
+  else
+    tips.show(ui, ctx, "plan_estimates", "Step 1. Your estimates will be compared with what really happens. " ..
+      "Estimating is separate from scheduling.", y)
   end
-  local fixed = {}
-  for _, line in ipairs(content.effects(story.profile)) do fixed[#fixed + 1] = line end
   layout.row(ui, layout.BOTTOM + 10, 40, {
     { label = "Next: build the timetable", id = "plan:to_timetable", style = "story", run = function() args.step = "timetable"; ctx.render() end },
   })
@@ -150,11 +152,7 @@ local function timetable_step(ui, ctx, story, args)
   args.item = math.min(args.item or 1, #items)
   day_selector(ui, ctx, story, args)
   local y = layout.TOP - 36
-  y = tips.show(ui, ctx, "plan_timetable", "Step 2. Pick a day, then add blocks with a start time and length. " ..
-    "Leave some contingency after hard work. Fixed commitments cannot move.", y)
-  y = y - layout.label(ui, y, due_line(story, plan, args.day), { font = "small", color = theme.story }) - 2
-  y = slot_list(ui, ctx, story, args, plan, y, true)
-  y = y - 6
+  y = y - layout.label(ui, y, due_line(story, plan, args.day), { font = "small", color = theme.story }) - 4
   local item = items[args.item]
   local sched = timetable.scheduled(plan, item.key)
   local info = item.kind == "task" and (clock.hm(sched) .. " of " .. clock.hm(item.estimate) .. " scheduled") or
@@ -185,7 +183,10 @@ local function timetable_step(ui, ctx, story, args)
       add(days) end },
   }, { gap = 4 })
   y = y - 38
-  local warnings = sim.plan_warnings(story)
+  y = slot_list(ui, ctx, story, args, plan, y, true) - 4
+  local after_tip = tips.show(ui, ctx, "plan_timetable", "Step 2. Pick a day, then add blocks with a start time " ..
+    "and length. Leave some contingency after hard work. Fixed commitments cannot move.", y)
+  local warnings = after_tip == y and sim.plan_warnings(story) or {}
   for i = 1, math.min(2, #warnings) do
     y = y - layout.label(ui, y, warnings[i], { font = "small", color = theme.red }) - 1
   end

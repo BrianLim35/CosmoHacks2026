@@ -840,7 +840,7 @@ function M.view(state)
   local b = block_at(state, state.minute)
   local kind = effective_kind(state, b)
   if kind == "fixed" then
-    v.action = { id = "attend", label = "Attend " .. b.title, until_minute = b.finish }
+    v.action = { id = "attend", label = b.title, until_minute = b.finish }
     v.objective, v.place = b.title, b.place
   elseif kind == "task" then
     local until_minute = math.min(b.finish, M.work_until(state, b.key) or b.finish)

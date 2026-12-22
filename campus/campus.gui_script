@@ -95,9 +95,9 @@ local function open_root(self, screen, args)
   open(self, screen, args)
 end
 
-local function toast(self, text)
+local function toast(self, text, bad)
   if not text or text == "" then return end
-  self.toast = text
+  self.toast, self.toast_bad = text, bad
   self.toast_until = socket.gettime() + TOAST_SECONDS
 end
 
@@ -201,7 +201,7 @@ end
 local function save(self)
   self.data.settings.reduced_motion = shared.settings.reduced_motion
   if not storage.save(self.data) then
-    toast(self, "Could not save on this device. Your changes are kept until the page closes.")
+    toast(self, "Could not save on this device. Your changes are kept until the page closes.", true)
   end
 end
 
@@ -230,7 +230,7 @@ local function context(self)
   -- a waiting decision or a review, and tells the player what happened.
   local function after(self_, res, err, args)
     if not res then
-      toast(self, err)
+      toast(self, err, true)
       changed(self)
       return
     end
@@ -276,19 +276,19 @@ local function context(self)
     end,
     story_plan_estimate = function(key, minutes)
       local ok, reason = story_sim.plan_set_estimate(story(), key, minutes)
-      if not ok then toast(self, reason) end
+      if not ok then toast(self, reason, true) end
       changed(self)
     end,
     story_plan_add = function(key, days, start, finish)
       local ok, reason
       if #days == 1 then ok, reason = story_sim.plan_add_slot(story(), key, days[1], start, finish)
       else ok, reason = story_sim.plan_add_recurring(story(), key, days, start, finish) end
-      if not ok then toast(self, reason) end
+      if not ok then toast(self, reason, true) end
       changed(self)
     end,
     story_plan_remove = function(id)
       local ok, reason = story_sim.plan_remove_slot(story(), id)
-      if not ok then toast(self, reason) end
+      if not ok then toast(self, reason, true) end
       changed(self)
     end,
     story_plan_auto = function()
@@ -298,7 +298,7 @@ local function context(self)
     end,
     story_plan_confirm = function()
       local ok, reason = story_sim.confirm_plan(story())
-      if not ok then toast(self, reason); return end
+      if not ok then toast(self, reason, true); return end
       toast(self, "The timetable is locked. Day 1 begins.")
       open_root(self, "activities")
       begin_transition(self, clock.WAKE - 30, clock.WAKE)
@@ -307,7 +307,7 @@ local function context(self)
     story_next_semester = function()
       local old = story()
       local nxt, reason = story_sim.next_semester(old)
-      if not nxt then toast(self, reason); return end
+      if not nxt then toast(self, reason, true); return end
       -- the finished semester is kept
       story_sim.remember(self.data.story_history, old)
       self.data.story = nxt
@@ -404,14 +404,14 @@ local function top_bar(self)
   ui:text(20, theme.H - 25, "THE OPPORTUNITY ATLAS", { pivot = gui.PIVOT_W, font = "head", color = theme.white })
   ui:box(470, theme.H - 25, 190, 32, theme.story)
   ui:text(470, theme.H - 25, "STORY (FICTIONAL)", { font = "small", color = theme.white })
-  ui:text(theme.W - 20, theme.H - 25, "Q/E turn | Wheel zoom | F enter | Esc menu",
+  ui:text(theme.W - 20, theme.H - 25, "F enter | Esc menu",
     { pivot = gui.PIVOT_E, font = "small", color = theme.white })
   if self.toast then
     local width = self.screen and 700 or 1000
     local x = self.screen and 380 or theme.W / 2
     local _, h = ui:text(x - width / 2 + 14, theme.H - theme.TOP_HEIGHT - 16, self.toast,
       { pivot = gui.PIVOT_NW, width = width - 28, font = "small", color = theme.white })
-    local box = ui:box(x, theme.H - theme.TOP_HEIGHT - 8 - (h + 16) / 2, width, h + 16, theme.green)
+    local box = ui:box(x, theme.H - theme.TOP_HEIGHT - 8 - (h + 16) / 2, width, h + 16, self.toast_bad and theme.red or theme.green)
     gui.move_below(box, ui.nodes[#ui.nodes - 1])
   end
 end
