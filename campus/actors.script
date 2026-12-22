@@ -132,5 +132,8 @@ function on_message(self, message_id, message)
     self.player.x, self.player.z = message.x, message.z
     self.player.target = nil
     sync_shared(self)
+  elseif message_id == hash("daylight") then
+    go.set("#mesh", "tint", vmath.vector4(message.tint[1], message.tint[2], message.tint[3], 1))
+    go.set("#mesh", "haze", vmath.vector4(message.haze[1], message.haze[2], message.haze[3], 1))
   end
 end

@@ -1,3 +1,5 @@
+> **Superseded.** The game now plans and runs one semester on a minute clock; see [minute-clock-semester.md](minute-clock-semester.md). This page describes the earlier hour-based design and is kept for history.
+
 # Story mode (fictional student life)
 
 Story mode is a made-up student's semester (compressed into 14 fictional days), planned in advance and then locked. See `docs/locked-semester.md`. It is labelled **STORY

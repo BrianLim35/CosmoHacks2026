@@ -1,3 +1,5 @@
+> **Superseded.** The game now plans and runs one semester on a minute clock; see [minute-clock-semester.md](minute-clock-semester.md). This page describes the earlier hour-based design and is kept for history.
+
 # Locked semester plan (story mode)
 
 The point of the semester simulation is to practise planning a whole semester

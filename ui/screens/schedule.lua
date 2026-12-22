@@ -1,0 +1,276 @@
+-- Schedule: plan the whole semester before it starts (estimates, then a day by
+-- day timetable with start and end times, then a clear warning that confirming
+-- locks it), and afterwards a read-only view of the locked timetable.
+-- Everything here is fiction; it never touches the player's real data.
+local theme = require "ui.theme"
+local layout = require "ui.layout"
+local sim = require "story.sim"
+local clock = require "story.clock"
+local timetable = require "story.timetable"
+local content = require "story.content"
+local tips = require "ui.tips"
+
+local M = {}
+
+function M.title(args, ctx)
+  local story = ctx.data.story
+  return (story and story.phase ~= "planning") and "Locked timetable" or "Plan the semester"
+end
+
+local PAGE = 5
+
+local function schedulable(plan)
+  local out = {}
+  for _, item in ipairs(plan.items) do
+    if item.kind ~= "fixed" then out[#out + 1] = item end
+  end
+  return out
+end
+
+local function step_row(ui, y, id, value_text, on_change, big, small)
+  layout.row(ui, y, 28, {
+    { label = "-" .. big.label, id = id .. ":-b", style = "secondary", font = "small", weight = 0.7, run = function() on_change(-big.step) end },
+    { label = "-" .. small.label, id = id .. ":-s", style = "secondary", font = "small", weight = 0.7, run = function() on_change(-small.step) end },
+    { label = value_text, id = id .. ":v", style = "quiet", enabled = false, font = "small", weight = 2.0, run = function() end },
+    { label = "+" .. small.label, id = id .. ":+s", style = "secondary", font = "small", weight = 0.7, run = function() on_change(small.step) end },
+    { label = "+" .. big.label, id = id .. ":+b", style = "secondary", font = "small", weight = 0.7, run = function() on_change(big.step) end },
+  }, { gap = 4 })
+end
+
+---------------------------------------------------------------------------
+-- Step 1: estimates
+---------------------------------------------------------------------------
+local function estimates_step(ui, ctx, story, args)
+  local plan = story.plan
+  local y = layout.TOP
+  y = tips.show(ui, ctx, "plan_estimates", "Step 1. Estimate how long each piece of work will really take. You will be " ..
+    "compared with what happens. Estimating is separate from scheduling.", y)
+  y = y - layout.label(ui, y, story.profile.name .. "'s semester. Estimates are minutes of focused work.",
+    { font = "small", color = theme.story }) - 4
+  local tasks = {}
+  for _, item in ipairs(plan.items) do if item.kind == "task" then tasks[#tasks + 1] = item end end
+  args.sel = args.sel or tasks[1].key
+  for _, item in ipairs(tasks) do
+    local selected = args.sel == item.key
+    ui:button(theme.PANEL_X, y - 15, layout.WIDTH, 30,
+      item.title .. "    " .. clock.hm(item.estimate) .. "    due day " .. item.due,
+      function() args.sel = item.key; ctx.render() end,
+      { id = "est:" .. item.key, style = selected and "selected" or "secondary", font = "small" })
+    y = y - 34
+  end
+  local item = timetable.find(plan, args.sel)
+  if item then
+    y = y - 4
+    y = y - layout.label(ui, y, item.clue or "", { font = "small", color = theme.muted }) - 2
+    y = y - layout.label(ui, y, "Similar work usually takes " .. clock.hm(item.typical.lo) .. " to " .. clock.hm(item.typical.hi) .. ".",
+      { font = "small" }) - 2
+    local prev = story.previous and story.previous.estimates[item.key]
+    if prev then
+      y = y - layout.label(ui, y, "Last semester: you estimated " .. clock.hm(prev.estimate) .. " and it needed " ..
+        clock.hm(prev.need) .. (prev.finished and "." or (" (you finished " .. clock.hm(prev.done) .. ").")),
+        { font = "small", color = theme.story }) - 2
+    end
+    y = y - 6
+    step_row(ui, y - 14, "estimate", clock.hm(item.estimate), function(delta)
+      ctx.story_plan_estimate(item.key, item.estimate + delta)
+    end, { label = "1h", step = 60 }, { label = "15m", step = 15 })
+    y = y - 38
+  end
+  if story.previous then
+    y = y - layout.label(ui, y, "Lesson from last time: " .. (story.previous.lessons[1] or ""), { font = "small", color = theme.story })
+  end
+  local fixed = {}
+  for _, line in ipairs(content.effects(story.profile)) do fixed[#fixed + 1] = line end
+  layout.row(ui, layout.BOTTOM + 10, 40, {
+    { label = "Next: build the timetable", id = "plan:to_timetable", style = "story", run = function() args.step = "timetable"; ctx.render() end },
+  })
+end
+
+---------------------------------------------------------------------------
+-- Step 2: the timetable, one day at a time
+---------------------------------------------------------------------------
+local function day_selector(ui, ctx, story, args, plan_for_days)
+  local entries = {}
+  for day = 1, story.days do
+    local mark = story.phase ~= "planning" and day == story.day
+    entries[#entries + 1] = { label = tostring(day), id = "day:" .. day, font = "small",
+      style = day == args.day and "selected" or (mark and "story" or "secondary"),
+      run = function() args.day = day; args.page = 0; ctx.render() end }
+  end
+  layout.row(ui, layout.TOP - 14, 28, entries, { gap = 2, font = "small" })
+end
+
+local function slot_label(plan, s)
+  local item = timetable.find(plan, s.item)
+  return clock.fmt(s.start) .. "-" .. clock.fmt(s.finish) .. "  " .. (item and item.title or s.item)
+end
+
+local function due_line(story, plan, day)
+  local due = {}
+  for _, item in ipairs(plan.items) do
+    if item.kind == "task" and item.due == day then due[#due + 1] = item.title end
+  end
+  return "Day " .. day .. ", " .. clock.weekday_name(day) .. (#due > 0 and ("   Due: " .. table.concat(due, ", ")) or "")
+end
+
+local function slot_list(ui, ctx, story, args, plan, y, editable)
+  local slots = timetable.slots_on(plan, args.day)
+  local pages = math.max(1, math.ceil(#slots / PAGE))
+  args.page = math.min(args.page or 0, pages - 1)
+  local first = args.page * PAGE
+  for i = first + 1, math.min(#slots, first + PAGE) do
+    local s = slots[i]
+    local item = timetable.find(plan, s.item)
+    local color = s.fixed and theme.muted or (item.kind == "task" and theme.story or theme.ink)
+    ui:text(layout.LEFT, y - 11, ui.fit(slot_label(plan, s) .. (s.fixed and "  (fixed)" or ""), layout.WIDTH - 40, "small"),
+      { pivot = gui.PIVOT_W, font = "small", color = color })
+    if editable and not s.fixed then
+      ui:button(layout.RIGHT - 14, y - 11, 28, 20, "x", function() ctx.story_plan_remove(s.id) end,
+        { id = "rm:" .. s.id, style = "secondary", font = "small" })
+    end
+    y = y - 24
+  end
+  if #slots == 0 then
+    ui:text(layout.LEFT, y - 11, "Nothing scheduled.", { pivot = gui.PIVOT_W, font = "small", color = theme.muted })
+    y = y - 24
+  end
+  if pages > 1 then
+    ui:button(layout.RIGHT - 70, y - 9, 60, 18, "< " .. (args.page + 1) .. "/" .. pages .. " >", function()
+      args.page = (args.page + 1) % pages; ctx.render() end, { id = "page", style = "quiet", font = "small" })
+  end
+  return y - (pages > 1 and 18 or 0)
+end
+
+local function timetable_step(ui, ctx, story, args)
+  local plan = story.plan
+  args.day = args.day or 1
+  args.start = args.start or 540
+  args.dur = args.dur or 60
+  local items = schedulable(plan)
+  args.item = math.min(args.item or 1, #items)
+  day_selector(ui, ctx, story, args)
+  local y = layout.TOP - 36
+  y = tips.show(ui, ctx, "plan_timetable", "Step 2. Pick a day, then add blocks with a start time and length. " ..
+    "Leave some contingency after hard work. Fixed commitments cannot move.", y)
+  y = y - layout.label(ui, y, due_line(story, plan, args.day), { font = "small", color = theme.story }) - 2
+  y = slot_list(ui, ctx, story, args, plan, y, true)
+  y = y - 6
+  local item = items[args.item]
+  local sched = timetable.scheduled(plan, item.key)
+  local info = item.kind == "task" and (clock.hm(sched) .. " of " .. clock.hm(item.estimate) .. " scheduled") or
+    (clock.hm(sched) .. " scheduled in total")
+  ui:button(theme.PANEL_X, y - 15, layout.WIDTH, 30, item.title .. "  (" .. info .. ")",
+    function() args.item = args.item % #items + 1; ctx.render() end, { id = "item", style = "primary", font = "small" })
+  y = y - 36
+  step_row(ui, y - 12, "start", "starts " .. clock.fmt(args.start), function(d)
+    args.start = math.max(clock.PLAN_FROM, math.min(1425, args.start + d)); ctx.render() end,
+    { label = "1h", step = 60 }, { label = "15m", step = 15 })
+  y = y - 32
+  step_row(ui, y - 12, "dur", clock.hm(args.dur) .. " to " .. clock.fmt(args.start + args.dur), function(d)
+    args.dur = math.max(15, math.min(timetable.SLOT_MAX, args.dur + d)); ctx.render() end,
+    { label = "1h", step = 60 }, { label = "15m", step = 15 })
+  y = y - 34
+  local function add(days)
+    ctx.story_plan_add(item.key, days, args.start, args.start + args.dur)
+  end
+  layout.row(ui, y - 14, 30, {
+    { label = "Add to day " .. args.day, id = "add:one", style = "story", font = "small", run = function() add({ args.day }) end },
+    { label = "Weekly", id = "add:weekly", style = "secondary", font = "small", weight = 0.6, run = function()
+      local days = {}
+      for d = args.day, story.days, 7 do days[#days + 1] = d end
+      add(days) end },
+    { label = "Mon-Fri", id = "add:weekdays", style = "secondary", font = "small", weight = 0.6, run = function()
+      local days = {}
+      for d = 1, story.days do if clock.weekday(d) <= 5 then days[#days + 1] = d end end
+      add(days) end },
+  }, { gap = 4 })
+  y = y - 38
+  local warnings = sim.plan_warnings(story)
+  for i = 1, math.min(2, #warnings) do
+    y = y - layout.label(ui, y, warnings[i], { font = "small", color = theme.red }) - 1
+  end
+  if #warnings > 2 then layout.label(ui, y, "+" .. (#warnings - 2) .. " more notes before you lock it", { font = "small", color = theme.muted }) end
+  layout.row(ui, layout.BOTTOM - 6, 36, {
+    { label = "Back", id = "plan:to_estimates", style = "secondary", weight = 0.5, font = "small", run = function() args.step = "estimates"; ctx.render() end },
+    { label = "Quick plan", id = "plan:auto", style = "secondary", font = "small", run = ctx.story_plan_auto, hint = nil },
+    { label = "Review and lock", id = "plan:to_confirm", style = "story", font = "small", run = function() args.step = "confirm"; ctx.render() end },
+  }, { gap = 4 })
+end
+
+---------------------------------------------------------------------------
+-- Step 3: the lock warning
+---------------------------------------------------------------------------
+local function confirm_step(ui, ctx, story, args)
+  local y = layout.TOP
+  y = y - layout.label(ui, y, "Step 3. Lock the semester", { font = "head", color = theme.story }) - 8
+  y = y - layout.label(ui, y, "Once you confirm, the timetable is LOCKED until the semester ends. Estimates, " ..
+    "slots, times, commitments and deadlines cannot be changed, and weekly reviews cannot unlock it.", { color = theme.red }) - 8
+  y = y - layout.label(ui, y, "You still decide how to spend each day. Work can run over, you can stop early, and " ..
+    "surprises will need answers. The timetable never rearranges itself.", { font = "small" }) - 8
+  local warnings = sim.plan_warnings(story)
+  if #warnings > 0 then
+    y = y - layout.label(ui, y, "Before you lock it (" .. #warnings .. "):", { font = "small", color = theme.muted }) - 2
+    for i = 1, math.min(5, #warnings) do
+      y = y - layout.label(ui, y, warnings[i], { font = "small", color = theme.red }) - 1
+    end
+    if #warnings > 5 then y = y - layout.label(ui, y, "+" .. (#warnings - 5) .. " more", { font = "small", color = theme.muted }) end
+  else
+    y = y - layout.label(ui, y, "Your plan has no warnings.", { font = "small", color = theme.green }) - 2
+  end
+  layout.row(ui, layout.BOTTOM + 10, 40, {
+    { label = "Keep editing", id = "plan:edit", style = "secondary", run = function() args.step = "timetable"; ctx.render() end },
+    { label = "Lock it and start", id = "plan:lock", style = "story", run = ctx.story_plan_confirm },
+  })
+end
+
+---------------------------------------------------------------------------
+-- After locking: read-only
+---------------------------------------------------------------------------
+local function day_status(story, day)
+  local d = story.exec.settled[day]
+  if d then
+    local text = "Done. Planned study " .. clock.hm(d.planned) .. ", worked in its slot " .. clock.hm(d.kept)
+    if d.freed > 0 then text = text .. ", freed " .. clock.hm(d.freed) end
+    if d.missed > 0 then text = text .. ", unused " .. clock.hm(d.missed) end
+    if d.obligations > 0 then text = text .. ". Commitments " .. d.attended .. "/" .. d.obligations .. "." end
+    return text
+  end
+  if day == story.day and story.phase == "locked" then return "Today." end
+  return "Still ahead."
+end
+
+local function locked_view(ui, ctx, story, args)
+  args.day = args.day or story.day
+  day_selector(ui, ctx, story, args)
+  local y = layout.TOP - 36
+  y = y - layout.label(ui, y, "LOCKED. This is the timetable you confirmed. It cannot change; what really happens is recorded " ..
+    "separately.", { font = "small", color = theme.story }) - 4
+  y = y - layout.label(ui, y, due_line(story, story.baseline, args.day), { font = "small", color = theme.story }) - 2
+  y = slot_list(ui, ctx, story, args, story.baseline, y, false)
+  y = y - 6
+  y = y - layout.label(ui, y, day_status(story, args.day), { font = "small", color = theme.green }) - 4
+  for _, o in ipairs(story.overlays) do
+    if o.day == args.day then
+      y = y - layout.label(ui, y, "Added during the semester: " .. o.title .. " " .. clock.fmt(o.start) .. "-" .. clock.fmt(o.finish) ..
+        " (not part of the original plan).", { font = "small", color = theme.amber }) - 2
+    end
+  end
+  y = y - layout.label(ui, y, "Contingency reserved: " .. clock.hm(timetable.total_of_kind(story.baseline, "buffer")) ..
+    ". Free time reserved: " .. clock.hm(timetable.total_of_kind(story.baseline, "free")) .. ".", { font = "small", color = theme.muted })
+end
+
+function M.build(ui, ctx, args)
+  local story = ctx.data.story
+  if not story then
+    layout.label(ui, layout.TOP, "No semester yet. Create a student from Activities first.", { color = theme.muted })
+    layout.row(ui, layout.BOTTOM + 10, 40, { { label = "Create a student", id = "sch:new", style = "story", run = function() ctx.open("story_setup") end } })
+    return
+  end
+  if story.phase ~= "planning" then return locked_view(ui, ctx, story, args) end
+  args.step = args.step or "estimates"
+  if args.step == "estimates" then return estimates_step(ui, ctx, story, args) end
+  if args.step == "timetable" then return timetable_step(ui, ctx, story, args) end
+  return confirm_step(ui, ctx, story, args)
+end
+
+return M

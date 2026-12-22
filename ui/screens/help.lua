@@ -1,18 +1,18 @@
--- Controls and an honest description of what the game is.
+-- Controls and what the game is.
 local theme = require "ui.theme"
 
 local M = { title = "Help" }
 
 local LINES = {
-  "MOVE  W A S D or arrow keys. Or click the ground to walk there.",
-  "CAMERA  Q and E turn the view.",
-  "ENTER A PLACE  Walk to a door and press Enter or F, or click its sign.",
-  "MENUS  Number keys or the bar below. Tab or Up/Down moves focus, Enter selects, Esc goes back one step.",
+  "MOVE  W A S D or arrow keys, or click the ground to walk there.",
+  "CAMERA  Q and E turn the view. Mouse wheel or + / - zoom.",
+  "BUILDINGS  Walk to a door and press Enter or F, or click its sign.",
+  "MENUS  Number keys 1-5 or the bar below. Tab or arrow keys move focus, Enter selects, Esc goes back, and Esc on the campus opens this menu.",
   "",
-  "YOUR REAL PLAN (blue): your own tasks. Today, Week, Progress and Profile. Finishing real tasks grows the campus.",
-  "STORY (FICTIONAL) (purple): a made-up student's semester: plan it, lock the plan, then live it with surprises and stress. It never changes your real plan.",
-  "REHEARSAL: the original Opportunity Atlas semester rehearsal, unchanged.",
-  "All game numbers are illustrative. Progress is self-reported and is not checked.",
+  "THE GAME  A made-up student plans a whole semester (Schedule), locks the timetable, then lives it (Activities). " ..
+    "Press Start and time runs to the next point that needs you. Performance shows how it went. Everything is fiction.",
+  "Estimates are your skill to practise: you are compared with what really happens. Contingency time absorbs overruns.",
+  "All game numbers are illustrative. Your game is saved only in this browser.",
 }
 
 function M.build(ui, ctx)
@@ -22,8 +22,6 @@ function M.build(ui, ctx)
     local _, h = ui:text(left, y, line, { pivot = gui.PIVOT_NW, width = theme.PANEL_W - 40, font = "small" })
     y = y - h - 10
   end
-  ui:button(theme.PANEL_X, y - 30, 280, 46, ctx.settings.reduced_motion and "Reduced motion: ON" or "Reduced motion: OFF",
-    ctx.toggle_reduced_motion, { id = "reduced_motion", style = "secondary" })
 end
 
 return M

@@ -62,13 +62,13 @@ end
 -- One line per circumstance saying what it changed (shown while planning).
 function M.effects(profile)
   local lines = {}
-  lines[#lines + 1] = "Lectures: " .. #LECTURE_DAYS[profile.load] .. " in the fortnight (" .. profile.load .. " course load)."
-  if profile.job == "weekend" then lines[#lines + 1] = "Weekend cafe shifts, 12:00-16:00, are already in your timetable."
-  elseif profile.job == "weekday" then lines[#lines + 1] = "Weekday cafe shifts, 17:00-21:00, are already in your timetable." end
-  if profile.care == "some" then lines[#lines + 1] = "School pickup at 15:30 on weekdays is a fixed commitment." end
-  if profile.commute == "long" then lines[#lines + 1] = "A long commute adds travel time around each lecture, and delays are more likely." end
+  lines[#lines + 1] = #LECTURE_DAYS[profile.load] .. " lectures in the fortnight (" .. profile.load .. " load)."
+  if profile.job == "weekend" then lines[#lines + 1] = "Weekend cafe shifts, 12:00-16:00, are fixed."
+  elseif profile.job == "weekday" then lines[#lines + 1] = "Weekday cafe shifts, 17:00-21:00, are fixed." end
+  if profile.care == "some" then lines[#lines + 1] = "School pickup at 15:30 on weekdays is fixed." end
+  if profile.commute == "long" then lines[#lines + 1] = "Long commute: travel around lectures, more delays." end
   if profile.focus == "career" then lines[#lines + 1] = "Career focus: expect career invitations." end
-  if profile.focus == "balance" then lines[#lines + 1] = "Balance focus: rest and friends matter in your results." end
+  if profile.focus == "balance" then lines[#lines + 1] = "Balance focus: rest and friends matter." end
   return lines
 end
 

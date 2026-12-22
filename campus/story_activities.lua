@@ -1,41 +1,56 @@
--- Story-mode (fictional) actions at campus places: the resident with news,
--- recovery that belongs to a place, sorting out lasting problems, and
--- working on the fictional coursework that lives here.
+-- What a campus place offers in the fictional semester: the Atlas Board opens
+-- the semester (create, plan, continue, results); other places offer the
+-- activities that belong there. There are no mandatory trips to residents:
+-- decisions arrive on their own, inside the Activities panel.
 local activities = require "campus.activities"
 local sim = require "story.sim"
+local clock = require "story.clock"
+local content = require "story.content"
 
 activities.register("story", function(place_id, ctx)
   local story = ctx.data.story
   if place_id == "board" then
-    if story and not story.finished then
-      return { { label = "Story: " .. story.profile.name .. "'s semester", hint = "Fictional. " .. (story.phase == "planning" and "Plan it" or ("Day " .. story.day)),
-        style = "story", run = function() ctx.open(story.phase == "planning" and "story_plan" or "story") end } }
+    if not story then
+      return { { label = "Create a student", hint = "Start a fictional semester", style = "story",
+        run = function() ctx.open("story_setup") end } }
+    elseif story.phase == "planning" then
+      return { { label = "Continue planning the semester", hint = story.profile.name, style = "story",
+        run = function() ctx.open_root("schedule") end } }
+    elseif story.phase == "locked" then
+      return { { label = "Continue the semester", hint = "Day " .. story.day .. ", " .. clock.fmt(story.minute), style = "story",
+        run = function() ctx.open_root("activities") end } }
     end
-    return { { label = "Story mode (fictional)", hint = "Plan and live a made-up semester", style = "story",
-      run = function() ctx.open(story and "story" or "story_setup") end } }
+    return {
+      { label = "See the results", hint = "How your plan held up", style = "story",
+        run = function() ctx.open_root("performance", { view = "results" }) end },
+      { label = "Plan the next semester", style = "secondary", run = ctx.story_next_semester },
+    }
   end
   if not story or story.phase ~= "locked" then return nil end
+  if story.decision then
+    return { { label = "A decision is waiting", hint = "Open Activities", style = "story",
+      run = function() ctx.open_root("activities") end } }
+  end
   local actions = {}
-  local pending = sim.pending_event(story)
-  if pending and pending.place == place_id then
-    actions[#actions + 1] = { label = "Story: hear the news", hint = pending.title, style = "story",
-      run = function() ctx.open("story_event", { event = pending.id }) end }
+  local view = sim.view(story)
+  if view.action and (view.action.id == "attend" or view.action.id == "work") and view.place == place_id then
+    actions[#actions + 1] = { label = "Start: " .. view.action.label, hint = "until " .. clock.fmt(view.action.until_minute),
+      style = "story", run = function() ctx.story_start_action({}) end }
   end
-  for kind, r in pairs(sim.RECOVERY) do
-    if r.place == place_id then
-      actions[#actions + 1] = { label = "Story: " .. r.label .. " (" .. r.hours .. " h)", hint = "Stress " .. r.stress,
-        style = "story", run = function() ctx.story_recover(kind, place_id) end }
+  for _, t in ipairs(sim.open_tasks(story)) do
+    if t.place == place_id then
+      actions[#actions + 1] = { label = "Work on " .. t.title, hint = clock.hm(t.done) .. " worked, estimated " .. clock.hm(t.estimate),
+        style = "story", run = function() ctx.story_work(t.key) end }
     end
   end
-  for _, c in ipairs(sim.active_conditions(story)) do
-    if c.persistent and c.resolve.place == place_id then
-      actions[#actions + 1] = { label = "Story: " .. c.resolve.label, hint = "Ends: " .. c.label, style = "story",
-        run = function() ctx.story_resolve(c.id, place_id) end }
-    end
-  end
-  for _, t in ipairs(sim.open_tasks(story, place_id)) do
-    actions[#actions + 1] = { label = "Story: work on " .. t.title .. " (1 h)", hint = "worked " .. t.done .. " h of ~" .. t.estimate .. " h planned",
-      style = "story", run = function() ctx.story_work(t.id, 1) end }
+  local kinds = {}
+  for kind, spec in pairs(content.REST) do if spec.place == place_id then kinds[#kinds + 1] = kind end end
+  for _, o in ipairs(content.OPTIONAL) do if o.place == place_id then kinds[#kinds + 1] = o.key end end
+  table.sort(kinds)
+  for _, kind in ipairs(kinds) do
+    local spec = sim.rest_spec(kind)
+    actions[#actions + 1] = { label = spec.label .. " (" .. clock.hm(spec.minutes) .. ")", hint = "Stress " .. spec.stress,
+      style = "story", run = function() ctx.story_rest(kind, place_id) end }
   end
   return actions
 end)
