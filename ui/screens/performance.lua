@@ -89,20 +89,22 @@ end
 
 local function results_view(ui, ctx, story, args)
   local r = story.result
-  local y = layout.TOP
+  local y = layout.TOP + 6
   y = y - layout.label(ui, y, "How your ORIGINAL plan held up: " .. r.overall .. " / 100", { font = "head", color = theme.story }) - 10
   for _, m in ipairs(r.metrics) do
     ui:text(layout.LEFT, y - 8, m.label, { pivot = gui.PIVOT_W, font = "small" })
-    bar(ui, layout.LEFT + 250, y - 8, 160, m.score)
-    ui:text(layout.RIGHT, y - 8, tostring(m.score), { pivot = gui.PIVOT_E, font = "small" })
-    y = y - 26
+    bar(ui, layout.LEFT + 250, y - 8, 160, m.score or 0)
+    ui:text(layout.RIGHT, y - 8, m.score and tostring(m.score) or "n/a", { pivot = gui.PIVOT_E, font = "small" })
+    y = y - 23
   end
   y = y - 4
   if r.disruption.unavoidable_minutes > 0 then
     y = y - layout.label(ui, y, "Unavoidable disruptions (" .. clock.hm(r.disruption.unavoidable_minutes) ..
       ") were not held against your plan.", { font = "small", color = theme.story }) - 4
   end
-  y = y - layout.label(ui, y, "Next time: " .. r.lessons[1], { font = "small" })
+  for i = 1, math.min(2, #r.lessons) do
+    y = y - layout.label(ui, y, (i == 1 and "Biggest lesson: " or "Also: ") .. r.lessons[i], { font = "small" }) - 3
+  end
   layout.row(ui, layout.BOTTOM + 10, 40, {
     { label = "Details", id = "perf:details", style = "secondary", weight = 0.7, font = "small", run = function() args.view = "scores"; args.page = 0; ctx.render() end },
     { label = "Tasks", id = "perf:tasks", style = "secondary", weight = 0.7, font = "small", run = function() args.view = "tasks"; ctx.render() end },
@@ -119,7 +121,7 @@ local function scores_view(ui, ctx, story, args)
   local first = args.page * per
   for i = first + 1, math.min(#r.metrics, first + per) do
     local m = r.metrics[i]
-    y = y - layout.label(ui, y, m.label .. ": " .. m.score .. " / 100", { color = theme.story }) - 1
+    y = y - layout.label(ui, y, m.label .. ": " .. (m.score and (m.score .. " / 100") or "not assessed"), { color = theme.story }) - 1
     y = y - layout.label(ui, y, m.summary, { font = "small" }) - 3
     for _, note in ipairs(m.notes or {}) do y = y - layout.label(ui, y, "- " .. note, { font = "small", color = theme.muted }) - 1 end
     y = y - 6
@@ -149,6 +151,8 @@ local function tasks_view(ui, ctx, story, args)
   local e = r.estimation
   y = y - layout.label(ui, y, "Total error on attempted tasks: " .. clock.hm(e.abs_error) .. " (under " .. clock.hm(e.under) ..
     ", over " .. clock.hm(e.over) .. ").", { font = "small", color = theme.story }) - 4
+  y = y - layout.label(ui, y, "Study outside the timetable: " .. clock.hm(r.pools.unplanned or 0) .. ".",
+    { font = "small" }) - 4
   y = y - layout.label(ui, y, "Pools: contingency used " .. clock.hm(r.pools.buffer_used) .. " of " .. clock.hm(r.pools.buffer_planned) ..
     ", free time used for work " .. clock.hm(r.pools.free_used) .. ", given up for other things " .. clock.hm(r.pools.displaced) ..
     ", freed by finishing early " .. clock.hm(r.pools.freed) .. ".", { font = "small" })
