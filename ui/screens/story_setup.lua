@@ -4,7 +4,8 @@ local theme = require "ui.theme"
 local layout = require "ui.layout"
 local profile = require "story.profile"
 
-local M = { title = "New story", keeps_input = true }
+local M = { title = "Create a student", keeps_input = true }
+local content = require "story.content"
 
 function M.build(ui, ctx, args)
   local d = args.draft
@@ -14,8 +15,8 @@ function M.build(ui, ctx, args)
     args.draft = d
   end
   local y = layout.TOP
-  y = y - layout.label(ui, y, "Plan and live a fictional student's semester. Events, stress and choices here are a " ..
-    "story; they never change your real tasks.", { font = "small", color = theme.story }) - 10
+  y = y - layout.label(ui, y, "Choose a fictional student's circumstances. They shape the fixed commitments in " ..
+    "the timetable and the surprises that can happen. Nothing here is about you.", { font = "small", color = theme.story }) - 10
   ui:text(layout.LEFT, y - 16, "First name", { pivot = gui.PIVOT_W, font = "small", color = theme.muted })
   ui:field(theme.PANEL_X + 50, y - 16, layout.WIDTH - 100, 32, d.model, { id = "story_name", max = profile.NAME_MAX })
   y = y - 44
@@ -30,9 +31,12 @@ function M.build(ui, ctx, args)
     layout.row(ui, y - 14, 30, entries, { font = "small", gap = 4, left = layout.LEFT + 130, width = layout.WIDTH - 130 })
     y = y - 40
   end
+  for _, line in ipairs(content.effects(d)) do
+    y = y - layout.label(ui, y, line, { font = "small", color = theme.muted }) - 1
+  end
   if d.error then y = y - layout.label(ui, y, d.error, { font = "small", color = theme.red }) end
   layout.row(ui, layout.BOTTOM + 10, 40, {
-    { label = "Start planning", id = "story:start", style = "story", run = function()
+    { label = "Plan the semester", id = "story:start", style = "story", run = function()
       d.name = d.model.value
       local ok, reason = ctx.story_start(d)
       if not ok then d.error = reason; ctx.render() end

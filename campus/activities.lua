@@ -19,10 +19,4 @@ function M.for_place(place_id, ctx)
   return actions
 end
 
--- The plaza's Atlas Board opens the original semester rehearsal.
-M.register("rehearsal", function(place_id, ctx)
-  if place_id ~= "board" then return nil end
-  return { { label = "Open the semester rehearsal", hint = "The original Opportunity Atlas", run = ctx.open_rehearsal } }
-end)
-
 return M

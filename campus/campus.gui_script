@@ -1,57 +1,39 @@
 -- Campus interface and the campus's single input handler. It moves the player
 -- (through campus/shared.lua), labels buildings, offers "enter" prompts at
--- doors, and shows feature panels on the right while the campus stays visible.
+-- doors, and shows panels on the right while the campus stays visible.
+-- The game is one fictional semester (story/); this script only presents it:
+-- every rule lives in the pure Lua modules, and no time passes while a menu is open.
 local theme = require "ui.theme"
 local widgets = require "ui.widgets"
 local shared = require "campus.shared"
 local view = require "campus.view"
 local locations = require "campus.locations"
 local movement = require "campus.movement"
-local dates = require "planner.dates"
-local tasks = require "planner.tasks"
-local progress = require "planner.progress"
 local storage = require "save.storage"
 local story_sim = require "story.sim"
-local story_events = require "story.events"
-require "campus.planner_activities"
+local clock = require "story.clock"
+local story_text = require "ui.story_text"
 require "campus.story_activities"
 
 local screens = {
-  places = require "ui.screens.places",
   place = require "ui.screens.place",
   help = require "ui.screens.help",
-  today = require "ui.screens.today",
-  tasks = require "ui.screens.tasks",
-  task = require "ui.screens.task",
-  task_edit = require "ui.screens.task_edit",
-  week = require "ui.screens.week",
-  review = require "ui.screens.review",
-  progress = require "ui.screens.progress",
+  pause = require "ui.screens.pause",
+  schedule = require "ui.screens.schedule",
+  activities = require "ui.screens.activities",
+  performance = require "ui.screens.performance",
   profile = require "ui.screens.profile",
-  story = require "ui.screens.story",
   story_setup = require "ui.screens.story_setup",
-  story_event = require "ui.screens.story_event",
-  story_plan = require "ui.screens.story_plan",
-  story_review = require "ui.screens.story_review",
 }
 
--- Screens that show or change the player's real plan (the mode chip says so).
-local REAL_SCREENS = { today = true, tasks = true, task = true, task_edit = true, week = true, review = true,
-  progress = true, profile = true }
--- Screens of the fictional story (purple "STORY (FICTIONAL)" chip).
-local STORY_SCREENS = { story = true, story_setup = true, story_event = true, story_plan = true, story_review = true }
-
 -- Bottom navigation: always visible, number keys jump straight to an item.
+-- Help and settings live in the pause menu (Esc on the campus).
 local NAV = {
   { id = "campus", label = "Campus" },
-  { id = "today", label = "Today" },
-  { id = "week", label = "Week" },
-  { id = "places", label = "Places" },
-  { id = "story", label = "Story" },
-  { id = "progress", label = "Progress" },
+  { id = "schedule", label = "Schedule" },
+  { id = "activities", label = "Activities" },
+  { id = "performance", label = "Performance" },
   { id = "profile", label = "Profile" },
-  { id = "rehearsal", label = "Rehearsal" },
-  { id = "help", label = "Help" },
 }
 local TOAST_SECONDS = 4
 
@@ -68,7 +50,6 @@ for i = 1, 9 do NAV_KEYS[hash("nav_" .. i)] = i end
 
 local INTERACT_RADIUS = 3.4
 local LABEL_HEIGHT = 3.2
-local LOADER = "app:/loader#loader"
 
 local render
 
@@ -108,61 +89,76 @@ local function back(self)
   render(self)
 end
 
+local function open_root(self, screen, args)
+  self.screen, self.stack = nil, {}
+  open(self, screen, args)
+end
+
 local function toast(self, text)
   if not text or text == "" then return end
   self.toast = text
   self.toast_until = socket.gettime() + TOAST_SECONDS
 end
 
-local function encode(t)
-  local keys = {}
-  for k in pairs(t) do keys[#keys + 1] = k end
-  table.sort(keys)
-  local parts = {}
-  for _, k in ipairs(keys) do
-    local v = t[k]
-    parts[#parts + 1] = k .. "=" .. (type(v) == "table" and ("{" .. encode(v) .. "}") or tostring(v))
-  end
-  return table.concat(parts, ",")
+---------------------------------------------------------------------------
+-- Time of day: lighting and the clock readout follow the simulated clock.
+-- A move between two moments animates over about a second (none with reduced
+-- motion); the simulation has already finished, so nothing waits on it.
+---------------------------------------------------------------------------
+local function light_minute_for(self)
+  local story = self.data.story
+  if story and story.phase == "locked" then return story.minute end
+  return 720
 end
 
--- The campus mirrors real progress: place levels, lit lamps, garden, badges.
+local function post_daylight(self, minute)
+  local tint, haze = clock.light(minute % 1440)
+  local key = string.format("%.2f", minute)
+  if key == self.light_key then return end
+  self.light_key = key
+  msg.post("/world#world", "daylight", { tint = tint, haze = haze })
+  msg.post("/actors#actors", "daylight", { tint = tint, haze = haze })
+end
+
+local function hud_text(self, minute)
+  local story = self.data.story
+  if not story or story.phase == "planning" then return story and "Planning the semester" or "" end
+  if story.phase == "finished" then return "Semester over" end
+  local text = "Day " .. story.day .. " " .. clock.weekday_name(story.day) .. "  " .. clock.fmt(minute <= 1440 and minute or minute - 1440)
+  if story.decision then text = text .. "  ! decision" end
+  return text
+end
+
+local function begin_transition(self, from, to)
+  local story = self.data.story
+  local minutes = math.abs(to - from)
+  local seconds = clock.transition_seconds(minutes, shared.settings.reduced_motion)
+  if seconds <= 0 or minutes == 0 then
+    self.trans = nil
+    post_daylight(self, light_minute_for(self))
+    return
+  end
+  self.trans = { t = 0, dur = seconds, from = from, to = to }
+end
+
+local function story_changed_light(self, from, to)
+  begin_transition(self, from, to)
+end
+
 local function refresh_campus(self)
-  local real, today = self.data.real, dates.today()
-  local state = progress.campus_state(real)
-  local key = encode(state)
-  if key ~= self.campus_key then
-    self.campus_key = key
-    msg.post("/world#world", "progress", state)
-  end
   self.badges = {}
-  for _, place in ipairs(locations.list) do
-    local due = tasks.open_count(real, place.categories, today, 0)
-    local level = state.levels[place.id]
-    local parts = {}
-    if level > 0 then parts[#parts + 1] = "Lv " .. level end
-    if due > 0 then parts[#parts + 1] = due .. " due" end
-    self.badges[place.id] = table.concat(parts, " | ")
+  if self.data.story and self.data.story.phase == "locked" and self.data.story.decision then
+    self.badges.board = "! decision"
   end
-  local today_open = 0
-  for _, t in ipairs(tasks.for_today(real, today)) do if t.status == "todo" then today_open = today_open + 1 end end
-  self.badges.board = today_open > 0 and (today_open .. " today") or ""
 end
 
--- The fictional student's stress shows in the campus figure; the resident
--- with news waves until the player hears it.
 local function sync_story(self)
   local story = self.data.story
   local active = story and story.phase == "locked"
   local pose = active and story_sim.pose(story) or { slump = 0, speed = 1 }
   shared.pose.slump, shared.pose.speed = pose.slump, pose.speed
   shared.npc.alert = {}
-  local pending = active and story_sim.pending_event(story)
-  if pending then
-    shared.npc.alert[pending.place] = true
-    local badge = self.badges[pending.place]
-    self.badges[pending.place] = (badge ~= "" and (badge .. " | ") or "") .. "! story"
-  end
+  if not self.trans then post_daylight(self, light_minute_for(self)) end
 end
 
 local function save(self)
@@ -179,12 +175,6 @@ local function changed(self)
   render(self)
 end
 
-local function celebrate(self)
-  if shared.settings.reduced_motion then return end
-  shared.pose.cheer = true
-  self.cheer_until = socket.gettime() + 1.6
-end
-
 local function walk_to_place(id)
   local place = locations.get(id)
   if not place then return end
@@ -192,203 +182,190 @@ local function walk_to_place(id)
   shared.input.target = { x = x, z = z }
 end
 
+---------------------------------------------------------------------------
+-- Actions offered to screens
+---------------------------------------------------------------------------
 local function context(self)
-  local function real() return self.data.real end
-  return {
+  local ctx
+  local function story() return self.data.story end
+
+  -- Shows the outcome of a time-passing action: starts the transition, opens
+  -- a waiting decision or a review, and tells the player what happened.
+  local function after(self_, res, err, args)
+    if not res then
+      toast(self, err)
+      changed(self)
+      return
+    end
+    local st = story()
+    local from, to = res.from, res.to
+    if res.reason == "new_day" then from, to = clock.MIDNIGHT, clock.MIDNIGHT + (res.to or clock.WAKE) end
+    if res.reason == "semester_over" then from, to = nil, nil end
+    if from and to and from ~= to then story_changed_light(self, from, to) end
+    toast(self, story_text.describe_last(st))
+    changed(self)
+    if st.phase == "finished" then
+      open_root(self, "performance", { view = "results" })
+    elseif res.reason == "new_day" and res.notes then
+      local week = (st.day - 1) % 7 == 0 and (st.day - 1) / 7 or nil
+      if week and st.reviews[week] then open_root(self, "performance", { view = "review", week = week }) end
+    elseif st.decision then
+      open_root(self, "activities")
+    end
+  end
+
+  ctx = {
     data = self.data,
     settings = shared.settings,
-    today = dates.today,
-    place_for = function(task) return locations.for_category(task.category) end,
     open = function(screen, args) open(self, screen, args) end,
+    open_root = function(screen, args) open_root(self, screen, args) end,
     close = function() close(self) end,
     back = function() back(self) end,
     render = function() render(self) end,
     changed = function() changed(self) end,
-    set_status = function(task, status)
-      local today = dates.today()
-      local _, next_task = tasks.set_status(real(), task.id, status, today)
-      local events = progress.on_status(real(), task, today)
-      local text = progress.describe(events)
-      if next_task then text = "Next one added for " .. dates.label(next_task.scheduled, today) .. ".  " .. text end
-      if status == "done" then celebrate(self) end
-      toast(self, text)
-      changed(self)
-    end,
-    reschedule = function(task, iso)
-      local today = dates.today()
-      local previous = task.scheduled
-      tasks.reschedule(real(), task.id, iso)
-      local events = progress.on_replan(real(), task, previous, today)
-      toast(self, (iso and ("Moved to " .. dates.label(iso, today) .. ".") or "Unscheduled.") .. "  " .. progress.describe(events))
-      changed(self)
-    end,
-    add_task = function(fields)
-      local task, reason = tasks.add(real(), fields, dates.today())
-      if not task then return nil, reason end
-      local events = progress.on_task_added(real(), dates.today())
-      toast(self, "Added \"" .. task.title .. "\" at " .. locations.for_category(task.category).name .. ".  " ..
-        progress.describe(events))
-      back(self)
-      changed(self)
-      return true
-    end,
-    update_task = function(id, fields)
-      local task, reason = tasks.update(real(), id, fields)
-      if not task then return nil, reason end
-      toast(self, "Saved.")
-      back(self)
-      changed(self)
-      return true
-    end,
-    remove_task = function(task, acknowledged)
-      local ok = tasks.remove(real(), task.id, acknowledged)
-      if ok then
-        toast(self, "Removed \"" .. task.title .. "\". Progress already earned stays.")
-        back(self)
-        changed(self)
-      end
-    end,
-    set_rough_day = function(reason)
-      local today = dates.today()
-      tasks.set_rough_day(real(), today, reason)
-      if reason then toast(self, progress.describe(progress.on_rough_day(real(), today))) end
-      changed(self)
-    end,
-    complete_review = function(week_start, week)
-      local events = progress.on_review(real(), week_start, week, dates.today())
-      toast(self, progress.describe(events) .. "  A lamp is lit on the campus path.")
-      changed(self)
-    end,
     open_place = function(id)
       open(self, "place", { id = id })
       walk_to_place(id) -- after open(), which stops any earlier movement
     end,
-    open_rehearsal = function()
-      close(self)
-      msg.post(LOADER, "open_rehearsal")
-    end,
-    open_root = function(screen, args)
-      self.screen, self.stack = nil, {}
-      open(self, screen, args)
-    end,
+
     story_start = function(draft)
-      local story, reason = story_sim.new(draft, os.time())
-      if not story then return nil, reason end
-      self.data.story = story
-      toast(self, "Plan " .. story.profile.name .. "'s semester. Your real plan is untouched.")
-      self.screen, self.stack = nil, {}
-      open(self, "story_plan")
+      local st, reason = story_sim.new(draft, os.time())
+      if not st then return nil, reason end
+      self.data.story = st
+      toast(self, "Plan " .. st.profile.name .. "'s semester.")
+      open_root(self, "schedule")
       changed(self)
       return true
     end,
-    story_plan_estimate = function(key, delta)
-      local item = require("story.plan").find(self.data.story.plan or { items = {} }, key)
-      if item then toast(self, select(2, story_sim.plan_set_estimate(self.data.story, key, item.estimate + delta))) end
+    story_plan_estimate = function(key, minutes)
+      local ok, reason = story_sim.plan_set_estimate(story(), key, minutes)
+      if not ok then toast(self, reason) end
       changed(self)
     end,
-    story_plan_alloc = function(key, day, hours)
-      toast(self, select(2, story_sim.plan_set_alloc(self.data.story, key, day, hours)))
+    story_plan_add = function(key, days, start, finish)
+      local ok, reason
+      if #days == 1 then ok, reason = story_sim.plan_add_slot(story(), key, days[1], start, finish)
+      else ok, reason = story_sim.plan_add_recurring(story(), key, days, start, finish) end
+      if not ok then toast(self, reason) end
       changed(self)
     end,
-    story_plan_buffer = function(day, hours)
-      toast(self, select(2, story_sim.plan_set_buffer(self.data.story, day, hours)))
-      changed(self)
-    end,
-    story_plan_free = function(day, hours)
-      toast(self, select(2, story_sim.plan_set_free(self.data.story, day, hours)))
+    story_plan_remove = function(id)
+      local ok, reason = story_sim.plan_remove_slot(story(), id)
+      if not ok then toast(self, reason) end
       changed(self)
     end,
     story_plan_auto = function()
-      toast(self, select(2, story_sim.auto_plan(self.data.story)) or "Quick plan applied. Adjust it as you like.")
+      story_sim.plan_autoplan(story())
+      toast(self, "Quick plan applied. Adjust it as you like.")
       changed(self)
     end,
     story_plan_confirm = function()
-      local ok, reason = story_sim.confirm_plan(self.data.story)
+      local ok, reason = story_sim.confirm_plan(story())
       if not ok then toast(self, reason); return end
-      toast(self, "The plan is locked. Day 1 begins.")
-      self.screen, self.stack = nil, {}
-      open(self, "story")
+      toast(self, "The timetable is locked. Day 1 begins.")
+      open_root(self, "activities")
+      begin_transition(self, clock.WAKE - 30, clock.WAKE)
       changed(self)
     end,
     story_next_semester = function()
-      local nxt, reason = story_sim.next_semester(self.data.story)
+      local old = story()
+      local nxt, reason = story_sim.next_semester(old)
       if not nxt then toast(self, reason); return end
+      -- the finished semester is kept as a compact record
+      local history = self.data.story_history
+      history[#history + 1] = { overall = old.result.overall, lesson = old.result.lessons[1], seed = old.seed,
+        name = old.profile.name, scores = old.result.metrics }
       self.data.story = nxt
-      toast(self, "A new semester to plan. Last semester's lessons are shown as hints.")
-      self.screen, self.stack = nil, {}
-      open(self, "story_plan")
+      toast(self, "A new semester to plan. Last semester's lessons appear as hints.")
+      open_root(self, "schedule")
       changed(self)
     end,
-    story_work = function(task_id, hours)
-      local ok, reason = story_sim.work(self.data.story, task_id, hours)
-      toast(self, ok and nil or reason)
-      changed(self)
+
+    -- the single Start action
+    story_start_action = function(args)
+      local st = story()
+      local v = story_sim.view(st)
+      local act = v.action
+      if not act then return end
+      local res, err, extra
+      if act.id == "attend" then res, err = story_sim.attend(st)
+      elseif act.id == "work" then res, err = story_sim.work(st, act.key)
+      elseif act.id == "skip" then
+        res, err, extra = story_sim.skip(st, false)
+        if err == "obligation" then
+          args.confirm = { text = "You would skip past " .. extra.title .. " (until " .. clock.fmt(extra.finish) ..
+            "). It will count as missed.", yes = "Skip anyway", run = function() after(self, story_sim.skip(st, true)) end }
+          render(self)
+          return
+        end
+      end
+      after(self, res, err, args)
     end,
-    story_recover = function(kind, place)
-      local ok, reason = story_sim.recover(self.data.story, kind, place)
-      toast(self, ok and ("Story: " .. story_sim.RECOVERY[kind].label .. ". Stress " .. story_sim.RECOVERY[kind].stress) or reason)
-      changed(self)
+    story_work = function(key)
+      after(self, story_sim.work(story(), key))
     end,
-    story_resolve = function(id, place)
-      local ok, reason = story_sim.resolve(self.data.story, id, place)
-      toast(self, ok and "Story: sorted out." or reason)
-      changed(self)
+    story_rest = function(kind, place)
+      after(self, story_sim.rest(story(), kind, place))
     end,
-    story_late = function()
-      local ok, reason = story_sim.work_late(self.data.story)
-      toast(self, ok and "Story: +2 h tonight. Tomorrow will be shorter." or reason)
-      changed(self)
+    story_decide = function(option)
+      after(self, story_sim.decide(story(), option))
     end,
-    story_end_day = function()
-      local story = self.data.story
-      local notes = story_sim.end_day(story)
-      local pending = story_sim.pending_event(story)
-      local text = "Story: day " .. story.day .. ". " .. table.concat(notes, ". ")
-      if story.finished then
-        toast(self, "The semester is over. See how your plan held up.")
-        changed(self)
-        self.screen, self.stack = nil, {}
-        open(self, "story_review", { final = true })
+    story_end_day_request = function(args)
+      local st = story()
+      local res, err, left = story_sim.end_day(st, false)
+      if err == "obligations" then
+        local names = {}
+        for i = 1, math.min(3, #left) do names[#names + 1] = left[i].title .. " " .. clock.fmt(left[i].start) end
+        args.confirm = { text = "Still ahead today: " .. table.concat(names, ", ") .. ". Ending the day now means missing " ..
+          (#left == 1 and "it." or "them."), yes = "End the day anyway", run = function() after(self, story_sim.end_day(st, true)) end }
+        render(self)
         return
       end
-      if pending then
-        local place = locations.get(pending.place)
-        text = "Story: day " .. story.day .. ". " .. place.npc.name .. " at the " .. place.name .. " wants to talk."
-      end
-      toast(self, text)
-      changed(self)
+      after(self, res, err, args)
     end,
-    story_choose = function(option_id)
-      local option = story_sim.choose(self.data.story, option_id)
-      changed(self)
-      return option
+    story_end_day = function()
+      after(self, story_sim.end_day(story(), true))
     end,
+
     toggle_reduced_motion = function()
       shared.settings.reduced_motion = not shared.settings.reduced_motion
       changed(self)
     end,
+    toggle_tips = function()
+      local s = self.data.settings
+      s.tips_off = not s.tips_off
+      changed(self)
+    end,
+    tips_off = function()
+      self.data.settings.tips_off = true
+      changed(self)
+    end,
+    tip_seen = function(id)
+      self.data.settings.tips_seen[id] = true
+      changed(self)
+    end,
+    replay_tips = function()
+      self.data.settings.tips_off = false
+      self.data.settings.tips_seen = {}
+      toast(self, "Tips will show again.")
+      changed(self)
+    end,
   }
+  return ctx
 end
 
 local function nav_action(self, id)
   if id == "campus" then close(self)
-  elseif id == "rehearsal" then self.ctx.open_rehearsal()
-  else
-    self.screen, self.stack = nil, {}
-    open(self, id)
-  end
+  else open_root(self, id) end
 end
 
 local function top_bar(self)
   local ui = self.ui
   ui:box(theme.W / 2, theme.H - theme.TOP_HEIGHT / 2, theme.W, theme.TOP_HEIGHT, theme.bar)
   ui:text(20, theme.H - 25, "THE OPPORTUNITY ATLAS", { pivot = gui.PIVOT_W, font = "head", color = theme.white })
-  local real_mode, story_mode = REAL_SCREENS[self.screen], STORY_SCREENS[self.screen]
-  local chip = real_mode and theme.real or (story_mode and theme.story or theme.panel_alt)
-  ui:box(470, theme.H - 25, 190, 32, chip)
-  ui:text(470, theme.H - 25, real_mode and "YOUR REAL PLAN" or (story_mode and "STORY (FICTIONAL)" or "CAMPUS"),
-    { font = "small", color = (real_mode or story_mode) and theme.white or theme.ink })
-  ui:text(theme.W - 20, theme.H - 25, "Q/E turn  |  Wheel or +/-: zoom  |  Enter or F: go inside  |  Esc: back",
+  ui:box(470, theme.H - 25, 190, 32, theme.story)
+  ui:text(470, theme.H - 25, "STORY (FICTIONAL)", { font = "small", color = theme.white })
+  ui:text(theme.W - 20, theme.H - 25, "Q/E turn | Wheel zoom | F enter | Esc menu",
     { pivot = gui.PIVOT_E, font = "small", color = theme.white })
   if self.toast then
     local width = self.screen and 700 or 1000
@@ -403,7 +380,7 @@ end
 local function nav_bar(self)
   local ui = self.ui
   ui:box(theme.W / 2, theme.NAV_HEIGHT / 2, theme.W, theme.NAV_HEIGHT, theme.bar)
-  local w = math.min(150, (theme.W - 40) / #NAV - 8)
+  local w = math.min(170, (theme.W - 40) / #NAV - 8)
   local total = #NAV * (w + 8) - 8
   for i, item in ipairs(NAV) do
     local x = theme.W / 2 - total / 2 + w / 2 + (i - 1) * (w + 8)
@@ -434,6 +411,7 @@ render = function(self)
   if self.screen then panel(self) end
   nav_bar(self)
   ui:draw_focus()
+  if self.hud then gui.move_above(self.hud, nil) end -- keep the clock above the bar
 end
 
 ---------------------------------------------------------------------------
@@ -469,6 +447,10 @@ local function create_labels(self)
   gui.set_color(self.prompt, theme.white)
   gui.set_parent(self.prompt, self.prompt_bg)
   gui.set_enabled(self.prompt_bg, false)
+  -- clock readout in the top bar
+  self.hud = gui.new_text_node(vmath.vector3(745, theme.H - 25, 0), "")
+  gui.set_font(self.hud, theme.fonts.body)
+  gui.set_color(self.hud, theme.white)
 end
 
 local function update_labels(self)
@@ -516,6 +498,9 @@ function init(self)
   sync_story(self)
   if notice then toast(self, notice) end
   render(self)
+  -- a saved semester with a decision waiting opens straight onto it
+  local story = self.data.story
+  if story and story.phase == "locked" and story.decision then open_root(self, "activities") end
 end
 
 local function held_axis(self)
@@ -532,8 +517,24 @@ function update(self, dt)
     self.toast = nil
     render(self)
   end
-  if self.cheer_until and now > self.cheer_until then
-    shared.pose.cheer, self.cheer_until = false, nil
+  if self.trans then
+    local tr = self.trans
+    tr.t = tr.t + dt
+    local f = math.min(1, tr.t / tr.dur)
+    f = f * f * (3 - 2 * f)
+    local m = tr.from + (tr.to - tr.from) * f
+    post_daylight(self, m)
+    gui.set_text(self.hud, "Day " .. (self.data.story and self.data.story.day or 1) .. "  " .. clock.fmt(m <= 1440 and m or m - 1440))
+    if tr.t >= tr.dur then
+      self.trans = nil
+      post_daylight(self, light_minute_for(self))
+    end
+  else
+    local text = hud_text(self, light_minute_for(self))
+    if text ~= self.hud_text then
+      self.hud_text = text
+      gui.set_text(self.hud, text)
+    end
   end
   if not self.screen then
     shared.input.x, shared.input.y = held_axis(self)
@@ -615,7 +616,7 @@ function on_input(self, action_id, action)
     local item = NAV[NAV_KEYS[action_id]]
     if item then nav_action(self, item.id) end
   elseif action_id == A.back then
-    if self.screen then back(self) end
+    if self.screen then back(self) else open(self, "pause") end
   elseif action_id == A.zoom_in or action_id == A.zoom_out then
     if not self.screen then shared.input.zoom = action_id == A.zoom_in and -1 or 1 end
   elseif action_id == A.turn_left or action_id == A.turn_right then
