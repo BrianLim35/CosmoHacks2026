@@ -14,7 +14,7 @@ function M.build(ui, ctx, args)
     args.draft = d
   end
   local y = layout.TOP
-  y = y - layout.label(ui, y, "Play a fictional student's fortnight. Events, stress and choices here are a " ..
+  y = y - layout.label(ui, y, "Plan and live a fictional student's semester. Events, stress and choices here are a " ..
     "story; they never change your real tasks.", { font = "small", color = theme.story }) - 10
   ui:text(layout.LEFT, y - 16, "First name", { pivot = gui.PIVOT_W, font = "small", color = theme.muted })
   ui:field(theme.PANEL_X + 50, y - 16, layout.WIDTH - 100, 32, d.model, { id = "story_name", max = profile.NAME_MAX })
@@ -32,7 +32,7 @@ function M.build(ui, ctx, args)
   end
   if d.error then y = y - layout.label(ui, y, d.error, { font = "small", color = theme.red }) end
   layout.row(ui, layout.BOTTOM + 10, 40, {
-    { label = "Start the fortnight", id = "story:start", style = "story", run = function()
+    { label = "Start planning", id = "story:start", style = "story", run = function()
       d.name = d.model.value
       local ok, reason = ctx.story_start(d)
       if not ok then d.error = reason; ctx.render() end

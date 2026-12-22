@@ -31,13 +31,15 @@ local screens = {
   story = require "ui.screens.story",
   story_setup = require "ui.screens.story_setup",
   story_event = require "ui.screens.story_event",
+  story_plan = require "ui.screens.story_plan",
+  story_review = require "ui.screens.story_review",
 }
 
 -- Screens that show or change the player's real plan (the mode chip says so).
 local REAL_SCREENS = { today = true, tasks = true, task = true, task_edit = true, week = true, review = true,
   progress = true, profile = true }
 -- Screens of the fictional story (purple "STORY (FICTIONAL)" chip).
-local STORY_SCREENS = { story = true, story_setup = true, story_event = true }
+local STORY_SCREENS = { story = true, story_setup = true, story_event = true, story_plan = true, story_review = true }
 
 -- Bottom navigation: always visible, number keys jump straight to an item.
 local NAV = {
@@ -151,7 +153,7 @@ end
 -- with news waves until the player hears it.
 local function sync_story(self)
   local story = self.data.story
-  local active = story and not story.finished
+  local active = story and story.phase == "locked"
   local pose = active and story_sim.pose(story) or { slump = 0, speed = 1 }
   shared.pose.slump, shared.pose.speed = pose.slump, pose.speed
   shared.npc.alert = {}
@@ -273,11 +275,49 @@ local function context(self)
       local story, reason = story_sim.new(draft, os.time())
       if not story then return nil, reason end
       self.data.story = story
-      toast(self, "A fictional fortnight begins for " .. story.profile.name .. ". Your real plan is untouched.")
+      toast(self, "Plan " .. story.profile.name .. "'s semester. Your real plan is untouched.")
+      self.screen, self.stack = nil, {}
+      open(self, "story_plan")
+      changed(self)
+      return true
+    end,
+    story_plan_estimate = function(key, delta)
+      local item = require("story.plan").find(self.data.story.plan or { items = {} }, key)
+      if item then toast(self, select(2, story_sim.plan_set_estimate(self.data.story, key, item.estimate + delta))) end
+      changed(self)
+    end,
+    story_plan_alloc = function(key, day, hours)
+      toast(self, select(2, story_sim.plan_set_alloc(self.data.story, key, day, hours)))
+      changed(self)
+    end,
+    story_plan_buffer = function(day, hours)
+      toast(self, select(2, story_sim.plan_set_buffer(self.data.story, day, hours)))
+      changed(self)
+    end,
+    story_plan_free = function(day, hours)
+      toast(self, select(2, story_sim.plan_set_free(self.data.story, day, hours)))
+      changed(self)
+    end,
+    story_plan_auto = function()
+      toast(self, select(2, story_sim.auto_plan(self.data.story)) or "Quick plan applied. Adjust it as you like.")
+      changed(self)
+    end,
+    story_plan_confirm = function()
+      local ok, reason = story_sim.confirm_plan(self.data.story)
+      if not ok then toast(self, reason); return end
+      toast(self, "The plan is locked. Day 1 begins.")
       self.screen, self.stack = nil, {}
       open(self, "story")
       changed(self)
-      return true
+    end,
+    story_next_semester = function()
+      local nxt, reason = story_sim.next_semester(self.data.story)
+      if not nxt then toast(self, reason); return end
+      self.data.story = nxt
+      toast(self, "A new semester to plan. Last semester's lessons are shown as hints.")
+      self.screen, self.stack = nil, {}
+      open(self, "story_plan")
+      changed(self)
     end,
     story_work = function(task_id, hours)
       local ok, reason = story_sim.work(self.data.story, task_id, hours)
@@ -304,6 +344,13 @@ local function context(self)
       local notes = story_sim.end_day(story)
       local pending = story_sim.pending_event(story)
       local text = "Story: day " .. story.day .. ". " .. table.concat(notes, ". ")
+      if story.finished then
+        toast(self, "The semester is over. See how your plan held up.")
+        changed(self)
+        self.screen, self.stack = nil, {}
+        open(self, "story_review", { final = true })
+        return
+      end
       if pending then
         local place = locations.get(pending.place)
         text = "Story: day " .. story.day .. ". " .. place.npc.name .. " at the " .. place.name .. " wants to talk."

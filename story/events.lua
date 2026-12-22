@@ -17,7 +17,8 @@
 -- long they last. See docs/story-mode.md.
 --
 -- unavoidable = true: every option includes the unavoidable cost; only how to
--- replan around it is a choice. Medical care is never optional.
+-- respond to it is a choice. The semester timetable is locked: events change
+-- what happens (hours, deadlines, extra work), never the original plan. Medical care is never optional.
 local M = {}
 
 M.list = {
@@ -45,7 +46,7 @@ M.list = {
         effects = { condition = { id = "pickups", label = "School pickups", hours = -1.5, days = 3 }, stress = 0.5 } },
       { id = "negotiate", label = "Share it with an aunt", outcome = "Your aunt takes two days. You do one.",
         effects = { condition = { id = "pickup", label = "School pickup", hours = -1.5, days = 1 }, insight = 2 } },
-      { id = "replan", label = "Do them and move the essay plan", outcome = "You do the pickups and ask for two more days on the essay.",
+      { id = "replan", label = "Do them and ask for more time on the essay", outcome = "You do the pickups and ask your tutor for two more days on the essay. Your timetable stays as planned.",
         effects = { condition = { id = "pickups", label = "School pickups", hours = -1.5, days = 3 },
           move_due = { key = "essay", days = 2 }, insight = 3 } },
     },
@@ -82,11 +83,11 @@ M.list = {
     title = "Deadline moved earlier",
     text = "Dr Rahman: \"The lab report deadline moves two days earlier, sorry. Room bookings.\"",
     options = {
-      { id = "replan", label = "Replan the next few days", outcome = "You reshuffle and protect lab time.",
+      { id = "replan", label = "Protect lab time in the next few days", outcome = "You give lab work your best hours. The planned timetable stays as it was.",
         effects = { move_due = { key = "lab", days = -2 }, insight = 3 } },
       { id = "ask", label = "Ask for one day back", outcome = "Dr Rahman agrees to one day, given the short notice.",
         effects = { move_due = { key = "lab", days = -1 }, insight = 2 } },
-      { id = "late", label = "Plan to work late", outcome = "You accept the new date and expect late nights.",
+      { id = "late", label = "Accept it and expect late nights", outcome = "You accept the new date and expect late nights.",
         effects = { move_due = { key = "lab", days = -2 }, stress = 1 } },
     },
   },
@@ -99,7 +100,7 @@ M.list = {
     options = {
       { id = "extension", label = "Go, and ask for an extension", outcome = "The clinic visit goes fine. You get two extra days on the essay.",
         effects = { hours = -3, move_due = { key = "essay", days = 2 }, insight = 3 } },
-      { id = "replan", label = "Go, and move work to tomorrow", outcome = "You go to the clinic and push today's work back.",
+      { id = "replan", label = "Go, then catch up tomorrow", outcome = "You go to the clinic and catch up on today's work tomorrow.",
         effects = { hours = -3, insight = 2 } },
       { id = "rest", label = "Go, then rest properly", outcome = "Clinic, then an early night. Your body thanks you.",
         effects = { hours = -3, stress = -1, insight = 2 } },

@@ -8,13 +8,13 @@ activities.register("story", function(place_id, ctx)
   local story = ctx.data.story
   if place_id == "board" then
     if story and not story.finished then
-      return { { label = "Story: " .. story.profile.name .. "'s fortnight", hint = "Fictional. Day " .. story.day,
-        style = "story", run = function() ctx.open("story") end } }
+      return { { label = "Story: " .. story.profile.name .. "'s semester", hint = "Fictional. " .. (story.phase == "planning" and "Plan it" or ("Day " .. story.day)),
+        style = "story", run = function() ctx.open(story.phase == "planning" and "story_plan" or "story") end } }
     end
-    return { { label = "Story mode (fictional)", hint = "Play a made-up student's fortnight", style = "story",
+    return { { label = "Story mode (fictional)", hint = "Plan and live a made-up semester", style = "story",
       run = function() ctx.open(story and "story" or "story_setup") end } }
   end
-  if not story or story.finished then return nil end
+  if not story or story.phase ~= "locked" then return nil end
   local actions = {}
   local pending = sim.pending_event(story)
   if pending and pending.place == place_id then
@@ -34,7 +34,7 @@ activities.register("story", function(place_id, ctx)
     end
   end
   for _, t in ipairs(sim.open_tasks(story, place_id)) do
-    actions[#actions + 1] = { label = "Story: work on " .. t.title .. " (1 h)", hint = (t.hours - t.done) .. " h left",
+    actions[#actions + 1] = { label = "Story: work on " .. t.title .. " (1 h)", hint = "worked " .. t.done .. " h of ~" .. t.estimate .. " h planned",
       style = "story", run = function() ctx.story_work(t.id, 1) end }
   end
   return actions
