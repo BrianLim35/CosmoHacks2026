@@ -1,0 +1,84 @@
+-- Elevated third-person camera that follows the player. Q/E (or the on-screen
+-- turn buttons) rotate it in 45-degree steps. It publishes its matrices through
+-- campus/view.lua and hands them to the render script.
+local shared = require "campus.shared"
+local view = require "campus.view"
+local locations = require "campus.locations"
+local occlusion = require "campus.occlusion"
+
+local FOLLOW_RATE = 6.0
+local TURN_RATE = 7.0
+local TURN_STEP = math.pi / 4
+local UP = vmath.vector3(0, 1, 0)
+local CAMERA_ID = hash("campus_camera")
+-- With a panel open on the right the student is kept in the visible left part:
+-- the camera looks a few metres to the student's screen-right.
+local PANEL_SHIFT = 5.5
+local ZOOM_STEP, ZOOM_MIN, ZOOM_MAX = 0.12, 0.6, 1.4
+
+local function approach(current, target, rate, dt)
+  return current + (target - current) * math.min(1, rate * dt)
+end
+
+function init(self)
+  local start = locations.PLAYER_START
+  self.x, self.z = start.x, start.z
+  self.yaw, self.target_yaw = 0, 0
+  self.shift = 0
+  self.zoom = 1
+  self.offset, self.offset_target = 0, 0
+  self.pitch, self.distance = view.PITCH, view.DISTANCE
+  msg.post("@render:", "use_camera_projection")
+end
+
+function update(self, dt)
+  local input = shared.input
+  if input.turn ~= 0 then
+    self.target_yaw = self.target_yaw + input.turn * TURN_STEP
+    input.turn = 0
+  end
+  if input.zoom ~= 0 then
+    self.zoom = math.max(ZOOM_MIN, math.min(ZOOM_MAX, self.zoom + input.zoom * ZOOM_STEP))
+    input.zoom = 0
+  end
+  local instant = shared.settings.reduced_motion
+  local p = shared.player
+  if instant then
+    self.x, self.z, self.yaw = p.x, p.z, self.target_yaw
+  else
+    self.x = approach(self.x, p.x, FOLLOW_RATE, dt)
+    self.z = approach(self.z, p.z, FOLLOW_RATE, dt)
+    self.yaw = approach(self.yaw, self.target_yaw, TURN_RATE, dt)
+  end
+  view.yaw = self.target_yaw
+
+  local want = shared.camera.panel and PANEL_SHIFT or 0
+  self.shift = instant and want or approach(self.shift, want, TURN_RATE, dt)
+  -- screen-right on the ground for the current yaw (see view.eye)
+  local tx = self.x + math.cos(self.yaw + self.offset) * self.shift
+  local tz = self.z - math.sin(self.yaw + self.offset) * self.shift
+  -- raise or draw in the camera when scenery would hide the student
+  local offset, want_pitch, want_distance = occlusion.solve_view(p.x, p.z, tx, tz, self.yaw, view.PITCH,
+    view.DISTANCE * self.zoom, self.offset_target)
+  self.offset_target = offset
+  if instant then
+    self.pitch, self.distance, self.offset = want_pitch, want_distance, offset
+  else
+    self.pitch = approach(self.pitch, want_pitch, TURN_RATE, dt)
+    self.distance = approach(self.distance, want_distance, TURN_RATE, dt)
+    self.offset = approach(self.offset, offset, TURN_RATE, dt)
+  end
+  -- Controls follow the picture actually on screen, including while it turns
+  -- or swings, so "forward" always means up the screen.
+  local yaw = self.yaw + self.offset
+  view.yaw = yaw
+  local ex, ey, ez = view.eye(tx, view.TARGET_HEIGHT, tz, yaw, self.pitch, self.distance)
+  local w, h = window.get_size()
+  local aspect = (h > 0) and (w / h) or (16 / 9)
+  local view_matrix = vmath.matrix4_look_at(vmath.vector3(ex, ey, ez), vmath.vector3(tx, view.TARGET_HEIGHT, tz), UP)
+  local projection = vmath.matrix4_perspective(view.FOV, aspect, view.NEAR, view.FAR)
+  view.view, view.projection = view_matrix, projection
+  view.view_projection = projection * view_matrix
+  view.inverse_view_projection = vmath.inv(view.view_projection)
+  msg.post("@render:", "set_view_projection", { id = CAMERA_ID, view = view_matrix, projection = projection })
+end
