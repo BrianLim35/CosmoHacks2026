@@ -137,7 +137,7 @@ local function slot_list(ui, ctx, story, args, plan, y, editable)
     y = y - 24
   end
   if pages > 1 then
-    ui:button(layout.RIGHT - 70, y - 9, 60, 18, "< " .. (args.page + 1) .. "/" .. pages .. " >", function()
+    ui:button(layout.RIGHT - 80, y - 9, 80, 18, "< " .. (args.page + 1) .. "/" .. pages .. " >", function()
       args.page = (args.page + 1) % pages; ctx.render() end, { id = "page", style = "quiet", font = "small" })
   end
   return y - (pages > 1 and 18 or 0)

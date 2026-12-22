@@ -23,7 +23,8 @@ local function decision_view(ui, ctx, story, args)
     sacrifice = "You give up that planned activity.", ["unplanned time"] = "Uses time you had not planned." }
   for _, o in ipairs(info.options) do
     local label = o.label
-    if (o.minutes or 0) > 0 and info.kind == "event" then label = label .. " (" .. clock.hm(o.minutes) .. ")" end
+    local took = "(" .. clock.hm(o.minutes or 0) .. ")"
+    if (o.minutes or 0) > 0 and info.kind == "event" and not label:find(took, 1, true) then label = label .. " " .. took end
     ui:button(theme.PANEL_X, y - 18, layout.WIDTH, 36, label, function() ctx.story_decide(o.id) end,
       { id = "decide:" .. o.id, style = o.disabled and "secondary" or "story", enabled = not o.disabled, font = "small" })
     y = y - 39
@@ -71,7 +72,8 @@ local function other_options(ui, ctx, story, y)
     count = count + 1
     local due = t.status == "overdue" and "OVERDUE" or ("due day " .. t.due)
     ui:button(theme.PANEL_X, y - 14, layout.WIDTH, 28,
-      ui.fit("Work on " .. t.title .. " to " .. clock.fmt(sim.work_until(story, t.key)) .. " (" .. due .. ")",
+      ui.fit("Work on " .. t.title .. " to " .. clock.fmt(sim.work_until(story, t.key)) .. " (" ..
+        (t.status == "overdue" and due or ("day " .. t.due)) .. ")",
         layout.WIDTH - 20, "small"),
       function() ctx.story_work(t.key) end, { id = "work:" .. t.key, style = "secondary", font = "small" })
     y = y - 32
@@ -88,8 +90,8 @@ function M.build(ui, ctx, args)
   if story.decision then return decision_view(ui, ctx, story, args) end
   local view = sim.view(story)
   local y = layout.TOP
-  layout.label(ui, y, "Day " .. story.day .. " of " .. story.days .. ", " .. view.weekday .. "  " .. view.clock ..
-    "  (" .. view.daypart .. ")", { font = "head" })
+  layout.label(ui, y, "Day " .. story.day .. " of " .. story.days .. ", " .. view.weekday .. "  " .. view.clock,
+    { font = "head" })
   layout.label(ui, y - 28, story.profile.name .. ": " .. sim.band(story).label .. ", stress " ..
     string.format("%.1f", story.stress) .. "/10", { font = "small", color = theme.muted })
   local act = view.action
