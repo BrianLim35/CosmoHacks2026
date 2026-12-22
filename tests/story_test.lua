@@ -841,12 +841,12 @@ suite:test("evaluation: pools, estimates and lessons from recorded decisions", f
   assert(sim.skip(s)); assert(sim.work(s, "essay")); assert(sim.decide(s, "go"))
   while s.phase == "locked" do assert(sim.end_day(s, true)) end
   local r = s.result
-  check.equal(#r.metrics, 7)
+  check.equal(#r.metrics, 8)
   check.truthy(r.pools.displaced == 60)
   local text = table.concat(r.lessons, " ")
   check.contains(text, "underestimated")
   check.contains(text, "gave up")
-  for _, m in ipairs(r.metrics) do check.truthy(m.score >= 0 and m.score <= 100, m.id) end
+  for _, m in ipairs(r.metrics) do check.truthy(not m.score or (m.score >= 0 and m.score <= 100), m.id) end
   check.truthy(#r.rows >= 2)
   local weights = 0
   for _, w in pairs(evaluate.WEIGHTS) do weights = weights + w end
@@ -1012,6 +1012,84 @@ suite:test("finished semesters are kept whole across the next one and a save", f
   for _ = 1, 8 do sim.remember(history, s) end
   check.equal(history[1].record, nil, "oldest records are summarised to fit the save")
   check.truthy(history[1].overall and history[#history].record)
+end)
+
+---------------------------------------------------------------------------
+-- Regressions from the aec3ed0 playthrough: honest scoring and feedback
+---------------------------------------------------------------------------
+local function finish(s)
+  while s.phase == "locked" do
+    if s.decision then assert(sim.decide(s, sim.decision_info(s).options[1].id))
+    else assert(sim.end_day(s, true)) end
+  end
+  return s.result
+end
+
+local function metric(r, id)
+  for _, m in ipairs(r.metrics) do
+    if m.id == id then return m end
+  end
+end
+
+suite:test("an empty plan gets no adherence score and no praise", function()
+  local s = planning({ load = "standard" })
+  lock(s, 2)
+  local r = finish(s)
+  check.equal(metric(r, "adherence").score, nil, "nothing to follow is not 100")
+  check.equal(metric(r, "coverage").score, 0)
+  check.equal(metric(r, "completion").score, 0)
+  check.truthy(r.overall < 45, "overall " .. r.overall)
+  check.contains(r.lessons[1], "no study time")
+  for week = 1, 2 do
+    local text = table.concat(s.reviews[week].insights, " ")
+    check.falsy(text:find("held up", 1, true), "week " .. week)
+  end
+  check.contains(table.concat(s.reviews[1].insights, " "), "No study time was planned")
+end)
+
+suite:test("doing everything outside the timetable is not following the plan", function()
+  local s = planning()
+  slot(s, "essay", 2, t(14), t(16))
+  assert(sim.plan_set_estimate(s, "essay", 120)); s.need.essay = 120
+  lock(s, 2)
+  assert(sim.work(s, "essay"))
+  local r = finish(s)
+  check.truthy(metric(r, "adherence").score < 20, "score " .. tostring(metric(r, "adherence").score))
+  check.equal(r.pools.unplanned, 120)
+  check.contains(s.reviews[1].lines[1], "outside the timetable 2 h")
+  check.contains(table.concat(s.reviews[1].insights, " "), "outside your timetable")
+end)
+
+suite:test("a five hour underestimate is the first lesson and carries into the next plan", function()
+  local s = planning()
+  slot(s, "essay", 2, t(9), t(13))
+  assert(sim.plan_set_estimate(s, "essay", 240)); s.need.essay = 540
+  lock(s, 2)
+  assert(sim.skip(s))
+  sim.work(s, "essay")
+  for _ = 1, 40 do
+    if sim.find_task(s, "essay").status == "done" then break end
+    if s.decision then assert(sim.decide(s, "go"))
+    elseif not sim.work(s, "essay") then
+      if s.minute >= 1440 then assert(sim.end_day(s, true)) else assert(sim.skip(s, true)) end
+    end
+  end
+  local r = finish(s)
+  check.contains(r.lessons[1], "Essay draft")
+  check.contains(r.lessons[1], "9 h")
+  check.contains(r.lessons[1], "5 h short")
+  check.contains(table.concat(s.reviews[1].insights, " "), "5 h longer")
+  local nxt = assert(sim.next_semester(s))
+  check.contains(nxt.previous.lessons[1], "5 h short")
+end)
+
+suite:test("unfinished and skipped work never scores as complete", function()
+  local s = planning({ load = "standard" })
+  lock(s, 2)
+  assert(sim.work(s, "problem_set"))
+  local r = finish(s)
+  check.truthy(metric(r, "completion").score < 40)
+  check.contains(table.concat(r.lessons, " "), "Not finished")
 end)
 
 suite:test("the real planner is untouched and the interface has no old-mode bypass", function()
