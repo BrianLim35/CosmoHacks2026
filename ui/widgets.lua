@@ -1,0 +1,174 @@
+-- Immediate-style GUI helpers in the spirit of the rehearsal GUI: a screen is
+-- rebuilt from state by calling these functions, and every interactive element
+-- registers itself so mouse picking and keyboard focus share one list.
+-- Keyboard focus is remembered by element id across rebuilds.
+local theme = require "ui.theme"
+
+local M = {}
+M.__index = M
+
+function M.new()
+  return setmetatable({ nodes = {}, items = {}, focus_id = nil, editing = nil, keyboard = false }, M)
+end
+
+function M:clear()
+  for _, n in ipairs(self.nodes) do gui.delete_node(n) end
+  self.nodes, self.items = {}, {}
+end
+
+local function track(self, node)
+  self.nodes[#self.nodes + 1] = node
+  return node
+end
+
+function M:box(x, y, w, h, color, pivot)
+  local n = gui.new_box_node(vmath.vector3(x, y, 0), vmath.vector3(w, h, 0))
+  gui.set_color(n, color)
+  if pivot then gui.set_pivot(n, pivot) end
+  return track(self, n)
+end
+
+-- Text node. opts: font (theme.fonts key), color, pivot, width (wraps), scale.
+-- Returns the node and its laid-out height.
+function M:text(x, y, value, opts)
+  opts = opts or {}
+  local font = opts.font or "body"
+  local n = gui.new_text_node(vmath.vector3(x, y, 0), value)
+  gui.set_font(n, theme.fonts[font])
+  gui.set_color(n, opts.color or theme.ink)
+  gui.set_pivot(n, opts.pivot or gui.PIVOT_CENTER)
+  if opts.scale then gui.set_scale(n, vmath.vector3(opts.scale, opts.scale, 1)) end
+  local height = theme.line_height[font]
+  if opts.width then
+    gui.set_line_break(n, true)
+    gui.set_size(n, vmath.vector3(opts.width, 0, 0))
+    local metrics = resource.get_text_metrics(gui.get_font_resource(theme.fonts[font]), value,
+      { width = opts.width, line_break = true, leading = 1, tracking = 0 })
+    height = math.max(height, metrics.height)
+  end
+  track(self, n)
+  return n, height
+end
+
+-- Shortens text to fit `width` pixels in `font` (monospace estimate).
+function M.fit(value, width, font)
+  local max_chars = math.floor(width / theme.char_width[font or "body"])
+  if #value <= max_chars then return value end
+  return value:sub(1, math.max(1, max_chars - 3)) .. "..."
+end
+
+local STYLES = {
+  primary = { theme.blue, theme.white },
+  secondary = { theme.panel_alt, theme.ink },
+  selected = { theme.amber, theme.ink },
+  danger = { theme.red, theme.white },
+  story = { theme.story, theme.white },
+  quiet = { vmath.vector4(1, 1, 1, 0.0), theme.ink },
+}
+
+-- Registers a clickable, focusable button. opts: id, style, enabled (default
+-- true), font, hint (shown small under the label), description (for focus).
+function M:button(x, y, w, h, label, fn, opts)
+  opts = opts or {}
+  local enabled = opts.enabled ~= false
+  local style = STYLES[opts.style or "primary"]
+  local fill, ink = style[1], style[2]
+  if not enabled then fill, ink = theme.disabled, theme.muted end
+  local node = self:box(x, y, w, h, fill)
+  local font = opts.font or "body"
+  self:text(x, y + (opts.hint and 7 or 0), M.fit(label, w - 12, font), { font = font, color = ink })
+  if opts.hint then self:text(x, y - 11, M.fit(opts.hint, w - 10, "small"), { font = "small", color = ink }) end
+  if enabled then
+    self.items[#self.items + 1] = { id = opts.id or label, kind = "button", node = node, fn = fn, x = x, y = y, w = w, h = h }
+  end
+  return node
+end
+
+-- Single-line text input bound to model.value. opts: id, placeholder, max.
+function M:field(x, y, w, h, model, opts)
+  opts = opts or {}
+  local id = opts.id or "field"
+  local active = self.editing == id
+  self:box(x, y, w + 4, h + 4, active and theme.focus or theme.muted)
+  local node = self:box(x, y, w, h, theme.field)
+  local shown = model.value
+  local color = theme.ink
+  if shown == "" and not active then shown, color = opts.placeholder or "", theme.muted end
+  local max_chars = math.floor((w - 20) / theme.char_width.body)
+  if #shown > max_chars then shown = "..." .. shown:sub(-(max_chars - 3)) end
+  self:text(x - w / 2 + 10, y, shown .. (active and "_" or ""), { pivot = gui.PIVOT_W, color = color })
+  self.items[#self.items + 1] = { id = id, kind = "field", node = node, model = model, max = opts.max or 60,
+    x = x, y = y, w = w, h = h, on_submit = opts.on_submit }
+end
+
+function M:item_at(x, y)
+  for i = #self.items, 1, -1 do
+    local item = self.items[i]
+    if gui.pick_node(item.node, x, y) then return item end
+  end
+  return nil
+end
+
+function M:find(id)
+  for i, item in ipairs(self.items) do
+    if item.id == id then return item, i end
+  end
+  return nil
+end
+
+function M:focused()
+  if not self.focus_id then return nil end
+  return (self:find(self.focus_id))
+end
+
+function M:move_focus(delta)
+  if #self.items == 0 then return end
+  local _, index = self:find(self.focus_id or "")
+  if not index then index = delta > 0 and 0 or 1 end
+  index = (index - 1 + delta) % #self.items + 1
+  self.focus_id = self.items[index].id
+  self.keyboard = true
+end
+
+-- Activates an item (click or Enter). Fields start editing instead.
+function M:activate(item)
+  if not item then return false end
+  self.focus_id = item.id
+  if item.kind == "field" then
+    self.editing = item.id
+    return true
+  end
+  self.editing = nil
+  item.fn()
+  return true
+end
+
+-- Applies typed text or backspace to the field being edited. Returns true when
+-- the input was consumed.
+function M:edit(text, backspace)
+  if not self.editing then return false end
+  local item = self:find(self.editing)
+  if not item then self.editing = nil; return false end
+  local model = item.model
+  if backspace then
+    model.value = model.value:sub(1, -2)
+  elseif text then
+    -- Printable ASCII only: the bundled font has no other glyphs.
+    local clean = text:gsub("[^\32-\126]", "")
+    model.value = (model.value .. clean):sub(1, item.max)
+  end
+  return true
+end
+
+function M:draw_focus()
+  if not self.keyboard then return end
+  local item = self:focused()
+  if not item then return end
+  local w, h = item.w + 10, item.h + 10
+  self:box(item.x, item.y + h / 2, w, 4, theme.focus)
+  self:box(item.x, item.y - h / 2, w, 4, theme.focus)
+  self:box(item.x - w / 2, item.y, 4, h, theme.focus)
+  self:box(item.x + w / 2, item.y, 4, h, theme.focus)
+end
+
+return M

@@ -1,0 +1,278 @@
+-- Explorable campus: layout data, geometry, collision and movement rules.
+local check = require "tests.check"
+local g = require "campus.geometry"
+local locations = require "campus.locations"
+local collision = require "campus.collision"
+local movement = require "campus.movement"
+local campus_mesh = require "campus.campus_mesh"
+local figures = require "campus.figures"
+local view = require "campus.view"
+local occlusion = require "campus.occlusion"
+
+local suite = check.suite()
+local world = collision.world()
+
+local function near(a, b, eps) return math.abs(a - b) <= (eps or 1e-6) end
+
+local function point_segment_distance(px, pz, ax, az, bx, bz)
+  local vx, vz = bx - ax, bz - az
+  local t = ((px - ax) * vx + (pz - az) * vz) / (vx * vx + vz * vz)
+  t = math.max(0, math.min(1, t))
+  local cx, cz = ax + vx * t, az + vz * t
+  return math.sqrt((px - cx) ^ 2 + (pz - cz) ^ 2)
+end
+
+-- Every triangle's winding must agree with the normal its colour was shaded
+-- for; we check the rule on a builder by recomputing each triangle's facing
+-- against the triangle's centroid direction for closed convex shapes.
+local function all_faces_point_outward(b, cx, cy, cz)
+  local p = b.positions
+  for t = 0, b.count / 3 - 1 do
+    local i = t * 9
+    local ax, ay, az = p[i + 1], p[i + 2], p[i + 3]
+    local bx, by, bz = p[i + 4], p[i + 5], p[i + 6]
+    local qx, qy, qz = p[i + 7], p[i + 8], p[i + 9]
+    local ux, uy, uz = bx - ax, by - ay, bz - az
+    local vx, vy, vz = qx - ax, qy - ay, qz - az
+    local nx, ny, nz = uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx
+    local mx, my, mz = (ax + bx + qx) / 3 - cx, (ay + by + qy) / 3 - cy, (az + bz + qz) / 3 - cz
+    if nx * mx + ny * my + nz * mz <= 0 then return false end
+  end
+  return true
+end
+
+suite:test("boxes are wound counter-clockwise when seen from outside", function()
+  local b = g.builder()
+  g.box(b, 1, 2, 3, 2, 4, 6, { 1, 1, 1, 1 }, { bottom = true })
+  check.equal(b.count, 36, "six faces")
+  check.truthy(all_faces_point_outward(b, 1, 2, 3), "outward winding")
+end)
+
+suite:test("rotated boxes keep outward winding", function()
+  local b = g.builder()
+  g.box(b, 0, 0, 0, 1, 2, 1, { 1, 1, 1, 1 }, { rotation = g.mul(g.rot_y(0.7), g.rot_x(-0.4)), bottom = true })
+  check.truthy(all_faces_point_outward(b, 0, 0, 0), "outward winding after rotation")
+end)
+
+suite:test("baked shading lights the top more than the sides and never goes black", function()
+  local top = { g.shade({ 1, 1, 1, 1 }, 0, 1, 0) }
+  local side = { g.shade({ 1, 1, 1, 1 }, 1, 0, 0) }
+  local under = { g.shade({ 1, 1, 1, 1 }, 0, -1, 0) }
+  check.truthy(top[1] > side[1], "top brighter than east side")
+  check.truthy(under[1] >= 0.5, "ambient floor")
+end)
+
+suite:test("rotations are orthonormal", function()
+  local m = g.mul(g.rot_y(1.1), g.rot_x(0.3))
+  local x, y, z = g.apply(m, 0, 0, 1)
+  check.truthy(near(x * x + y * y + z * z, 1), "unit length preserved")
+  local fx, _, fz = g.apply(g.rot_y(math.pi / 2), 0, 0, 1)
+  check.truthy(near(fx, 1) and near(fz, 0), "yaw 90 degrees turns +z to +x")
+end)
+
+suite:test("every place has a reachable door point outside all obstacles", function()
+  for _, place in ipairs(locations.list) do
+    local x, z = locations.door_point(place)
+    local rx, rz, hit = collision.resolve(world, x, z, movement.PLAYER_RADIUS)
+    check.falsy(hit, place.id .. " door point is blocked")
+    check.truthy(near(rx, x) and near(rz, z), place.id .. " door point unchanged")
+  end
+end)
+
+suite:test("trees and lamps keep clear of buildings, paths and doors", function()
+  local obstacles = {}
+  for _, t in ipairs(locations.trees) do obstacles[#obstacles + 1] = { t[1], t[2], "tree", 2.4 } end
+  for _, l in ipairs(locations.lamps) do obstacles[#obstacles + 1] = { l[1], l[2], "lamp", 1.5 } end
+  for _, o in ipairs(obstacles) do
+    local label = o[3] .. " at " .. o[1] .. "," .. o[2]
+    for _, place in ipairs(locations.list) do
+      local dx, dz = locations.door_point(place)
+      local len = math.sqrt(dx * dx + dz * dz)
+      local sx, sz = dx / len * locations.PLAZA_RADIUS, dz / len * locations.PLAZA_RADIUS
+      check.truthy(point_segment_distance(o[1], o[2], sx, sz, dx, dz) >= o[4], label .. " sits on the path to " .. place.id)
+      local outside = o[1] < place.x - place.w / 2 - 1.5 or o[1] > place.x + place.w / 2 + 1.5
+        or o[2] < place.z - place.d / 2 - 1.5 or o[2] > place.z + place.d / 2 + 1.5
+      check.truthy(outside, label .. " overlaps " .. place.id)
+    end
+    check.truthy(math.sqrt(o[1] ^ 2 + o[2] ^ 2) > locations.PLAZA_RADIUS + 1, label .. " is inside the plaza")
+  end
+end)
+
+suite:test("planters sit between the paths, off the doors and the start point", function()
+  check.truthy(#locations.planters >= #locations.list, "at least one planter per gap")
+  local start = locations.PLAYER_START
+  for _, p in ipairs(locations.planters) do
+    local label = "planter at " .. string.format("%.1f,%.1f", p.x, p.z)
+    for _, place in ipairs(locations.list) do
+      local dx, dz = locations.door_point(place)
+      local len = math.sqrt(dx * dx + dz * dz)
+      local sx, sz = dx / len * locations.PLAZA_RADIUS, dz / len * locations.PLAZA_RADIUS
+      check.truthy(point_segment_distance(p.x, p.z, sx, sz, dx, dz) >= 2.0, label .. " crowds the path to " .. place.id)
+    end
+    check.truthy(math.sqrt((p.x - start.x) ^ 2 + (p.z - start.z) ^ 2) > 2.5, label .. " is on the start point")
+  end
+end)
+
+suite:test("camera finds an unobstructed view behind a building", function()
+  local lib = locations.get("library")
+  -- stand just east of the Library and look from the west, so it is between
+  local px, pz = lib.x + lib.w / 2 + 2, lib.z
+  local yaw = -math.pi / 2 -- camera on the -x side of the student
+  local ex, ey, ez = view.eye(px, view.TARGET_HEIGHT, pz, yaw, view.PITCH, view.DISTANCE)
+  check.truthy(occlusion.blocked(px, pz, ex, ey, ez), "the default view is hidden by the building")
+  local offset, pitch, dist = occlusion.solve_view(px, pz, px, pz, yaw, view.PITCH, view.DISTANCE, 0)
+  check.truthy(offset ~= 0 or pitch > view.PITCH or dist < view.DISTANCE, "the camera moves")
+  local sx, sy, sz = view.eye(px, view.TARGET_HEIGHT, pz, yaw + offset, pitch, dist)
+  check.truthy(not occlusion.blocked(px, pz, sx, sy, sz), "the solved view is clear")
+end)
+
+suite:test("an open view is left alone", function()
+  local pitch, dist = occlusion.solve(0, 0, 0, 0, 0, view.PITCH, view.DISTANCE)
+  check.equal(pitch, view.PITCH, "pitch")
+  check.equal(dist, view.DISTANCE, "distance")
+end)
+
+suite:test("the student is clear from every start-view yaw on the plaza", function()
+  for step = 0, 15 do
+    local yaw = step * math.pi / 8
+    local pitch = occlusion.solve(0, 9, 0, 9, yaw, view.PITCH, view.DISTANCE)
+    check.truthy(pitch <= occlusion.MAX_PITCH + 1e-9, "pitch within limit")
+  end
+end)
+
+suite:test("the student is visible from anywhere reachable, at every camera yaw", function()
+  local world = collision.world()
+  local hidden, total = 0, 0
+  for x = -38, 38, 2 do
+    for z = -34, 36, 2 do
+      local nx, nz = collision.resolve(world, x, z, movement.PLAYER_RADIUS)
+      if nx == x and nz == z then
+        for step = 0, 15 do
+          local yaw = step * math.pi / 8
+          local offset, pitch, dist = occlusion.solve_view(x, z, x, z, yaw, view.PITCH, view.DISTANCE, 0)
+          local ex, ey, ez = view.eye(x, view.TARGET_HEIGHT, z, yaw + offset, pitch, dist)
+          total = total + 1
+          if occlusion.blocked(x, z, ex, ey, ez) then hidden = hidden + 1 end
+        end
+      end
+    end
+  end
+  check.truthy(total > 100, "sampled positions")
+  check.equal(hidden, 0, hidden .. " of " .. total .. " views still hide the student")
+end)
+
+suite:test("forward and strafe keys follow the rendered camera at any yaw", function()
+  for step = 0, 15 do
+    local yaw = step * math.pi / 8 + 0.123 -- includes in-between angles seen during a smooth turn
+    local ex, _, ez = view.eye(0, view.TARGET_HEIGHT, 0, yaw, view.PITCH, view.DISTANCE)
+    local s = movement.new(0, 0)
+    movement.step(s, { bounds = locations.BOUNDS, boxes = {}, circles = {} }, 0, 1, yaw, 0.1) -- pressing forward
+    -- moving forward goes away from the camera, i.e. up the screen
+    check.truthy(s.x * -ex + s.z * -ez > 0, "forward points away from the camera at yaw " .. yaw)
+    local right_x, right_z = math.cos(yaw), -math.sin(yaw) -- camera right on the ground
+    local r = movement.new(0, 0)
+    movement.step(r, { bounds = locations.BOUNDS, boxes = {}, circles = {} }, 1, 0, yaw, 0.1) -- pressing right
+    check.truthy(r.x * right_x + r.z * right_z > 0.5 and math.abs(r.x * -right_z + r.z * right_x) < 1e-6, "right key moves along camera right")
+  end
+end)
+
+suite:test("player start is open ground", function()
+  local s = locations.PLAYER_START
+  local _, _, hit = collision.resolve(world, s.x, s.z, movement.PLAYER_RADIUS)
+  check.falsy(hit, "start position blocked")
+end)
+
+suite:test("collision pushes the player out of a building and keeps them in bounds", function()
+  local lib = locations.get("library")
+  local x, z = collision.resolve(world, lib.x, lib.z, movement.PLAYER_RADIUS)
+  check.truthy(math.abs(x - lib.x) >= lib.w / 2 or math.abs(z - lib.z) >= lib.d / 2, "outside the footprint")
+  local bx, bz = collision.resolve(world, 500, -500, movement.PLAYER_RADIUS)
+  check.truthy(bx <= locations.BOUNDS.max_x and bz >= locations.BOUNDS.min_z, "clamped to bounds")
+end)
+
+suite:test("keys move relative to the camera", function()
+  local dx, dz = movement.direction(0, 1, 0)
+  check.truthy(near(dx, 0) and near(dz, -1), "forward is north when the camera looks north")
+  dx, dz = movement.direction(1, 0, 0)
+  check.truthy(near(dx, 1) and near(dz, 0), "right is east")
+  dx, dz = movement.direction(0, 1, math.pi / 2)
+  check.truthy(near(dx, -1) and near(dz, 0), "forward turns with the camera")
+  dx, dz = movement.direction(1, 1, 0)
+  check.truthy(near(dx * dx + dz * dz, 1), "diagonal is normalised")
+end)
+
+suite:test("walking speed is frame-rate independent", function()
+  local a = movement.new(0, 0) -- open plaza floor, clear of the planters at its edge
+  local b = movement.new(0, 0)
+  for _ = 1, 60 do movement.step(a, world, 1, 0, 0, 1 / 60) end
+  for _ = 1, 30 do movement.step(b, world, 1, 0, 0, 1 / 30) end
+  check.truthy(near(a.x, b.x, 1e-3), "same distance at 30 and 60 fps")
+  check.truthy(near(a.x, movement.WALK_SPEED, 1e-3), "one second at walking speed")
+end)
+
+suite:test("clicked destinations are walked to and then cleared", function()
+  local s = movement.new(0, 9)
+  s.target = { x = 4, z = 9 }
+  for _ = 1, 120 do movement.step(s, world, 0, 0, 0, 1 / 60) end
+  check.truthy(near(s.x, 4, 0.4), "arrived")
+  check.equal(s.target, nil, "target cleared")
+  check.falsy(s.moving, "stopped")
+end)
+
+suite:test("a held key cancels a clicked destination", function()
+  local s = movement.new(0, 9)
+  s.target = { x = 4, z = 9 }
+  movement.step(s, world, 0, 1, 0, 1 / 60)
+  check.equal(s.target, nil, "keyboard wins")
+end)
+
+suite:test("a stress speed factor slows walking", function()
+  local s = movement.new(0, 0)
+  movement.step(s, world, 1, 0, 0, 1, 0.5)
+  check.truthy(near(s.x, movement.WALK_SPEED * 0.5, 1e-3), "half speed")
+end)
+
+suite:test("nearest door within reach is found", function()
+  local points = { { id = "a", x = 0, z = 0 }, { id = "b", x = 2, z = 0 } }
+  check.equal(movement.nearest(points, 1.8, 0, 3).id, "b")
+  check.equal(movement.nearest(points, 10, 0, 3), nil)
+end)
+
+suite:test("campus mesh builds for every level and grows with progress", function()
+  local base = campus_mesh.build({})
+  local full = campus_mesh.build({ levels = { home = 3, library = 3, lecture = 3, student = 3, career = 3, work = 3, rec = 3 },
+    lamps_lit = 10, garden = 30 })
+  check.equal(base.count % 3, 0, "whole triangles")
+  check.truthy(full.count > base.count, "progress adds geometry")
+  check.truthy(full.count < 80000, "vertex budget, got " .. full.count)
+end)
+
+suite:test("a person is a bounded handful of triangles", function()
+  local b = g.builder()
+  figures.person(b, 0, 0, 0.5, { shirt = figures.colors.student, phase = 1, moving = true, slump = 1, wave = true })
+  check.equal(b.count % 3, 0, "whole triangles")
+  check.truthy(b.count <= 900, "per-person vertex budget, got " .. b.count)
+  local top = 0
+  for i = 2, #b.positions, 3 do top = math.max(top, b.positions[i]) end
+  check.truthy(top < figures.HEIGHT + 0.2 and top > 1.6, "about two metres tall, got " .. top)
+end)
+
+suite:test("camera orbits behind the player", function()
+  local x, y, z = view.eye(0, 0, 0, 0, math.rad(30), 10)
+  check.truthy(near(x, 0) and near(y, 5) and z > 0, "south of and above the target when yaw is 0")
+end)
+
+suite:test("each place has a resident, a purpose and task categories", function()
+  local seen = {}
+  for _, place in ipairs(locations.list) do
+    check.truthy(place.npc and place.npc.name, place.id .. " resident")
+    check.truthy(#place.purpose > 10, place.id .. " purpose")
+    for _, c in ipairs(place.categories) do
+      check.falsy(seen[c], "category " .. c .. " belongs to two places")
+      seen[c] = true
+      check.equal(locations.for_category(c), place, "category lookup")
+    end
+  end
+end)
+
+return suite:run()
