@@ -11,6 +11,7 @@ local M = {}
 function M.title(args, ctx)
   local story = ctx.data.story
   if not story then return "Story mode" end
+  if story.phase == "planning" then return story.profile.name .. ": planning" end
   return story.profile.name .. ": day " .. story.day .. " of " .. story.days
 end
 
@@ -34,26 +35,38 @@ end
 
 local function finished(ui, ctx, story)
   local y = layout.TOP
-  y = y - layout.label(ui, y, "The fortnight is over. How it went:", { font = "head" }) - 8
-  local lines, lesson = sim.summary(story)
+  y = y - layout.label(ui, y, "The semester is over. Your plan scored " .. story.result.overall .. " / 100.",
+    { font = "head" }) - 8
+  local lines = sim.summary(story)
   for _, line in ipairs(lines) do y = y - layout.label(ui, y, line, { font = "small" }) - 4 end
   y = y - 8
-  y = y - layout.label(ui, y, lesson, { color = theme.story }) - 8
+  y = y - layout.label(ui, y, story.result.lessons[1], { color = theme.story }) - 8
   layout.label(ui, y, "Story insight: " .. story.insight .. ". It is separate from your real progress.",
     { font = "small", color = theme.muted })
   layout.row(ui, layout.BOTTOM + 10, 40, {
-    { label = "Play a new fortnight", id = "story:new", style = "story", run = function() ctx.open("story_setup") end },
+    { label = "See the results", id = "story:results", style = "story", run = function() ctx.open("story_review", { final = true }) end },
+    { label = "Plan the next semester", id = "story:next", style = "secondary", run = ctx.story_next_semester },
   })
 end
 
 function M.build(ui, ctx, args)
   local story = ctx.data.story
   if not story then
-    layout.label(ui, layout.TOP, "No story yet. Story mode is a fictional student's fortnight: plan their " ..
-      "coursework, handle surprises from campus residents, and keep their stress in check. It never changes " ..
-      "your real tasks.", { color = theme.story })
+    layout.label(ui, layout.TOP, "No story yet. Story mode is a fictional student's semester: plan their " ..
+      "whole timetable in advance, lock it, then handle surprises from campus residents and keep their stress " ..
+      "in check. It never changes your real tasks.", { color = theme.story })
     layout.row(ui, layout.BOTTOM + 10, 40, {
       { label = "Create a fictional student", id = "story:setup", style = "story", run = function() ctx.open("story_setup") end },
+    })
+    return
+  end
+  if story.phase == "planning" then
+    layout.label(ui, layout.TOP, "The semester has not started. Plan all of " .. story.profile.name ..
+      "'s semester first: estimates, the hours for each day, contingency and free time. When you lock the plan " ..
+      "it cannot be changed until the semester ends.", { color = theme.story })
+    layout.row(ui, layout.BOTTOM + 10, 40, {
+      { label = "Continue planning", id = "story:plan", style = "story", run = function() ctx.open("story_plan") end },
+      { label = "Start over", id = "story:restart", style = "secondary", weight = 0.5, run = function() ctx.open("story_setup") end },
     })
     return
   end
@@ -81,13 +94,15 @@ function M.build(ui, ctx, args)
   for i = 1, math.min(3, #list) do
     local t = list[i]
     local days = t.due - story.day
-    local when = t.status == "overdue" and "OVERDUE" or (days == 0 and "due today" or ("due in " .. days .. "d"))
-    ui:text(layout.LEFT, y - 12, ui.fit(t.title .. " " .. hours(t.done) .. "/" .. hours(t.hours) .. "h | " .. when,
-      layout.WIDTH - 190, "small"), { pivot = gui.PIVOT_W, font = "small", color = t.status == "overdue" and theme.red or theme.ink })
+    local when = t.status == "overdue" and "OVERDUE" or (days == 0 and "due today" or ("due " .. days .. "d"))
+    local planned_today = sim.planned_today(story, t.key)
+    local plan_note = planned_today > 0 and (" plan " .. hours(planned_today) .. "h") or ""
+    ui:text(layout.LEFT, y - 12, ui.fit(t.title .. " " .. hours(t.done) .. "/" .. hours(t.estimate) .. "h," .. plan_note .. " " .. when,
+      layout.WIDTH - 130, "small"), { pivot = gui.PIVOT_W, font = "small", color = t.status == "overdue" and theme.red or theme.ink })
     layout.row(ui, y - 12, 28, {
-      { label = "Work 1 h", id = "w1:" .. t.id, style = "secondary", run = function() ctx.story_work(t.id, 1) end },
-      { label = "Work 2 h", id = "w2:" .. t.id, style = "secondary", run = function() ctx.story_work(t.id, 2) end },
-    }, { left = layout.RIGHT - 180, width = 180, font = "small", gap = 4 })
+      { label = "+1h", id = "w1:" .. t.id, style = "secondary", run = function() ctx.story_work(t.id, 1) end },
+      { label = "+2h", id = "w2:" .. t.id, style = "secondary", run = function() ctx.story_work(t.id, 2) end },
+    }, { left = layout.RIGHT - 120, width = 120, font = "small", gap = 4 })
     y = y - 34
   end
   if #list > 3 then y = y - layout.label(ui, y - 2, "+" .. (#list - 3) .. " more at their campus places", { font = "small", color = theme.muted }) end
@@ -96,6 +111,16 @@ function M.build(ui, ctx, args)
     y = y - layout.label(ui, y, ui.fit(story.log[i], layout.WIDTH, "small"), { font = "small", color = theme.muted })
   end
   local breather = sim.RECOVERY.breather
+  local review_buttons = {
+    { label = "View locked plan", id = "story:plan", style = "secondary", font = "small", run = function() ctx.open("story_plan") end },
+  }
+  for week = 1, 2 do
+    if story.reviews[week] then
+      review_buttons[#review_buttons + 1] = { label = "Week " .. week .. " review", id = "story:review" .. week,
+        style = "secondary", font = "small", run = function() ctx.open("story_review", { week = week }) end }
+    end
+  end
+  layout.row(ui, layout.BOTTOM + 100, 32, review_buttons, { font = "small" })
   layout.row(ui, layout.BOTTOM + 56, 36, {
     { label = "Break (1 h)", id = "story:break", style = "secondary", hint = "Stress -1",
       run = function() ctx.story_recover("breather") end },
@@ -104,7 +129,6 @@ function M.build(ui, ctx, args)
   }, { font = "small" })
   layout.row(ui, layout.BOTTOM + 10, 40, {
     { label = "End the day", id = "story:end", style = "story", run = ctx.story_end_day },
-    { label = "Restart", id = "story:restart", style = "secondary", weight = 0.5, run = function() ctx.open("story_setup") end },
   })
 end
 

@@ -10,7 +10,7 @@ local LINES = {
   "MENUS  Number keys or the bar below. Tab or Up/Down moves focus, Enter selects, Esc goes back one step.",
   "",
   "YOUR REAL PLAN (blue): your own tasks. Today, Week, Progress and Profile. Finishing real tasks grows the campus.",
-  "STORY (FICTIONAL) (purple): a made-up student's fortnight with surprises and stress. It never changes your real plan.",
+  "STORY (FICTIONAL) (purple): a made-up student's semester: plan it, lock the plan, then live it with surprises and stress. It never changes your real plan.",
   "REHEARSAL: the original Opportunity Atlas semester rehearsal, unchanged.",
   "All game numbers are illustrative. Progress is self-reported and is not checked.",
 }

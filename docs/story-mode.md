@@ -1,6 +1,6 @@
 # Story mode (fictional student life)
 
-Story mode is a made-up student's fortnight. It is labelled **STORY
+Story mode is a made-up student's semester (compressed into 14 fictional days), planned in advance and then locked. See `docs/locked-semester.md`. It is labelled **STORY
 (FICTIONAL)** in purple wherever it appears, is saved in its own `story`
 section, and never reads or changes the player's real tasks (blue, **YOUR
 REAL PLAN**). Code: `story/` (pure Lua, tested in `tests/story_test.lua`),
