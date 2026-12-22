@@ -59,7 +59,10 @@ local function estimates_step(ui, ctx, story, args)
   local item = timetable.find(plan, args.sel)
   if item then
     y = y - 4
-    y = y - layout.label(ui, y, item.clue or "", { font = "small", color = theme.muted }) - 2
+    -- in a later semester the room goes to last time's figures and lessons
+    if not story.previous then
+      y = y - layout.label(ui, y, item.clue or "", { font = "small", color = theme.muted }) - 2
+    end
     y = y - layout.label(ui, y, "Similar work usually takes " .. clock.hm(item.typical.lo) .. " to " .. clock.hm(item.typical.hi) .. ".",
       { font = "small" }) - 2
     local prev = story.previous and story.previous.estimates[item.key]
