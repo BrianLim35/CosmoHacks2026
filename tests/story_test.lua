@@ -35,6 +35,17 @@ local function lock(s, day)
   return s
 end
 
+-- Works on a task until it is done or something other than the player's own
+-- "carry on" answer is needed (breaks are pushed through).
+local function grind(s, key)
+  local res = sim.work(s, key)
+  for _ = 1, 20 do
+    if not (s.decision and s.decision.kind == "check") then break end
+    res = assert(sim.decide(s, "go"))
+  end
+  return res
+end
+
 local function deep(v)
   if type(v) ~= "table" then return v end
   local out = {}
@@ -742,9 +753,9 @@ suite:test("estimates 2, 3 and 4 h against needs 4, 2 and 3 h give four hours of
   assert(sim.plan_set_estimate(s, "essay", 180)); s.need.essay = 120
   assert(sim.plan_set_estimate(s, "lab", 240)); s.need.lab = 180
   lock(s, 2)
-  assert(sim.work(s, "problem_set"))
-  assert(sim.work(s, "essay"))
-  assert(sim.work(s, "lab"))
+  assert(grind(s, "problem_set"))
+  assert(grind(s, "essay"))
+  assert(grind(s, "lab"))
   local _, sum = evaluate.compare(s)
   check.equal(sum.abs_error, 240)
   check.equal(sum.under, 120)
@@ -760,10 +771,10 @@ suite:test("skipped and unfinished tasks are reported separately and never infla
   assert(sim.plan_set_estimate(s, "essay", 180)); s.need.essay = 360
   assert(sim.plan_set_estimate(s, "lab", 300)); s.need.lab = 300
   lock(s, 2)
-  assert(sim.work(s, "problem_set")) -- finished, exact
+  assert(grind(s, "problem_set")) -- finished, exact
   assert(sim.rest(s, "breather")) -- some time passes
   s.minute = t(10)
-  assert(sim.work(s, "essay"))
+  assert(grind(s, "essay"))
   sim.find_task(s, "essay").done = 90 -- partly worked, then stopped (set directly to keep the test short)
   sim.find_task(s, "essay").status = "open"
   local rows, sum = evaluate.compare(s)
@@ -781,7 +792,7 @@ suite:test("skipped and unfinished tasks are reported separately and never infla
   local perfect = planning({ load = "standard" })
   for _, key in ipairs({ "problem_set", "essay", "lab" }) do perfect.need[key] = timetable.find(perfect.plan, key).estimate end
   lock(perfect, 2)
-  for _, key in ipairs({ "problem_set", "essay", "lab" }) do assert(sim.work(perfect, key)) end
+  for _, key in ipairs({ "problem_set", "essay", "lab" }) do assert(grind(perfect, key)) end
   while perfect.phase == "locked" do assert(sim.end_day(perfect, true)) end
   local est_skip = s.result.metrics[1]
   local est_good = perfect.result.metrics[1]
@@ -846,7 +857,7 @@ suite:test("a fresh editable second semester keeps the first intact and shows fe
   local s = planning({ load = "standard" })
   assert(sim.plan_set_estimate(s, "essay", 180)); s.need.essay = 360
   lock(s, 2)
-  assert(sim.work(s, "essay"))
+  assert(grind(s, "essay"))
   while s.phase == "locked" do assert(sim.end_day(s, true)) end
   local result_before = deep(s.result)
   local nxt = assert(sim.next_semester(s))
@@ -885,6 +896,122 @@ suite:test("the player never sees the hidden effort, and it is independent of th
   local back = reload(a)
   for k, v in pairs(a.need) do check.equal(back.need[k], v, "stable across reloads") end
   check.equal(timetable.find(a.baseline, "essay").typical.lo > 0, true)
+end)
+
+---------------------------------------------------------------------------
+-- Regressions from the aec3ed0 playthrough: execution and accounting
+---------------------------------------------------------------------------
+suite:test("one press never runs nine hours: estimate and break boundaries ask first", function()
+  local s = planning()
+  assert(sim.plan_set_estimate(s, "essay", 240))
+  s.need.essay = 540
+  lock(s, 2)
+  local until_minute = sim.work_until(s, "essay")
+  check.equal(until_minute, clock.WAKE + 180, "the preview names the break point")
+  local res = assert(sim.work(s, "essay"))
+  check.equal(res.reason, "decision")
+  check.equal(res.active, 180, "stops after three unbroken hours")
+  check.equal(s.decision.reason, "break")
+  local stress = s.stress
+  local copy = reload(s)
+  check.equal(copy.decision.kind, "check", "the question survives a reload")
+  check.falsy(sim.work(copy, "essay"), "nothing happens until it is answered")
+  assert(sim.decide(s, "rest"))
+  check.equal(s.minute, clock.WAKE + 210)
+  check.truthy(s.stress < stress, "a break lowers stress")
+  res = assert(sim.work(s, "essay"))
+  check.equal(res.active, 60, "stops again at the estimate")
+  check.equal(s.decision.reason, "estimate")
+  check.contains(sim.decision_info(s).text, "you estimated 4 h")
+  check.falsy(has_key(sim.decision_info(s), "need"))
+  res = assert(sim.decide(s, "go"))
+  check.truthy(res.active <= 180, "still bounded after carrying on")
+  stress = s.stress
+  if s.decision then
+    check.equal(s.decision.reason, "break")
+    assert(sim.decide(s, "go"))
+    check.truthy(s.stress > stress, "pushing on costs stress")
+  end
+end)
+
+suite:test("work outside planned slots is totalled as unplanned work", function()
+  local s = planning()
+  s.need.essay = 120
+  lock(s, 2)
+  assert(sim.work(s, "essay"))
+  assert(sim.end_day(s, true))
+  check.equal(s.exec.settled[2].unplanned_work, 120)
+  check.equal(s.exec.settled[2].worked, 120)
+  check.equal(evaluate.totals(s).unplanned_work, 120)
+end)
+
+suite:test("a required break inside a study slot is not a sacrificed slot", function()
+  local s = planning()
+  slot(s, "essay", 2, t(9), t(13))
+  assert(sim.plan_set_estimate(s, "essay", 240)); s.need.essay = 210
+  lock(s, 2)
+  assert(sim.skip(s))
+  assert(sim.work(s, "essay"))
+  check.equal(s.decision.reason, "break")
+  assert(sim.decide(s, "rest"))
+  check.equal(s.decision, nil, "no 'give up your slot' question for a break")
+  assert(sim.work(s, "essay"))
+  assert(sim.end_day(s, true))
+  local d = s.exec.settled[2]
+  check.equal(d.breaks, 30)
+  check.equal(d.displaced, 0)
+  check.equal(d.missed, 0)
+end)
+
+suite:test("scheduled recreation is an activity, not idle time", function()
+  local s = planning()
+  slot(s, "exercise", 2, t(17), t(18))
+  lock(s, 2)
+  assert(sim.skip(s))
+  local v = sim.view(s)
+  check.equal(v.action.id, "recreation")
+  check.equal(v.objective, "Exercise")
+  s.stress = 5
+  local res = assert(sim.scheduled_rest(s))
+  check.equal(res.reason, "done")
+  check.equal(s.minute, t(18))
+  check.equal(s.stress, 3)
+  check.equal(s.exec.optional_done.exercise, 1)
+  assert(sim.end_day(s, true))
+  check.equal(s.exec.settled[2].rec_done, 60)
+end)
+
+suite:test("ending the day checks commitments before a situation can move time", function()
+  local s = planning()
+  timetable.add_fixed(s.plan, "lecture", 2, t(15), t(16), "test")
+  lock(s, 2)
+  sim.schedule_event_at(s, "dinner", t(19))
+  local minute = s.minute
+  local ok, why, left = sim.end_day(s, false)
+  check.falsy(ok)
+  check.equal(why, "obligations")
+  check.equal(left[1].title, "Lecture")
+  check.equal(s.minute, minute, "no time passed")
+  check.equal(s.decision, nil, "the situation did not fire first")
+end)
+
+suite:test("finished semesters are kept whole across the next one and a save", function()
+  local s = planning()
+  slot(s, "essay", 2, t(9), t(11))
+  lock(s, 2)
+  while s.phase == "locked" do assert(sim.end_day(s, true)) end
+  local history = sim.remember({}, s)
+  local kept = history[1].record
+  check.truthy(kept.baseline and timetable.verify(kept.baseline), "original timetable")
+  check.equal(#kept.result.rows, #s.result.rows)
+  check.truthy(kept.exec.settled[2])
+  kept.tasks[1].done = 999
+  check.truthy(s.tasks[1].done ~= 999, "a copy, not a shared table")
+  local data = schema.sanitize({ version = schema.VERSION, story_history = history }, sim.sanitize)
+  check.truthy(data.story_history[1].record.baseline)
+  for _ = 1, 8 do sim.remember(history, s) end
+  check.equal(history[1].record, nil, "oldest records are summarised to fit the save")
+  check.truthy(history[1].overall and history[#history].record)
 end)
 
 suite:test("the real planner is untouched and the interface has no old-mode bypass", function()
