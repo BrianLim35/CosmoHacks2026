@@ -293,7 +293,10 @@ local function lessons(state, parts)
     end
   end
   if #unfinished > 0 then
-    add(88, "Not finished: " .. table.concat(unfinished, ", ") .. ". Start early enough to have a second session.")
+    local named = unfinished[1]
+    if #unfinished == 2 then named = named .. " and " .. unfinished[2]
+    elseif #unfinished > 2 then named = named .. " and " .. (#unfinished - 1) .. " others" end
+    add(88, "Not finished: " .. named .. ". Start early enough for a second session.")
   end
 
   if t.unplanned_work >= 120 then
