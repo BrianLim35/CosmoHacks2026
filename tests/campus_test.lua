@@ -306,4 +306,33 @@ suite:test("each place has a resident, a purpose and task categories", function(
   end
 end)
 
+local labels = require "campus.labels"
+
+suite:test("every building tag stays on screen, apart and pointing the right way", function()
+  for _, area in ipairs({ { left = 0, right = 1280, bottom = 110, top = 670 }, { left = 0, right = 750, bottom = 110, top = 670 } }) do
+    local entries = {}
+    local spots = { { 640, 900 }, { -400, 300 }, { 2000, 300 }, { 640, -200 }, { 640, 400 }, { 650, 405 }, {}, { 100, 900 } }
+    for i, spot in ipairs(spots) do
+      entries[i] = { id = "b" .. i, x = spot[1], y = spot[2], w = 190, priority = i == 5 and 2 or 0 }
+    end
+    local out = labels.arrange(entries, area)
+    local list = {}
+    for _, e in ipairs(entries) do
+      local tag = out[e.id]
+      check.truthy(tag, e.id .. " placed")
+      check.truthy(tag.x - tag.w / 2 >= area.left and tag.x + tag.w / 2 <= area.right, e.id .. " inside horizontally")
+      check.truthy(tag.y - 15 >= area.bottom and tag.y + 15 <= area.top, e.id .. " inside vertically")
+      for _, other in ipairs(list) do
+        check.falsy(math.abs(tag.x - other.x) < (tag.w + other.w) / 2 and math.abs(tag.y - other.y) < 30,
+          e.id .. " overlaps " .. other.id)
+      end
+      list[#list + 1] = tag
+    end
+    check.equal(out.b2.side, "left")
+    check.equal(out.b3.side, "right")
+    check.equal(out.b4.side, "down")
+    check.equal(out.b5.y, 400, "the current activity keeps its spot")
+  end
+end)
+
 return suite:run()

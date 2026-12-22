@@ -3,6 +3,7 @@
 local theme = require "ui.theme"
 local locations = require "campus.locations"
 local activities = require "campus.activities"
+local sim = require "story.sim"
 
 local M = {}
 
@@ -27,7 +28,11 @@ function M.build(ui, ctx, args)
   end
   local actions = activities.for_place(place.id, ctx)
   if #actions == 0 then
-    ui:text(left, y - 10, "Nothing to do here yet.", { pivot = gui.PIVOT_NW, color = theme.muted })
+    local story = ctx.data.story
+    local here = story and sim.at_place(story, place.id) or {}
+    local text = #here > 0 and ("On your timetable here: " .. table.concat(here, ", ") .. ". Nothing to start right now.")
+      or (story and "Nothing on your timetable happens here this semester." or "Create a student at the Atlas Board to begin.")
+    ui:text(left, y - 10, text, { pivot = gui.PIVOT_NW, width = width, color = theme.muted })
   end
   for i, action in ipairs(actions) do
     local by = y - 30 - (i - 1) * 60

@@ -1092,6 +1092,25 @@ function M.schedule_event_at(state, event_id, minute)
   state.last_event_day = state.day
 end
 
+-- The campus place where an item of the timetable happens.
+function M.place_of(state, key)
+  local plan = state.baseline or state.plan
+  local item = plan and timetable.find(plan, key)
+  if item and item.place then return item.place end
+  local task = M.find_task(state, key)
+  return task and task.place or nil
+end
+
+-- Names of what happens at a place this semester.
+function M.at_place(state, place)
+  local out, seen = {}, {}
+  local plan = state.baseline or state.plan
+  for _, item in ipairs(plan and plan.items or {}) do
+    if item.place == place and not seen[item.title] then seen[item.title] = true; out[#out + 1] = item.title end
+  end
+  return out
+end
+
 -- Minutes of a task's slots still ahead today (for display).
 function M.slot_left(state, key)
   local left = 0
