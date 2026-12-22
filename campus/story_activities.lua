@@ -33,7 +33,8 @@ activities.register("story", function(place_id, ctx)
   end
   local actions = {}
   local view = sim.view(story)
-  if view.action and (view.action.id == "attend" or view.action.id == "work") and view.place == place_id then
+  local id = view.action and view.action.id
+  if (id == "attend" or id == "work" or id == "recreation") and view.place == place_id then
     actions[#actions + 1] = { label = "Start: " .. view.action.label, hint = "until " .. clock.fmt(view.action.until_minute),
       style = "story", run = function() ctx.story_start_action({}) end }
   end

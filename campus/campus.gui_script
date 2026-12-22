@@ -9,6 +9,7 @@ local shared = require "campus.shared"
 local view = require "campus.view"
 local locations = require "campus.locations"
 local movement = require "campus.movement"
+local labels = require "campus.labels"
 local storage = require "save.storage"
 local story_sim = require "story.sim"
 local clock = require "story.clock"
@@ -145,11 +146,47 @@ local function story_changed_light(self, from, to)
   begin_transition(self, from, to)
 end
 
+-- What the building tags and the bottom line say about the semester.
 local function refresh_campus(self)
-  self.badges = {}
-  if self.data.story and self.data.story.phase == "locked" and self.data.story.decision then
-    self.badges.board = "! decision"
+  self.badges, self.goal_place, self.guide = {}, nil, nil
+  local story = self.data.story
+  if not story then
+    self.badges.board, self.goal_place = "Start here", "board"
+    self.guide = "Start here: walk to the Atlas Board, or press 3."
+  elseif story.phase == "planning" then
+    self.guide = "Plan your semester: press 2."
+  elseif story.phase == "finished" then
+    self.guide = "Semester over: press 4 for results."
+  elseif story.decision then
+    self.badges.board, self.goal_place = "! decision", "board"
+    self.guide = "A decision is waiting: press 3."
+  else
+    local v = story_sim.view(story)
+    local act = v.action
+    if act and v.place and act.id ~= "skip" then
+      local place = locations.get(v.place)
+      self.badges[v.place], self.goal_place = "NOW", v.place
+      self.guide = "Now: " .. v.objective .. " at " .. place.name .. ". Press 3."
+    else
+      local nxt = v.next_commitment
+      for _, slot in ipairs(v.ahead or {}) do
+        if slot.start > story.minute then nxt = slot; break end
+      end
+      self.guide = "Nothing planned right now: press 3."
+      if nxt and nxt.start > story.minute then
+        self.guide = "Next: " .. nxt.title .. " at " .. clock.fmt(nxt.start) .. ". Press 3."
+      end
+    end
   end
+end
+
+-- The student goes to wherever the activity happens; nobody has to walk there.
+local function go_to(place_id)
+  local place = place_id and locations.get(place_id)
+  if not place then return end
+  local x, z = locations.door_point(place)
+  shared.input.target = nil
+  msg.post("/actors#actors", "place_player", { x = x, z = z })
 end
 
 local function sync_story(self)
@@ -271,10 +308,8 @@ local function context(self)
       local old = story()
       local nxt, reason = story_sim.next_semester(old)
       if not nxt then toast(self, reason); return end
-      -- the finished semester is kept as a compact record
-      local history = self.data.story_history
-      history[#history + 1] = { overall = old.result.overall, lesson = old.result.lessons[1], seed = old.seed,
-        name = old.profile.name, scores = old.result.metrics }
+      -- the finished semester is kept
+      story_sim.remember(self.data.story_history, old)
       self.data.story = nxt
       toast(self, "A new semester to plan. Last semester's lessons appear as hints.")
       open_root(self, "schedule")
@@ -288,8 +323,10 @@ local function context(self)
       local act = v.action
       if not act then return end
       local res, err, extra
+      if act.id ~= "skip" then go_to(v.place) end
       if act.id == "attend" then res, err = story_sim.attend(st)
       elseif act.id == "work" then res, err = story_sim.work(st, act.key)
+      elseif act.id == "recreation" then res, err = story_sim.scheduled_rest(st)
       elseif act.id == "skip" then
         res, err, extra = story_sim.skip(st, false)
         if err == "obligation" then
@@ -302,9 +339,11 @@ local function context(self)
       after(self, res, err, args)
     end,
     story_work = function(key)
+      go_to(story_sim.place_of(story(), key))
       after(self, story_sim.work(story(), key))
     end,
     story_rest = function(kind, place)
+      go_to(place)
       after(self, story_sim.rest(story(), kind, place))
     end,
     story_decide = function(option)
@@ -424,7 +463,7 @@ local function create_labels(self)
   for _, place in ipairs(locations.list) do all[#all + 1] = place end
   all[#all + 1] = locations.board
   for _, place in ipairs(all) do
-    local width = #place.name * theme.char_width.body + 24
+    local width = (#place.name + 12) * theme.char_width.body + 16
     local bg = gui.new_box_node(vmath.vector3(0, 0, 0), vmath.vector3(width, 30, 0))
     gui.set_color(bg, vmath.vector4(1, 0.97, 0.90, 0.92))
     gui.set_adjust_mode(bg, gui.ADJUST_STRETCH)
@@ -432,13 +471,9 @@ local function create_labels(self)
     gui.set_font(text, theme.fonts.body)
     gui.set_color(text, theme.ink)
     gui.set_parent(text, bg)
-    local badge = gui.new_text_node(vmath.vector3(0, -24, 0), "")
-    gui.set_font(badge, theme.fonts.small)
-    gui.set_color(badge, theme.white)
-    gui.set_outline(badge, theme.ink)
-    gui.set_parent(badge, bg)
     local top = place.h and (place.h + LABEL_HEIGHT) or 3.6
-    self.labels[#self.labels + 1] = { id = place.id, node = bg, badge = badge, x = place.x, y = top, z = place.z }
+    self.labels[#self.labels + 1] = { id = place.id, name = place.name, node = bg, text = text, width = width,
+      x = place.x, y = top, z = place.z }
   end
   self.prompt_bg = gui.new_box_node(vmath.vector3(theme.W / 2 - 160, theme.NAV_HEIGHT + 40, 0), vmath.vector3(560, 40, 0))
   gui.set_color(self.prompt_bg, theme.bar)
@@ -453,15 +488,42 @@ local function create_labels(self)
   gui.set_color(self.hud, theme.white)
 end
 
+local SIDE_MARK = { left = "< %s", right = "%s >", up = "^ %s", down = "v %s" }
+
 local function update_labels(self)
+  local entries, names = {}, {}
   for _, label in ipairs(self.labels) do
     local nx, ny = view.to_ndc(label.x, label.y, label.z)
-    local visible = nx and nx > -1.05 and nx < 1.05 and ny > -1.05 and ny < 1.05
-    if visible then
-      gui.set_position(label.node, vmath.vector3((nx + 1) / 2 * theme.W, (ny + 1) / 2 * theme.H, 0))
-      gui.set_text(label.badge, self.badges[label.id] or "")
+    if nx and (ny > 0.9 or ny < -0.9 or nx < -1 or nx > 1) then
+      -- the roof is out of view: try the middle of the building
+      local lx, ly = view.to_ndc(label.x, 2.5, label.z)
+      if lx and ly < 0.9 and ly > -0.9 and lx >= -1 and lx <= 1 then nx, ny = lx, ly end
     end
-    gui.set_enabled(label.node, visible and true or false)
+    local x, y
+    if nx then x, y = (nx + 1) / 2 * theme.W, (ny + 1) / 2 * theme.H
+    else
+      -- behind the camera: keep it at the bottom edge on the correct side
+      local dx, dz = label.x - shared.player.x, label.z - shared.player.z
+      x = theme.W / 2 + (dx * math.cos(view.yaw) - dz * math.sin(view.yaw)) * 20
+    end
+    entries[#entries + 1] = { id = label.id, x = x, y = y, w = label.width,
+      priority = label.id == self.goal_place and 2 or (label.id == "board" and 1 or 0) }
+    names[label.id] = label
+  end
+  local right = self.screen and (theme.PANEL_X - theme.PANEL_W / 2) or theme.W
+  local placed = labels.arrange(entries, { left = 0, right = right, bottom = theme.NAV_HEIGHT + 46,
+    top = theme.H - theme.TOP_HEIGHT })
+  for id, tag in pairs(placed) do
+    local label = names[id]
+    gui.set_position(label.node, vmath.vector3(tag.x, tag.y, 0))
+    local text = tag.side and string.format(SIDE_MARK[tag.side], label.name) or label.name
+    if self.badges[id] then text = self.badges[id] .. ": " .. label.name end
+    if label.shown ~= text then
+      label.shown = text
+      gui.set_text(label.text, text)
+    end
+    gui.set_color(label.node, id == self.goal_place and vmath.vector4(1, 0.80, 0.30, 0.97) or vmath.vector4(1, 0.97, 0.90, 0.92))
+    gui.set_enabled(label.node, true)
   end
 end
 
@@ -476,10 +538,12 @@ local function update_prompt(self)
   local p = shared.player
   local near = not self.screen and movement.nearest(self.doors, p.x, p.z, INTERACT_RADIUS) or nil
   self.near = near and near.id or nil
-  if near then
-    gui.set_text(self.prompt, "Enter or F: go into " .. locations.get(near.id).name)
+  local text = near and ("Enter or F: go into " .. locations.get(near.id).name) or (not self.screen and self.guide)
+  if text and text ~= self.prompt_text then
+    self.prompt_text = text
+    gui.set_text(self.prompt, text)
   end
-  gui.set_enabled(self.prompt_bg, near ~= nil)
+  gui.set_enabled(self.prompt_bg, text and true or false)
 end
 
 function init(self)
