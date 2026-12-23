@@ -42,13 +42,16 @@ evening; rounded panels and a drawn timetable. All geometry and textures are mad
 
 | | Before | After |
 |---|---|---|
-| Standing | 136 fps, 95% of frames under 22.7 ms | 131 fps, 22.8 ms |
-| Walking | 90 fps, 30.2 ms | 81 fps, 30.3 ms |
-| Turning the camera | 137 fps, 12.3 ms | 130 fps, 18.0 ms |
-| First drawn frame | 1.6 s | 1.5 s |
+| Standing | 137-139 fps, 4.8-5.4 ms of processor time a frame | 129-132 fps, 5.6-6.2 ms |
+| Walking | 96-99 fps, 9.9-10.3 ms | 104-110 fps, 8.9-9.5 ms |
+| First drawn frame | about 1.6 s | about 1.6 s |
 
-With the processor slowed four times, walking stays at 65-67 fps (before: 70-77); one of four
-runs dropped to 47 fps while turning. These are one machine's numbers, not a guarantee.
+Walking was 11.7-12.3 ms until the stride was cached (`campus/walk_cache.lua`): each step is
+built once per direction and reused.
+
+These are one machine's numbers. Chrome's four-times processor slowdown gave two very
+different answers on different runs, for old and new builds alike: about 65-120 fps, or
+10-24 fps. A weak laptop may therefore run slowly; nobody has tried one.
 
 ## Known limits
 

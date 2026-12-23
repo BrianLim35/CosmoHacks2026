@@ -17,13 +17,17 @@ end
 -- holds `slot_cap` vertices), zeroing what a larger previous write left in it.
 -- `previous` is the vertex count last written there; returns the new count.
 -- Only this slot's vertices are touched, so unchanged actors cost nothing.
-function M.write_slot(target, builder, first, slot_cap, previous)
+-- dx, dz: moves a builder made around the origin into place.
+function M.write_slot(target, builder, first, slot_cap, previous, dx, dz)
   local n = builder.count
   if n > slot_cap then error("mesh_buffer: " .. n .. " vertices exceed slot " .. slot_cap) end
   local positions, colors = target.positions, target.colors
   local p, c = builder.positions, builder.colors
   local po, co = first * 3, first * 4
-  for i = 1, n * 3 do positions[po + i] = p[i] end
+  dx, dz = dx or 0, dz or 0
+  for i = 1, n * 3, 3 do
+    positions[po + i], positions[po + i + 1], positions[po + i + 2] = p[i] + dx, p[i + 1], p[i + 2] + dz
+  end
   for i = 1, n * 4 do colors[co + i] = c[i] end
   for i = n * 3 + 1, previous * 3 do positions[po + i] = 0 end
   return n

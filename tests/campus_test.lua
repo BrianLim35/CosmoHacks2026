@@ -336,4 +336,24 @@ suite:test("every building tag stays on screen, apart and pointing the right way
   end
 end)
 
+suite:test("a remembered stride matches a freshly built one and is reused", function()
+  local walk_cache, geometry = require "campus.walk_cache", require "campus.geometry"
+  local cache = walk_cache.new()
+  local shirt = figures.colors.student
+  for _, yaw in ipairs({ 0, math.pi / 4, -math.pi / 2 }) do
+    local step = 7 / walk_cache.STEPS * 2 * math.pi
+    local got = walk_cache.get(cache, yaw, step, 0, shirt)
+    local fresh = geometry.builder()
+    figures.person(fresh, 0, 0, yaw, { shirt = shirt, phase = step, moving = true, slump = 0, bounce = 0, marker = true, sway = 0, glance = 0 })
+    check.equal(got.count, fresh.count)
+    for i = 1, fresh.count * 3 do check.truthy(math.abs(got.positions[i] - fresh.positions[i]) < 1e-6, "same place") end
+    for i = 1, fresh.count * 4 do check.truthy(math.abs(got.colors[i] - fresh.colors[i]) < 1e-6, "same colour") end
+  end
+  local built = cache.built
+  for i = 0, 999 do walk_cache.get(cache, 0, i * 0.05, 0, shirt) end
+  check.truthy(cache.built - built <= walk_cache.STEPS, "one build per step of the stride")
+  for i = 0, 999 do walk_cache.get(cache, i * 0.1, i * 0.05, (i % 20) / 20, shirt) end
+  check.truthy(cache.count <= walk_cache.LIMIT, "memory stays bounded")
+end)
+
 return suite:run()
