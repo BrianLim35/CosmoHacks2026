@@ -78,7 +78,7 @@ M.list = {
     surface = "boards",
     wall = { 0.97, 0.94, 0.85, 1 }, roof = { 0.33, 0.68, 0.52, 1 },
     categories = { "work" },
-    npc = { name = "Jordan", prop = "mug", role = "Shift manager", greeting = "Shifts are fixed commitments. Swap them through me rather than just skipping.", shirt = { 0.30, 0.62, 0.40, 1 } },
+    npc = { name = "Jordan", prop = "mug", role = "Shift manager", greeting = "Shifts are fixed commitments. Plan round them: I notice who turns up.", shirt = { 0.30, 0.62, 0.40, 1 } },
   },
   {
     id = "rec", name = "Recreation Centre", style = "dome",

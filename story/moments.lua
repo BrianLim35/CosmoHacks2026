@@ -204,6 +204,7 @@ function M.hope(state)
     parts = { { label = "friends", have = M.thread(state, "friends"), want = 3 },
       { label = "rest breaks", have = rest_days(state), want = 5 } }
   end
+  if state.practice then for _, p in ipairs(parts) do p.want = math.min(p.want, 1) end end -- three days hold no more
   local reached = true
   for _, p in ipairs(parts) do
     p.have = math.min(p.have, p.want)

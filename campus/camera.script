@@ -68,6 +68,18 @@ local function settle(self, dt)
   return self.settled
 end
 
+-- The view for a student who stands still is worked out once, not every frame.
+local function steady(self, settled, ...)
+  if not settled then self.kept = nil; return occlusion.solve_view(...) end
+  local key = tostring(type(settled) == "table" and settled.visit or false)
+  for i = 1, 7 do key = key .. string.format(":%.1f", (select(i, ...))) end
+  if not self.kept or self.kept.key ~= key then
+    local offset, pitch, distance = occlusion.solve_view(...)
+    self.kept = { key = key, offset = offset, pitch = pitch, distance = distance }
+  end
+  return self.kept.offset, self.kept.pitch, self.kept.distance
+end
+
 function update(self, dt)
   local input = shared.input
   if input.turn ~= 0 then
@@ -98,7 +110,7 @@ function update(self, dt)
   local base_x, base_z = self.x + math.cos(self.yaw) * self.shift, self.z - math.sin(self.yaw) * self.shift
   local visit = type(settled) == "table" and settled.visit
   -- raise or draw in the camera when scenery would hide the student
-  local offset, want_pitch, want_distance = occlusion.solve_view(p.x, p.z, settled and base_x or tx, settled and base_z or tz, self.yaw,
+  local offset, want_pitch, want_distance = steady(self, settled, p.x, p.z, settled and base_x or tx, settled and base_z or tz, self.yaw,
     visit and VISIT_PITCH or view.PITCH, view.DISTANCE * self.zoom * (visit and VISIT_ZOOM or shared.camera.panel and PANEL_ZOOM or 1), self.offset_target, settled)
   self.offset_target = offset
   if instant then

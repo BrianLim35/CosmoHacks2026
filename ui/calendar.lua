@@ -91,8 +91,9 @@ end
 -- One line explaining the colours.
 function M.legend(ui, y)
   local x = layout.LEFT
-  for _, e in ipairs({ { KIND.fixed, "Fixed" }, { TASKS[1], "Work" }, { KIND.buffer, "Contingency" }, { KIND.free, "Free" }, { theme.red, "Due" } }) do
-    ui:box(x + 5, y - 9, 10, 10, e[1])
+  for _, e in ipairs({ { KIND.fixed, "Fixed" }, { TASKS, "Work" }, { KIND.buffer, "Contingency" }, { KIND.free, "Free" }, { theme.red, "Due" } }) do
+    if e[1] == TASKS then for i = 1, 3 do ui:box(x - 1 + i * 4, y - 9, 4, 10, TASKS[i]) end -- a colour for each piece of work
+    else ui:box(x + 5, y - 9, 10, 10, e[1]) end
     ui:text(x + 15, y - 9, e[2], { pivot = gui.PIVOT_W, font = "small", color = theme.muted })
     x = x + 15 + #e[2] * theme.char_width.small + 18
   end

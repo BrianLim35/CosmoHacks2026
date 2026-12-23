@@ -86,10 +86,17 @@ local function campus_options(ui, ctx, story, view, y, room)
   end
   if #open == 0 or room < 1 then return y end
   y = y - layout.label(ui, y, "On campus now:", { font = "small", color = theme.muted }) - 2
-  for i = 1, math.min(room, #open) do
+  -- what the plan was just paused for comes first and stands out
+  local offer = story.last and story.last.reason == "offer" and story.last.moment
+  local order = {}
+  for i = 1, #open do
     local m = open[(story.day + i - 2) % #open + 1]
-    ui:button(theme.PANEL_X, y - 14, layout.WIDTH, 28, m.label .. " (" .. clock.hm(m.minutes) .. ")", function() ctx.open_place(m.place) end,
-      { id = "moment:" .. m.id, style = "secondary", font = "small" })
+    table.insert(order, m.id == offer and 1 or #order + 1, m)
+  end
+  for i = 1, math.min(room, #order) do
+    local m = order[i]
+    ui:button(theme.PANEL_X, y - 14, layout.WIDTH, 28, m.label .. " (" .. clock.hm(m.minutes) .. ") >", function() ctx.open_place(m.place) end,
+      { id = "moment:" .. m.id, style = m.id == offer and "selected" or "secondary", font = "small" })
     y = y - 32
   end
   return y

@@ -11,12 +11,13 @@ local BUSY, HEAVY = vmath.vector4(0.52, 0.64, 0.82, 1), vmath.vector4(0.86, 0.50
 local TRACK = vmath.vector4(0.85, 0.85, 0.82, 1)
 local FULL_DAY, HEAVY_DAY = 600, 360 -- minutes: the top of the chart, and where a bar turns warm
 
--- The end-of-day records so far, oldest first: { day, load, stress }.
+-- The end-of-day records so far, oldest first: { day, load, stress }. load is
+-- everything the day held: study, lectures and shifts.
 function M.records(story)
   local out = {}
   for day = 1, story.days do
     local s = story.exec.settled[day]
-    if type(s) == "table" then out[#out + 1] = { day = day, load = tonumber(s.load) or 0, stress = tonumber(s.stress) } end
+    if type(s) == "table" then out[#out + 1] = { day = day, load = s.held and s.worked + s.held or tonumber(s.load) or 0, stress = tonumber(s.stress) } end
   end
   return out
 end
@@ -27,8 +28,9 @@ function M.days_caption(records)
     if not busiest or r.load > busiest.load then busiest = r end
     if r.stress and (not tense or r.stress > tense.stress) then tense = r end
   end
-  local text = "Bars: hours busy, most on day " .. busiest.day .. " (" .. clock.hm(math.floor(busiest.load + 0.5)) .. ")."
-  if tense then text = text .. " Dots: stress, highest " .. string.format("%.1f", tense.stress) .. " of 10 on day " .. tense.day .. "." end
+  if busiest.load <= 0 then return "No study, lectures or shifts yet." end
+  local text = "Bars: hours of study, lectures and shifts, most on day " .. busiest.day .. " (" .. clock.hm(math.floor(busiest.load + 0.5)) .. ")."
+  if tense then text = text .. " Dots: stress at bedtime, highest " .. string.format("%.1f", tense.stress) .. " of 10 on day " .. tense.day .. "." end
   return text
 end
 

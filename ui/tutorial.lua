@@ -33,8 +33,8 @@ M.STEPS = {
       "help with work, friends, career steps. Look inside one building.", target = { "nav:campus" },
     when = function(s) return s.story and s.story.phase == "locked" and s.story.decision == nil end,
     done = function(s) return s.visited or (s.story and s.story.phase == "finished") end },
-  { id = "finish", title = "See it through", text = "Press 3 and carry on to the end of day 3. Finishing work early or spending " ..
-      "an evening with friends are both fine choices.", target = { "act:follow", "act:start", "nav:activities" },
+  { id = "finish", title = "See it through", text = "Press 3 and carry on to the end of day 3. Friends and rest are good uses of time " ..
+      "you have to spare; each choice tells you how much that is.", target = { "act:follow", "act:start", "nav:activities" },
     done = function(s) return s.story and s.story.phase == "finished" end },
   { id = "results", title = "How the plan held up", text = "Each bar compares the plan with what really happened. It scores the " ..
       "planning, not the student. A real semester is 14 days, and its lessons follow you into the next.",

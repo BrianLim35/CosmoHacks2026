@@ -30,11 +30,11 @@ Returning gives no bonus.
 
 | First-semester habit | Keeps to the plan: repeats | Keeps to the plan: follows advice | Only presses Follow: repeats | Only presses Follow: follows advice |
 |---|---|---|---|---|
-| Keeps the first figures | 89.4 | 94.5 | 76.9 | 91.2 |
-| Guesses 30% low | 73.0 | 94.5 | 50.4 | 91.2 |
-| Guesses 50% high | 90.1 | 94.5 | 88.6 | 91.2 |
-| No contingency | 81.4 | 94.5 | 62.1 | 91.2 |
-| Low, and no contingency | 65.1 | 94.5 | 41.2 | 91.2 |
+| Keeps the first figures | 89.9 | 95.3 | 77.8 | 92.7 |
+| Guesses 30% low | 73.2 | 95.3 | 50.6 | 92.7 |
+| Guesses 50% high | 91.0 | 95.3 | 89.9 | 92.7 |
+| No contingency | 81.8 | 95.3 | 62.9 | 92.7 |
+| Low, and no contingency | 65.4 | 95.3 | 41.3 | 92.7 |
 
 - Total estimate error falls from about 42% to 14% for a low guesser.
 - For a student who only follows the plan, missed deadlines fall from 4.8 a semester to 1.1 (low guesser).

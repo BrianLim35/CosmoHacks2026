@@ -126,8 +126,9 @@ local function results_view(ui, ctx, story, args)
     ui:text(layout.LEFT, y - 8, m.label, { pivot = gui.PIVOT_W, font = "small" })
     bar(ui, layout.LEFT + 210, y - 8, 140, m.score or 0)
     ui:text(layout.LEFT + 390, y - 8, m.score and tostring(m.score) or "n/a", { pivot = gui.PIVOT_E, font = "small" })
-    if m.cost and m.cost >= 0.5 then
-      ui:text(layout.RIGHT, y - 8, "-" .. math.floor(m.cost + 0.5), { pivot = gui.PIVOT_E, font = "small", color = m == worst and theme.red or theme.muted })
+    local lost = m.lost or (m.cost and math.floor(m.cost + 0.5)) or 0
+    if lost > 0 then
+      ui:text(layout.RIGHT, y - 8, "-" .. lost, { pivot = gui.PIVOT_E, font = "small", color = m == worst and theme.red or theme.muted })
     end
     y = y - 23
   end
@@ -137,7 +138,7 @@ local function results_view(ui, ctx, story, args)
       ") were not held against your plan.", { font = "small", color = theme.story }) - 4
   end
   for i = 1, math.min(2, #r.lessons) do
-    y = y - layout.label(ui, y, (i == 1 and "Work on first: " or "Also: ") .. r.lessons[i], { font = "small" }) - 3
+    y = y - layout.label(ui, y, (r.praise and "" or (i == 1 and "Work on first: " or "Also: ")) .. r.lessons[i], { font = "small" }) - 3
   end
   if r.put_right and y > layout.BOTTOM + 75 then
     y = y - layout.label(ui, y, "Better than last time: " .. table.concat(r.put_right, "; ") .. ".", { font = "small", color = theme.green }) - 3
@@ -211,7 +212,7 @@ local function tasks_view(ui, ctx, story, args)
   local function at(m) return layout.WIDTH * m / most end
   for _, row in ipairs(r.rows) do
     local color = calendar.color(story.baseline, row.key)
-    y = y - layout.label(ui, y, row.title .. ": " .. clock.hm(row.estimate) .. " guessed, " .. clock.hm(row.need) .. " needed" ..
+    y = y - layout.label(ui, y, row.title .. ": " .. clock.hm(row.estimate) .. " guessed, " .. clock.hm(row.need) .. " needed" .. ((row.helped or 0) > 0 and (" (help saved " .. clock.hm(row.helped) .. ")") or "") ..
       (row.status == "skipped" and ", not started" or (row.status == "unfinished" and ", unfinished" or "")), { font = "small" }) - 1
     ui:card(layout.LEFT + at(row.need) / 2, y - 10, math.max(2, at(row.need)), 16, color)
     ui:box(layout.LEFT + math.max(2, at(row.estimate) - 2), y - 10, 4, 24, theme.ink)
