@@ -324,7 +324,8 @@ local function timetable_step(ui, ctx, story, args)
     -- asks first when it would throw away blocks placed by hand
     { label = args.sure and "Replace my plan?" or "Quick plan", id = "plan:auto", style = args.sure and "danger" or "secondary", font = "small", run = function()
       if sim.in_progress(story) and not story.plan.quick and not args.sure then args.sure = true; ctx.render(); return end
-      args.sure, args.problem = nil, nil
+      -- the block about to be booked is chosen again, clear of the new plan
+      args.sure, args.problem, args.note, args.dur, args.start, args.picked = nil, nil, nil, nil, nil, nil
       ctx.story_plan_auto()
     end },
     { label = "Review and lock", id = "plan:to_confirm", style = "story", font = "small", run = function() args.step = "confirm"; ctx.render() end },
