@@ -24,7 +24,7 @@ Everything below has been checked by automated tests and by scripts playing the 
 - Tune pacing and scores from what players do, not from simulated students.
 - Decide the two open balance questions: whether reserving very large contingency should cost more, and whether unscored campus activities should stay slightly costly (about 1.4 points).
 - Test on a phone-class or integrated-graphics laptop, and in Firefox and Safari. Only Chrome on Windows has been measured.
-- Sound: a few original cues for finishing a task, a surprise and the results.
+- Listen to the sound cues on real speakers; only their wiring has been checked.
 - Test the page mirror with a real screen reader.
 
 ## 3. After the hackathon

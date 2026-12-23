@@ -21,6 +21,8 @@ function M.build(ui, ctx, args)
   end
   row(ctx.settings.reduced_motion and "Reduced motion: ON (tap to turn off)" or "Reduced motion: OFF (tap to turn on)",
     "pause:rm", "secondary", ctx.toggle_reduced_motion)
+  row(ctx.data.settings.sound_off and "Sound is off (tap to turn on)" or "Sound is on (tap to turn off)",
+    "pause:sound", "secondary", ctx.toggle_sound)
   row(ctx.data.settings.tips_off and "Tips are off (tap to turn on)" or "Tips are on (tap to turn off)",
     "pause:tips", "secondary", ctx.toggle_tips)
   row("Replay the tips", "pause:replay", "secondary", ctx.replay_tips)

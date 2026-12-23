@@ -68,10 +68,12 @@ function M.build(ui, ctx, args)
   end
   y = y - 8
   layout.row(ui, layout.BOTTOM + 52, 34, {
-    { label = ctx.settings.reduced_motion and "Reduced motion: ON" or "Reduced motion: OFF", id = "rm", style = "secondary",
+    { label = ctx.settings.reduced_motion and "Motion: reduced" or "Motion: full", id = "rm", style = "secondary",
       font = "small", run = ctx.toggle_reduced_motion },
     { label = ctx.data.settings.tips_off and "Tips: OFF" or "Tips: ON", id = "tips", style = "secondary", font = "small",
       run = ctx.toggle_tips },
+    { label = ctx.data.settings.sound_off and "Sound: OFF" or "Sound: ON", id = "sound", style = "secondary", font = "small",
+      run = ctx.toggle_sound },
   })
   layout.label(ui, layout.BOTTOM + 8, "Saved only in this browser. No account, nothing is sent anywhere.",
     { font = "small", color = theme.muted })

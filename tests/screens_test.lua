@@ -64,6 +64,19 @@ suite:test("Tab reaches a panel's choices before Close", function()
   check.equal(#ui.items, 3)
 end)
 
+suite:test("sounds follow what happened, and the choice to mute is saved", function()
+  local cues = require "ui.cues"
+  local done = { tasks = { { status = "done" }, { status = "open" } } }
+  check.equal(cues.after(done, 0), "done")
+  check.equal(cues.after(done, 1), nil)
+  check.equal(cues.after({ tasks = {}, decision = { kind = "event" } }, 0), "surprise")
+  check.equal(cues.after({ tasks = {}, phase = "finished" }, 0), "results")
+  local data = schema.fresh()
+  data.settings.sound_off = true
+  check.equal(schema.sanitize(data).settings.sound_off, true)
+  check.equal(schema.sanitize(schema.fresh()).settings.sound_off, nil)
+end)
+
 local function story()
   local p = profile.default()
   p.load, p.job, p.care, p.commute = "light", "none", "none", "campus"

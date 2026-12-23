@@ -4,6 +4,8 @@
 
 A new player is offered a **practice semester**: three days with a guide that points at the next thing to press, from the Atlas Board to the results. **Skip** closes it for good; **Esc** on the campus, then **Practice semester**, opens it again. Practice is kept apart from your real semester, history and results, and can be left at any time.
 
+Short sounds mark a finished task, a surprise and the results. **Sound** in Profile or the pause menu turns them off; nothing is said by sound alone.
+
 ## 1. Plan (Schedule, key 2)
 
 **Estimates.** Choose each task and set how many hours of focused work you think it needs. The game shows a typical range. The real effort is hidden, is different for each new student, and is only revealed in the results. Your estimate is your guess; it is never changed afterwards.
