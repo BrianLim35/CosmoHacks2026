@@ -1,0 +1,83 @@
+-- The timetable as a picture: one column a day, hours running down, a colour
+-- for each piece of work. Used while planning, before locking and afterwards;
+-- M.strip shows a single day lying on its side.
+local theme = require "ui.theme"
+local layout = require "ui.layout"
+local clock = require "story.clock"
+local timetable = require "story.timetable"
+
+local M = {}
+
+local FROM, TO = clock.WAKE, clock.MIDNIGHT
+
+local TASKS = {
+  vmath.vector4(0.30, 0.50, 0.85, 1), vmath.vector4(0.60, 0.40, 0.78, 1), vmath.vector4(0.16, 0.58, 0.58, 1),
+  vmath.vector4(0.84, 0.42, 0.38, 1), vmath.vector4(0.52, 0.56, 0.20, 1), vmath.vector4(0.76, 0.40, 0.62, 1),
+}
+local KIND = {
+  fixed = vmath.vector4(0.46, 0.52, 0.58, 1), buffer = vmath.vector4(0.97, 0.76, 0.36, 1),
+  free = vmath.vector4(0.62, 0.82, 0.62, 1), optional = vmath.vector4(0.36, 0.70, 0.46, 1),
+}
+local PAPER = vmath.vector4(1, 1, 1, 0.75)
+local CHOSEN = vmath.vector4(1.0, 0.91, 0.70, 1)
+
+function M.color(plan, key)
+  local n = 0
+  for _, item in ipairs(plan.items) do
+    if item.kind == "task" then n = n + 1 end
+    if item.key == key then return item.kind == "task" and TASKS[(n - 1) % #TASKS + 1] or KIND[item.kind] or KIND.fixed end
+  end
+  return KIND.fixed
+end
+
+-- Whole timetable. opts: day (chosen), today. Returns the next y.
+function M.draw(ui, plan, days, y, h, opts)
+  opts = opts or {}
+  local gap = 2
+  local w = (layout.WIDTH - gap * (days - 1)) / days
+  for day = 1, days do
+    local x = layout.LEFT + (day - 1) * (w + gap) + w / 2
+    ui:box(x, y - h / 2, w, h, day == opts.day and CHOSEN or PAPER)
+    for _, s in ipairs(timetable.slots_on(plan, day)) do
+      local top, bottom = (math.max(FROM, s.start) - FROM) / (TO - FROM), (math.min(TO, s.finish) - FROM) / (TO - FROM)
+      if bottom > top then
+        ui:box(x, y - (top + bottom) / 2 * h, w - 4, math.max(2, (bottom - top) * h - 1), M.color(plan, s.item))
+      end
+    end
+    for _, item in ipairs(plan.items) do
+      if item.kind == "task" and item.due == day then ui:box(x, y - h - 2, w, 3, theme.red) end
+    end
+    if day == opts.today then ui:box(x, y + 2, w, 3, theme.story) end
+  end
+  return y - h - 8
+end
+
+-- One line explaining the colours.
+function M.legend(ui, y)
+  local x = layout.LEFT
+  for _, e in ipairs({ { KIND.fixed, "Fixed" }, { TASKS[1], "Work" }, { KIND.buffer, "Spare" }, { KIND.free, "Free" }, { theme.red, "Due" } }) do
+    ui:box(x + 5, y - 9, 10, 10, e[1])
+    ui:text(x + 15, y - 9, e[2], { pivot = gui.PIVOT_W, font = "small", color = theme.muted })
+    x = x + 15 + #e[2] * theme.char_width.small + 18
+  end
+  return y - 22
+end
+
+-- Today, left to right, with a marker at `minute`. Returns the next y.
+function M.strip(ui, plan, day, minute, overlays, y)
+  local h, w = 16, layout.WIDTH
+  local function at(m) return layout.LEFT + (math.max(FROM, math.min(TO, m)) - FROM) / (TO - FROM) * w end
+  ui:box(theme.PANEL_X, y - h / 2, w, h, PAPER)
+  local function block(s, color)
+    local a, b = at(s.start), at(s.finish)
+    if b > a then ui:box((a + b) / 2, y - h / 2, math.max(2, b - a - 1), h - 4, color) end
+  end
+  for _, s in ipairs(timetable.slots_on(plan, day)) do block(s, M.color(plan, s.item)) end
+  for _, o in ipairs(overlays or {}) do if o.day == day then block(o, theme.red) end end
+  local now = at(minute)
+  if now > layout.LEFT then ui:box((layout.LEFT + now) / 2, y - h / 2, now - layout.LEFT, h, vmath.vector4(0.09, 0.18, 0.29, 0.28)) end
+  ui:box(now, y - h / 2, 3, h + 6, theme.ink)
+  return y - h - 8
+end
+
+return M

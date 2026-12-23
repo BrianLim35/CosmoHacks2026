@@ -83,6 +83,7 @@ suite:test("trees and lamps keep clear of buildings, paths and doors", function(
   local obstacles = {}
   for _, t in ipairs(locations.trees) do obstacles[#obstacles + 1] = { t[1], t[2], "tree", 2.4 } end
   for _, l in ipairs(locations.lamps) do obstacles[#obstacles + 1] = { l[1], l[2], "lamp", 1.5 } end
+  for _, p in ipairs(locations.benches) do obstacles[#obstacles + 1] = { p.x, p.z, "bench", 2.2 } end
   for _, o in ipairs(obstacles) do
     local label = o[3] .. " at " .. o[1] .. "," .. o[2]
     for _, place in ipairs(locations.list) do
@@ -244,17 +245,17 @@ suite:test("campus mesh builds for every level and grows with progress", functio
     lamps_lit = 10, garden = 30 })
   check.equal(base.count % 3, 0, "whole triangles")
   check.truthy(full.count > base.count, "progress adds geometry")
-  check.truthy(full.count < 80000, "vertex budget, got " .. full.count)
+  check.truthy(full.count < 110000, "vertex budget, got " .. full.count)
 end)
 
 suite:test("every look is a bounded handful of triangles, and far people are cheaper", function()
   check.truthy(#figures.looks >= 6, "enough looks for variety")
   for i = 1, #figures.looks do
-    local pose = { shirt = figures.colors.student, phase = 1, moving = true, slump = 1, wave = true, cheer = true, marker = true, look = i }
+    local pose = { shirt = figures.colors.student, phase = 1, moving = true, slump = 1, wave = true, cheer = true, marker = true, look = i, prop = "ball" }
     local near_b = g.builder()
     figures.person(near_b, 0, 0, 0.5, pose)
     check.equal(near_b.count % 3, 0, "whole triangles, look " .. i)
-    check.truthy(near_b.count <= 1200, "per-person vertex budget, look " .. i .. " got " .. near_b.count)
+    check.truthy(near_b.count <= 1500, "per-person vertex budget, look " .. i .. " got " .. near_b.count)
     pose.far = true
     local far_b = g.builder()
     figures.person(far_b, 0, 0, 0.5, pose)

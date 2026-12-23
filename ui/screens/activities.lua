@@ -8,7 +8,9 @@ local sim = require "story.sim"
 local clock = require "story.clock"
 local content = require "story.content"
 local text = require "ui.story_text"
+local moments = require "story.moments"
 local tips = require "ui.tips"
+local calendar = require "ui.calendar"
 
 local locations = require "campus.locations"
 local M = { title = "Activities" }
@@ -44,6 +46,9 @@ local function setup_prompt(ui, ctx, story)
       "circumstances, then you plan every day, lock the timetable, and live it. It never touches your real data.",
       { color = theme.story }) - 14
     layout.row(ui, y - 22, 44, { { label = "Create a student", id = "act:new", style = "story", run = function() ctx.open("story_setup") end } })
+    if not ctx.practice() then
+      layout.row(ui, y - 78, 44, { { label = "Practise first: 3 days", id = "act:practice", style = "secondary", run = ctx.practice_start } })
+    end
     return
   end
   if story.phase == "planning" then
@@ -57,16 +62,39 @@ local function setup_prompt(ui, ctx, story)
   for _, line in ipairs(sim.summary(story)) do y = y - layout.label(ui, y, line, { font = "small" }) - 4 end
   layout.row(ui, layout.BOTTOM + 10, 40, {
     { label = "See the results", id = "act:results", style = "story", run = function() ctx.open_root("performance", { view = "results" }) end },
-    { label = "Plan the next semester", id = "act:next", style = "secondary", run = ctx.story_next_semester },
+    { label = ctx.practice() and "Finish practice" or "Next semester", id = "act:next", style = "secondary",
+      run = ctx.story_next_semester },
   })
 end
 
-local function other_options(ui, ctx, story, y)
-  y = y - layout.label(ui, y, "Or do something else now (exercise and friends are at their places):",
-    { font = "small", color = theme.muted }) - 2
+-- Things around the campus that can be done right now and fit before the next
+-- commitment, a different few each day. Each opens its place first, where the
+-- resident, the time it takes and everything else on offer can be seen.
+local function campus_options(ui, ctx, story, view, y, room)
+  local free = clock.MIDNIGHT
+  for _, a in ipairs(view.ahead or {}) do if a.start > story.minute then free = math.min(free, a.start) end end
+  local open = {}
+  for _, m in ipairs(moments.list) do
+    if moments.available(story, m) and story.minute + m.minutes <= free then open[#open + 1] = m end
+  end
+  if #open == 0 or room < 1 then return y end
+  y = y - layout.label(ui, y, "On campus now:", { font = "small", color = theme.muted }) - 2
+  for i = 1, math.min(room, #open) do
+    local m = open[(story.day + i - 2) % #open + 1]
+    ui:button(theme.PANEL_X, y - 14, layout.WIDTH, 28, m.label .. " (" .. clock.hm(m.minutes) .. ")", function() ctx.open_place(m.place) end,
+      { id = "moment:" .. m.id, style = "secondary", font = "small" })
+    y = y - 32
+  end
+  return y
+end
+
+local function other_options(ui, ctx, story, view, y)
+  local tasks = sim.open_tasks(story)
+  if y < layout.BOTTOM + 86 then return y end -- a full panel: no room for extras
+  if #tasks > 0 then y = y - layout.label(ui, y, "Or work on something else now:", { font = "small", color = theme.muted }) - 2 end
   local count = 0
-  for _, t in ipairs(sim.open_tasks(story)) do
-    if count >= 3 or y < layout.BOTTOM + 90 then break end
+  for _, t in ipairs(tasks) do
+    if count >= 3 or y < layout.BOTTOM + 60 then break end
     count = count + 1
     local due = t.status == "overdue" and "OVERDUE" or ("due day " .. t.due)
     ui:button(theme.PANEL_X, y - 14, layout.WIDTH, 28,
@@ -76,7 +104,10 @@ local function other_options(ui, ctx, story, y)
       function() ctx.story_work(t.key) end, { id = "work:" .. t.key, style = "secondary", font = "small" })
     y = y - 32
   end
-  return y
+  -- not offered while the timetable has something for the student to do
+  local busy = view.action.id == "attend" or view.action.id == "work" or view.action.id == "recreation"
+  if busy then return y end
+  return campus_options(ui, ctx, story, view, y - 2, math.min(3, math.floor((y - layout.BOTTOM - 58) / 32)))
 end
 
 -- The one primary button sits here on every day and in every state.
@@ -92,6 +123,7 @@ function M.build(ui, ctx, args)
     { font = "head" })
   layout.label(ui, y - 28, story.profile.name .. ": " .. sim.band(story).label .. ", stress " ..
     string.format("%.1f", story.stress) .. "/10", { font = "small", color = theme.muted })
+  local early = sim.all_work_done(story)
   local act = view.action
   local confirm = args.confirm
   if confirm then
@@ -114,9 +146,15 @@ function M.build(ui, ctx, args)
   -- quiet stretches of the plan in one press; it stops whenever you are needed
   if act.id ~= "sleep" then
     ui:button(theme.PANEL_X, y - 12, layout.WIDTH, 28, "Follow the plan until something needs you", function()
-      ctx.story_follow(args) end, { id = "act:follow", style = "secondary", font = "small" })
+      ctx.story_follow(args, early) end, { id = "act:follow", style = "secondary", font = "small" })
+    y = y - 34
+  elseif early and story.day < story.days then
+    -- everything is handed in: the rest of term in as few presses as wanted
+    ui:button(theme.PANEL_X, y - 12, layout.WIDTH, 28, "Carry on until something happens", function()
+      ctx.story_follow(args, true) end, { id = "act:follow", style = "secondary", font = "small" })
     y = y - 34
   end
+  y = calendar.strip(ui, story.baseline, story.day, story.minute, story.overlays, y - 2) - 2
   local place = view.place and locations.get(view.place)
   local objective = view.objective and ("Now: " .. view.objective .. (place and (" (" .. place.name .. ")") or ""))
     or "Now: nothing scheduled"
@@ -135,9 +173,11 @@ function M.build(ui, ctx, args)
   end
   local last = text.describe_last(story)
   if last then y = y - layout.label(ui, y, last, { font = "small", color = theme.green }) - 6 end
+  y = y - layout.label(ui, y, moments.hope_line(story), { font = "small", color = theme.story }) - 4
   y = tips.show(ui, ctx, "activities", "Start does the next thing on your timetable. Follow the plan keeps going " ..
     "until a decision, a surprise or the end of the day. Menus and exploring cost no time.", y - 4)
-  y = other_options(ui, ctx, story, y)
+  if story.minute >= clock.MIDNIGHT then return end -- only sleep is left
+  other_options(ui, ctx, story, view, y)
   local rest = content.REST.breather
   local row = { { label = rest.label .. " (" .. rest.minutes .. " min)", id = "rest:breather", style = "secondary",
     font = "small", run = function() ctx.story_rest("breather", nil) end } }

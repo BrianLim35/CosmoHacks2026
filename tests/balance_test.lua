@@ -32,7 +32,9 @@ end)
 
 suite:test("excessive study is not the best outcome", function()
   check.truthy(mean("grinds every free minute") < mean("quick plan, diligent"))
-  check.truthy(by["grinds every free minute"].stress / 6 > 8, "grinding is stressful")
+  -- work is handed out through the semester, so it cannot all be ground out in
+  -- the first days: the strain is real but no longer always at the maximum
+  check.truthy(by["grinds every free minute"].stress > by["quick plan, diligent"].stress * 2, "grinding is stressful")
 end)
 
 suite:test("contingency helps: reserving none is worse than the quick plan's", function()

@@ -6,6 +6,7 @@ local activities = require "campus.activities"
 local sim = require "story.sim"
 local clock = require "story.clock"
 local content = require "story.content"
+local moments = require "story.moments"
 
 activities.register("story", function(place_id, ctx)
   local story = ctx.data.story
@@ -50,8 +51,12 @@ activities.register("story", function(place_id, ctx)
   table.sort(kinds)
   for _, kind in ipairs(kinds) do
     local spec = sim.rest_spec(kind)
-    actions[#actions + 1] = { label = spec.label .. " (" .. clock.hm(spec.minutes) .. ")", hint = "Stress " .. spec.stress,
-      style = "story", run = function() ctx.story_rest(kind, place_id) end }
+    actions[#actions + 1] = { label = spec.label .. " (" .. clock.hm(spec.minutes) .. ")", hint = "Lowers stress",
+      style = "secondary", run = function() ctx.story_rest(kind, place_id) end }
+  end
+  for _, e in ipairs(moments.at(story, place_id)) do
+    actions[#actions + 1] = { label = e.spec.label .. " (" .. clock.hm(e.spec.minutes) .. ")", hint = e.why or e.spec.hint,
+      style = "secondary", disabled = e.why ~= nil, run = function() ctx.story_rest(e.spec.id, place_id) end }
   end
   return actions
 end)

@@ -6,6 +6,7 @@ local layout = require "ui.layout"
 local sim = require "story.sim"
 local clock = require "story.clock"
 local evaluate = require "story.evaluate"
+local moments = require "story.moments"
 
 local M = {}
 
@@ -70,7 +71,7 @@ local function progress_view(ui, ctx, story, args)
     entries[#entries + 1] = { label = "Results", id = "perf:results", style = "primary", run = function() args.view = "results"; ctx.render() end }
   end
   if #entries > 0 then layout.row(ui, layout.BOTTOM + 10, 40, entries) end
-  history(ui, ctx, y)
+  if not ctx.practice() then history(ui, ctx, y) end
 end
 
 local function review_view(ui, ctx, story, args)
@@ -91,7 +92,7 @@ end
 local function results_view(ui, ctx, story, args)
   local r = story.result
   local y = layout.TOP + 6
-  y = y - layout.label(ui, y, "How your ORIGINAL plan held up: " .. r.overall .. " / 100", { font = "head", color = theme.story }) - 10
+  y = y - layout.label(ui, y, "Your original plan: " .. r.overall .. " / 100", { font = "head", color = theme.story }) - 10
   for _, m in ipairs(r.metrics) do
     ui:text(layout.LEFT, y - 8, m.label, { pivot = gui.PIVOT_W, font = "small" })
     bar(ui, layout.LEFT + 250, y - 8, 160, m.score or 0)
@@ -106,11 +107,17 @@ local function results_view(ui, ctx, story, args)
   for i = 1, math.min(2, #r.lessons) do
     y = y - layout.label(ui, y, (i == 1 and "Biggest lesson: " or "Also: ") .. r.lessons[i], { font = "small" }) - 3
   end
+  -- what the numbers leave out
+  local best = moments.highlights(story)
+  if #best > 0 and y > layout.BOTTOM + 70 then
+    layout.label(ui, y - 4, best[1], { font = "small", color = theme.green })
+  end
   layout.row(ui, layout.BOTTOM + 10, 40, {
-    { label = "Details", id = "perf:details", style = "secondary", weight = 0.7, font = "small", run = function() args.view = "scores"; args.page = 0; ctx.render() end },
-    { label = "Tasks", id = "perf:tasks", style = "secondary", weight = 0.7, font = "small", run = function() args.view = "tasks"; ctx.render() end },
-    { label = "Lessons", id = "perf:lessons", style = "secondary", weight = 0.8, font = "small", run = function() args.view = "lessons"; ctx.render() end },
-    { label = "Next semester", id = "perf:next", style = "story", font = "small", run = ctx.story_next_semester },
+    { label = "Moments", id = "perf:moments", style = "secondary", weight = 0.72, font = "small", run = function() args.view = "moments"; ctx.render() end },
+    { label = "Details", id = "perf:details", style = "secondary", weight = 0.72, font = "small", run = function() args.view = "scores"; args.page = 0; ctx.render() end },
+    { label = "Tasks", id = "perf:tasks", style = "secondary", weight = 0.55, font = "small", run = function() args.view = "tasks"; ctx.render() end },
+    { label = "Lessons", id = "perf:lessons", style = "secondary", weight = 0.72, font = "small", run = function() args.view = "lessons"; ctx.render() end },
+    { label = ctx.practice() and "Finish practice" or "Next semester", weight = 1.3, id = "perf:next", style = "story", font = "small", run = ctx.story_next_semester },
   }, { gap = 4 })
 end
 
@@ -160,17 +167,46 @@ local function tasks_view(ui, ctx, story, args)
   back_row(ui, ctx, args, "results")
 end
 
+-- The semester as the student will remember it. Not scored.
+local function moments_view(ui, ctx, story, args)
+  local y = layout.TOP
+  y = y - layout.label(ui, y, "Worth remembering", { font = "head", color = theme.story }) - 4
+  y = y - layout.label(ui, y, "None of this is part of the score.", { font = "small", color = theme.muted }) - 8
+  local best = moments.highlights(story)
+  if #best == 0 then best = { "A hard semester. The next one starts with everything this one taught you." } end
+  for _, line in ipairs(best) do y = y - layout.label(ui, y, "- " .. line, {}) - 6 end
+  y = y - 4
+  y = y - layout.label(ui, y, moments.hope_line(story), { color = theme.story }) - 8
+  local before = story.previous and story.previous.overall
+  if before then
+    local d = story.result.overall - before
+    y = y - layout.label(ui, y, "Last semester's plan scored " .. before .. "; this one scored " .. story.result.overall ..
+      (d > 0 and (", " .. d .. " better.") or (d < 0 and (", " .. -d .. " lower.") or ", the same.")), { font = "small" }) - 6
+  end
+  if not moments.hope(story).reached then
+    y = y - layout.label(ui, y, "Next semester brings different assignments, and another chance at this hope.", { font = "small" })
+  end
+  back_row(ui, ctx, args, "results")
+end
+
 local function lessons_view(ui, ctx, story, args)
   local r = story.result
   local y = layout.TOP
   y = y - layout.label(ui, y, "Lessons from what you did", { font = "head", color = theme.story }) - 6
   for _, line in ipairs(r.lessons) do y = y - layout.label(ui, y, "- " .. line, { font = "small" }) - 5 end
-  y = y - 6
-  if r.final_week then
-    y = y - layout.label(ui, y, "The final week", { font = "head" }) - 4
-    for _, line in ipairs(r.final_week.lines) do y = y - layout.label(ui, y, line, { font = "small" }) - 3 end
+  layout.row(ui, layout.BOTTOM + 10, 40, {
+    { label = "Back", id = "perf:back", style = "secondary", run = function() args.view = "results"; ctx.render() end },
+    r.final_week and { label = "The final week", id = "perf:final", style = "secondary", run = function() args.view = "final"; ctx.render() end } or nil,
+  })
+end
+
+local function final_view(ui, ctx, story, args)
+  local y = layout.TOP
+  y = y - layout.label(ui, y, "The final week", { font = "head", color = theme.story }) - 6
+  for _, line in ipairs(story.result.final_week and story.result.final_week.lines or {}) do
+    y = y - layout.label(ui, y, line, { font = "small" }) - 4
   end
-  back_row(ui, ctx, args, "results")
+  back_row(ui, ctx, args, "lessons")
 end
 
 function M.build(ui, ctx, args)
@@ -186,6 +222,8 @@ function M.build(ui, ctx, args)
   if args.view == "progress" then return progress_view(ui, ctx, story, args) end
   if args.view == "scores" then return scores_view(ui, ctx, story, args) end
   if args.view == "tasks" then return tasks_view(ui, ctx, story, args) end
+  if args.view == "moments" then return moments_view(ui, ctx, story, args) end
+  if args.view == "final" then return final_view(ui, ctx, story, args) end
   if args.view == "lessons" then return lessons_view(ui, ctx, story, args) end
   return results_view(ui, ctx, story, args)
 end

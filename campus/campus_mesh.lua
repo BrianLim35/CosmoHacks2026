@@ -35,6 +35,14 @@ local function hash(x, z)
   return s - math.floor(s)
 end
 
+-- Window glass. Most rooms are lit after dark; a few stay dim, always the same
+-- ones. A lit window (from progress) is warm by day as well.
+local function glass_for(x, z, lit)
+  local c = lit and C.window_lit or C.window
+  local on = lit or hash(x * 0.37, z * 0.61) < 0.62
+  return { c[1], c[2], c[3], on and 0.10 or 0.80 }
+end
+
 local function face_info(place, face)
   -- plane coordinate, along-face centre, along-face length
   if face == "+x" then return place.x + place.w / 2, place.z, place.d end
@@ -85,7 +93,7 @@ local function windows(b, place, wall_top, level, opts)
           if not is_door_slot then
             local lit = lit_left > 0
             if lit then lit_left = lit_left - 1 end
-            framed_window(b, face, plane, u, v, WINDOW_W, WINDOW_H, lit and C.window_lit or C.window)
+            framed_window(b, face, plane, u, v, WINDOW_W, WINDOW_H, glass_for(plane + v * 3.1, u, lit))
             if opts.shutters then
               local sw = 0.38
               g.panel(b, face, plane, u - WINDOW_W / 2 - 0.5, v, sw, WINDOW_H + 0.34, opts.shutters, 0.04)
@@ -135,12 +143,15 @@ local function door(b, place)
   g.panel(b, place.door, plane, centre, 1.3, 2.9, 2.7, trim, 0.03) -- frame
   g.panel(b, place.door, plane, centre - 0.57, 1.15, 1.08, 2.3, C.door, 0.06)
   g.panel(b, place.door, plane, centre + 0.57, 1.15, 1.08, 2.3, C.door, 0.06)
-  g.panel(b, place.door, plane, centre - 0.57, 1.9, 0.8, 0.9, C.window, 0.075) -- door lights
-  g.panel(b, place.door, plane, centre + 0.57, 1.9, 0.8, 0.9, C.window, 0.075)
+  g.panel(b, place.door, plane, centre - 0.57, 1.9, 0.8, 0.9, glass_for(1, 1, true), 0.075) -- door lights
+  g.panel(b, place.door, plane, centre + 0.57, 1.9, 0.8, 0.9, glass_for(1, 1, true), 0.075)
   g.panel(b, place.door, plane, centre - 0.18, 1.1, 0.08, 0.28, C.window_lit, 0.09) -- handles
   g.panel(b, place.door, plane, centre + 0.18, 1.1, 0.08, 0.28, C.window_lit, 0.09)
   -- awning in the roof colour on two slim posts
   local dx, dz = locations.face_direction(place.door)
+  -- light from the doorway falls on the step after dark
+  local gx, gz = place.x + dx * (place.w / 2 + 2.0), place.z + dz * (place.d / 2 + 2.0)
+  g.disc(b, gx, 0.045, gz, 1.5, 12, { C.path[1], C.path[2], C.path[3], 0.72 })
   local ax, az = place.x + dx * (place.w / 2 + 0.55), place.z + dz * (place.d / 2 + 0.55)
   if dx ~= 0 then
     g.box(b, ax, 2.7, az, 1.1, 0.16, 3.4, place.roof)
@@ -199,10 +210,10 @@ end
 local STYLES = {}
 
 function STYLES.dorm(b, place, level)
-  g.block(b, place.x, place.z, place.w, place.d, 0, place.h, place.wall)
+  g.walls(b, place.x, place.z, place.w, place.d, 0, place.h, place.wall, 0.80)
   base_and_corners(b, place, place.h)
   cornice(b, place, place.h)
-  g.gable(b, place.x, place.z, place.w + 0.9, place.d + 0.9, place.h, 2.6, place.roof, "z", place.wall)
+  g.tiled_gable(b, place.x, place.z, place.w + 0.9, place.d + 0.9, place.h, 2.6, place.roof, "z", place.wall)
   -- ridge cap and chimney with a cap and a pot
   g.box(b, place.x, place.h + 2.62, place.z, 0.35, 0.22, place.d + 1.0, tint(place.roof, 0.82))
   g.block(b, place.x - 2, place.z - 3, 1.0, 1.0, place.h, place.h + 3.2, { 0.58, 0.40, 0.33, 1 })
@@ -218,7 +229,7 @@ function STYLES.dorm(b, place, level)
       local x = place.x + dx * q
       g.box(b, x, slope_y + 0.55, place.z + sz, 1.3, 1.1, 1.7, place.wall)
       g.box(b, x, slope_y + 1.2, place.z + sz, 1.7, 0.16, 2.1, place.roof)
-      framed_window(b, dx > 0 and "+x" or "-x", x + dx * 0.65, place.z + sz, slope_y + 0.55, 0.75, 0.7, C.window_lit)
+      framed_window(b, dx > 0 and "+x" or "-x", x + dx * 0.65, place.z + sz, slope_y + 0.55, 0.75, 0.7, glass_for(1, 1, true))
     end
   end
   windows(b, place, place.h, level, { always_lit = 1, shutters = tint(place.roof, 1.0) })
@@ -226,13 +237,13 @@ function STYLES.dorm(b, place, level)
 end
 
 function STYLES.library(b, place, level)
-  g.block(b, place.x, place.z, place.w, place.d, 0, place.h, place.wall)
+  g.walls(b, place.x, place.z, place.w, place.d, 0, place.h, place.wall, 0.80)
   base_and_corners(b, place, place.h)
   cornice(b, place, place.h, tint(place.wall, 0.92))
   g.block(b, place.x, place.z, place.w + 1.2, place.d + 1.2, place.h, place.h + 0.6, place.roof)
   parapet(b, { x = place.x, z = place.z, w = place.w + 0.8, d = place.d + 0.8 }, place.h + 0.6, tint(place.wall, 0.95))
   -- glazed skylight and a rooftop unit
-  g.gable(b, place.x - 2, place.z, 4.2, 3.0, place.h + 0.6, 1.2, { 0.55, 0.78, 0.88, 1 }, "x", { 0.50, 0.72, 0.82, 1 })
+  g.gable(b, place.x - 2, place.z, 4.2, 3.0, place.h + 0.6, 1.2, { 0.55, 0.78, 0.88, 0.35 }, "x", { 0.50, 0.72, 0.82, 0.35 })
   roof_unit(b, place.x + 3.5, place.h + 0.6, place.z + 1.2)
   local plane, centre, length = face_info(place, place.door)
   local dx, dz = locations.face_direction(place.door)
@@ -258,10 +269,10 @@ function STYLES.library(b, place, level)
 end
 
 function STYLES.hall(b, place, level)
-  g.block(b, place.x, place.z, place.w, place.d, 0, place.h, place.wall)
+  g.walls(b, place.x, place.z, place.w, place.d, 0, place.h, place.wall, 0.80)
   base_and_corners(b, place, place.h)
   cornice(b, place, place.h)
-  g.gable(b, place.x, place.z, place.w + 0.9, place.d + 0.9, place.h, 3.4, place.roof, "x", place.wall)
+  g.tiled_gable(b, place.x, place.z, place.w + 0.9, place.d + 0.9, place.h, 3.4, place.roof, "x", place.wall, 8)
   g.box(b, place.x, place.h + 3.42, place.z, place.w + 1.0, 0.22, 0.35, tint(place.roof, 0.82))
   -- cupola with a spire at the ridge
   g.block(b, place.x, place.z, 1.9, 1.9, place.h + 3.2, place.h + 5.0, place.wall)
@@ -281,7 +292,7 @@ function STYLES.hall(b, place, level)
   local front = dx ~= 0 and gx + dx * 0.8 or gz + dz * 0.8
   local centre = dx ~= 0 and place.z or place.x
   g.panel(b, place.door, front, centre, place.h + 0.75, 1.15, 1.15, tint(CREAM, 0.88), 0.04)
-  g.panel(b, place.door, front, centre, place.h + 0.75, 0.95, 0.95, CREAM, 0.07)
+  g.panel(b, place.door, front, centre, place.h + 0.75, 0.95, 0.95, { CREAM[1], CREAM[2], CREAM[3], 0.35 }, 0.07)
   g.panel(b, place.door, front, centre, place.h + 0.95, 0.08, 0.4, C.board, 0.09)
   g.panel(b, place.door, front, centre + 0.15, place.h + 0.75, 0.3, 0.08, C.board, 0.09)
   g.block(b, place.x + dx * (place.w / 2 + 0.6), place.z + dz * (place.d / 2 + 0.6), dx ~= 0 and 1.2 or 6,
@@ -291,7 +302,7 @@ function STYLES.hall(b, place, level)
 end
 
 function STYLES.centre(b, place, level)
-  g.block(b, place.x, place.z, place.w, place.d, 0, place.h, place.wall)
+  g.walls(b, place.x, place.z, place.w, place.d, 0, place.h, place.wall, 0.80)
   base_and_corners(b, place, place.h)
   cornice(b, place, place.h, tint(place.wall, 0.92))
   g.block(b, place.x, place.z, place.w + 0.8, place.d + 0.8, place.h, place.h + 0.5, place.roof)
@@ -307,7 +318,7 @@ function STYLES.centre(b, place, level)
   for _, side in ipairs({ -1, 1 }) do
     local u = centre + side * length * 0.27
     g.panel(b, place.door, plane, u, 1.9, length * 0.2, 1.7, tint(CREAM, 0.95), 0.03)
-    g.panel(b, place.door, plane, u, 1.7, length * 0.2 - 0.3, 1.3, C.window, 0.06)
+    g.panel(b, place.door, plane, u, 1.7, length * 0.2 - 0.3, 1.3, glass_for(1, 1, false), 0.06)
     g.panel(b, place.door, plane, u, 2.35, length * 0.2 - 0.3, 0.45, tint(C.window, 1.25), 0.06)
   end
   windows(b, place, place.h, level)
@@ -316,7 +327,7 @@ end
 
 function STYLES.tower(b, place, level)
   local lower = place.h * 0.55
-  g.block(b, place.x, place.z, place.w, place.d, 0, lower, place.wall)
+  g.walls(b, place.x, place.z, place.w, place.d, 0, lower, place.wall, 0.80)
   base_and_corners(b, place, lower)
   g.block(b, place.x, place.z, place.w + 0.6, place.d + 0.6, lower, lower + 0.4, tint(place.wall, 0.86)) -- ledge
   g.block(b, place.x, place.z, place.w * 0.7, place.d * 0.7, lower + 0.4, place.h, place.roof)
@@ -340,7 +351,7 @@ function STYLES.tower(b, place, level)
   for _, face in ipairs(FACES) do
     local plane, centre, length = face_info(upper, face)
     for v = lower + 1.3, place.h - 0.8, 1.5 do
-      g.panel(b, face, plane, centre, v, length - 0.6, 0.8, C.window, 0.03)
+      g.panel(b, face, plane, centre, v, length - 0.6, 0.8, glass_for(v * 2.3, plane, false), 0.03)
       g.panel(b, face, plane, centre, v + 0.25, length - 0.6, 0.3, tint(C.window, 1.25), 0.035)
     end
   end
@@ -349,7 +360,7 @@ function STYLES.tower(b, place, level)
 end
 
 function STYLES.cafe(b, place, level)
-  g.block(b, place.x, place.z, place.w, place.d, 0, place.h, place.wall)
+  g.walls(b, place.x, place.z, place.w, place.d, 0, place.h, place.wall, 0.80)
   base_and_corners(b, place, place.h)
   g.block(b, place.x, place.z, place.w + 0.6, place.d + 0.6, place.h, place.h + 0.4, place.roof)
   parapet(b, { x = place.x, z = place.z, w = place.w + 0.2, d = place.d + 0.2 }, place.h + 0.4, tint(place.roof, 0.9))
@@ -387,7 +398,7 @@ function STYLES.dome(b, place, level)
   g.cone(b, place.x, place.z, radius + 0.5, place.h, place.h + 3.2, 14, place.roof)
   g.cone(b, place.x, place.z, radius * 0.62, place.h + 2.2, place.h + 4.6, 14, tint(place.roof, 1.08))
   -- skylight lantern and finial
-  g.prism(b, place.x, place.z, 0.9, place.h + 3.6, place.h + 4.6, 8, { 0.78, 0.92, 0.94, 1 })
+  g.prism(b, place.x, place.z, 0.9, place.h + 3.6, place.h + 4.6, 8, { 0.78, 0.92, 0.94, 0.15 })
   g.cone(b, place.x, place.z, 1.15, place.h + 4.6, place.h + 5.6, 8, place.roof)
   g.box(b, place.x, place.h + 6.1, place.z, 0.08, 1.0, 0.08, C.lamp_post)
   -- playing field with markings beside the centre
@@ -410,7 +421,7 @@ function STYLES.dome(b, place, level)
     local a = (i - 0.5) / 6 * math.pi * 2 + math.pi / 4
     local wx, wz = place.x + math.cos(a) * (radius + 0.02), place.z + math.sin(a) * (radius + 0.02)
     local lit = i <= level * 2
-    g.box(b, wx, 2.9, wz, 0.95, 1.2, 0.95, lit and C.window_lit or C.window)
+    g.box(b, wx, 2.9, wz, 0.95, 1.2, 0.95, glass_for(i, 2, lit))
     g.box(b, wx, 3.6, wz, 1.15, 0.12, 1.15, STONE)
   end
   return place.h + 6.6
@@ -492,7 +503,13 @@ local function lamp(b, x, z, lit)
   g.prism(b, x, z, 0.26, 0, 0.35, 8, { 0.22, 0.30, 0.35, 1 })
   g.prism(b, x, z, 0.1, 0.35, 3.0, 6, C.lamp_post)
   g.box(b, x, 3.12, z, 0.5, 0.12, 0.5, C.lamp_post) -- collar
-  g.box(b, x, 3.4, z, 0.42, 0.45, 0.42, lit and C.lamp_on or C.lamp_off)
+  local c = lit and C.lamp_on or C.lamp_off
+  g.box(b, x, 3.4, z, 0.42, 0.45, 0.42, { c[1], c[2], c[3], 0 })
+  -- the pool of light under it, brighter towards the middle; grass by day
+  local lawn = mix(C.grass, C.grass_light, 0.45)
+  for i, r in ipairs({ 3.4, 2.4, 1.4 }) do
+    g.disc(b, x, 0.006 + i * 0.008, z, r, 14, { lawn[1], lawn[2], lawn[3], 1 - i * 0.11 })
+  end
   g.cone(b, x, z, 0.42, 3.62, 3.95, 4, C.lamp_post)
 end
 
@@ -552,11 +569,169 @@ local function tree_line(b, bounds)
   end
 end
 
--- Soft shadow thrown to the north-east of each building (the sun is south-west).
+-- Shadow of a box standing on the ground: its footprint swept away from the
+-- sun (south-west), with a lighter outer edge so it does not look cut out.
 local function building_shadow(b, place)
-  local len = place.h * 0.28
-  g.flat(b, place.x - place.w / 2 + 0.6, place.z - place.d / 2 - len * 0.7, place.x + place.w / 2 + len, place.z + place.d / 2 - 0.6,
-    0.02, SHADOW)
+  local soft = mix(C.grass, SHADOW, 0.55)
+  for _, layer in ipairs({ { 0.35, soft, 0.010 }, { 0, SHADOW, 0.022 } }) do
+    local grow = layer[1]
+    local hw, hd = place.w / 2 + grow, place.d / 2 + grow
+    local sx, sz = place.h * 0.43 + grow, place.h * 0.49 + grow
+    local x, z = place.x, place.z
+    g.polygon(b, { { x - hw, z + hd }, { x - hw, z - hd }, { x - hw + sx, z - hd - sz }, { x + hw + sx, z - hd - sz },
+      { x + hw + sx, z + hd - sz }, { x + hw, z + hd } }, layer[3], layer[2])
+  end
+end
+
+-- Is there room on the lawn here (no path, plaza, building or field)?
+local function open_lawn(x, z, room)
+  if x * x + z * z < (locations.PLAZA_RADIUS + 2.4) ^ 2 then return false end
+  for _, p in ipairs(locations.list) do
+    if math.abs(x - p.x) < p.w / 2 + room and math.abs(z - p.z) < p.d / 2 + room then return false end
+    if p.style == "dome" and x < p.x and x > p.x - 14 and math.abs(z - p.z) < 7 then return false end
+    local dx, dz = locations.door_point(p)
+    local len2 = dx * dx + dz * dz
+    local t = math.max(0, math.min(1, (x * dx + z * dz) / len2))
+    if (x - dx * t) ^ 2 + (z - dz * t) ^ 2 < (PATH_WIDTH / 2 + room * 0.5) ^ 2 then return false end
+  end
+  return true
+end
+
+-- Tufts of longer grass and small wild flowers scattered over the lawns.
+local function meadow(b, bounds)
+  local blade = tint(C.grass, 0.86)
+  local petals = { CREAM, C.flower_alt, C.flower, { 0.72, 0.62, 0.90, 1 } }
+  for i = 1, 420 do
+    local x = bounds.min_x + 1 + hash(i, 11) * (bounds.max_x - bounds.min_x - 2)
+    local z = bounds.min_z + 1 + hash(i, 23) * (bounds.max_z - bounds.min_z - 2)
+    if open_lawn(x, z, 1.4) then
+      local h = 0.22 + hash(i, 3) * 0.2
+      if i % 4 == 0 then
+        -- a drift of three flowers
+        local c = petals[math.floor(hash(i, 5) * 4) + 1]
+        for k = 0, 2 do
+          local fx, fz = x + math.cos(k * 2.1 + i) * 0.35, z + math.sin(k * 2.1 + i) * 0.35
+          g.disc(b, fx, 0.16 + k * 0.03, fz, 0.13, 5, c)
+        end
+      end
+      for k = 0, 2 do
+        local a = i + k * 2.1
+        local bx, bz = x + math.cos(a) * 0.12, z + math.sin(a) * 0.12
+        -- both windings, so a blade never vanishes as the camera turns
+        for _, n in ipairs({ 1, -1 }) do
+          g.triangle(b, { bx - 0.06, 0, bz }, { bx + 0.06, 0, bz }, { bx + math.cos(a) * 0.12, h, bz + math.sin(a) * 0.1 },
+            0, 0.6, n * 0.8, k == 1 and C.grass_light or blade)
+        end
+      end
+    end
+  end
+end
+
+-- Low shrubs against the walls, broken by the door, soften where the building
+-- meets the lawn.
+local function foundation(b, place)
+  if place.style == "dome" then return end
+  for _, face in ipairs(FACES) do
+    local plane, centre, length = face_info(place, face)
+    local out = (face == "+x" or face == "+z") and 0.55 or -0.55
+    local n = math.floor((length - 1) / 1.5)
+    for i = 1, n do
+      local u = centre + (i - (n + 1) / 2) * 1.5
+      local keep = hash(u, plane) < 0.8 and not (face == place.door and math.abs(u - centre) < (place.style == "hall" and 3.6 or 4.2))
+      if keep then
+        local x, z = plane + out, u
+        if face == "+z" or face == "-z" then x, z = u, plane + out end
+        local s = 0.42 + hash(x, z) * 0.22
+        g.blob(b, x, s * 0.7, z, s * 1.35, s, s * 1.35, 5, tint(C.tree, 0.95), C.tree_light, u)
+      end
+    end
+  end
+end
+
+local function bench(b, p)
+  local rot = g.rot_y(p.yaw)
+  local function part(ox, oy, oz, w, h, d, c)
+    local x, y, z = g.apply(rot, ox, oy, oz)
+    g.box(b, p.x + x, y, p.z + z, w, h, d, c, { rotation = rot })
+  end
+  for _, s in ipairs({ -0.8, 0.8 }) do part(s, 0.22, 0, 0.1, 0.44, 0.5, C.lamp_post) end
+  for i = -1, 1 do part(0, 0.47, i * 0.18, 2.0, 0.07, 0.15, WOOD) end
+  part(0, 0.72, -0.28, 2.0, 0.13, 0.07, WOOD)
+  part(0, 0.92, -0.31, 2.0, 0.13, 0.07, WOOD)
+end
+
+-- Signs beside the doors: each building's picture on its own colour, so a
+-- place can be recognised before its label is read. Pictures are rectangles
+-- { across, up, width, height, colour } on a board 1.7 wide and 1.3 high.
+local INK = { 0.13, 0.20, 0.30, 1 }
+local PICTURES = {
+  dorm = { { 0, -0.12, 0.8, 0.5, CREAM }, { 0, 0.2, 1.0, 0.14, INK }, { 0, 0.32, 0.6, 0.12, INK }, { 0, -0.22, 0.2, 0.3, INK } },
+  library = { { -0.28, 0, 0.5, 0.7, CREAM }, { 0.28, 0, 0.5, 0.7, CREAM }, { 0, 0, 0.06, 0.76, INK }, { -0.28, 0.12, 0.34, 0.06, INK },
+    { -0.28, -0.06, 0.34, 0.06, INK }, { 0.28, 0.12, 0.34, 0.06, INK }, { 0.28, -0.06, 0.34, 0.06, INK } },
+  hall = { { 0, 0.14, 1.1, 0.16, INK }, { 0, 0.28, 0.6, 0.12, INK }, { 0, -0.08, 0.6, 0.28, INK }, { 0.48, -0.1, 0.06, 0.34, C.flower_alt } },
+  centre = { { -0.2, 0.12, 0.8, 0.46, CREAM }, { -0.42, -0.18, 0.14, 0.16, CREAM }, { 0.32, -0.12, 0.62, 0.36, INK }, { 0.48, -0.34, 0.12, 0.12, INK } },
+  tower = { { 0, -0.06, 1.0, 0.56, INK }, { 0, 0.3, 0.4, 0.08, INK }, { -0.17, 0.25, 0.08, 0.12, INK }, { 0.17, 0.25, 0.08, 0.12, INK }, { 0, -0.02, 1.0, 0.06, CREAM },
+    { 0, -0.02, 0.16, 0.16, C.flower_alt } },
+  cafe = { { -0.08, -0.08, 0.62, 0.5, CREAM }, { 0.34, -0.04, 0.22, 0.08, CREAM }, { 0.4, 0.06, 0.08, 0.26, CREAM }, { 0.34, 0.16, 0.2, 0.08, CREAM },
+    { -0.22, 0.3, 0.06, 0.16, CREAM }, { 0.02, 0.34, 0.06, 0.16, CREAM } },
+  dome = { { 0, 0, 0.56, 0.7, CREAM }, { 0, 0, 0.74, 0.44, CREAM }, { 0, 0, 0.24, 0.24, INK }, { -0.28, 0.22, 0.12, 0.12, INK },
+    { 0.28, 0.22, 0.12, 0.12, INK }, { -0.26, -0.24, 0.12, 0.12, INK }, { 0.26, -0.24, 0.12, 0.12, INK } },
+}
+
+local function sign(b, place)
+  local x, z = locations.sign_point(place)
+  local dx = locations.face_direction(place.door)
+  local wide_x = dx == 0
+  for _, s in ipairs({ -0.75, 0.75 }) do
+    g.box(b, x + (wide_x and s or 0), 1.0, z + (wide_x and 0 or s), 0.1, 2.0, 0.1, C.lamp_post)
+  end
+  local w, d = wide_x and 1.7 or 0.16, wide_x and 0.16 or 1.7
+  g.box(b, x, 1.75, z, w + (wide_x and 0.12 or -0.04), 1.42, d + (wide_x and -0.04 or 0.12), tint(CREAM, 0.94))
+  g.box(b, x, 1.75, z, w, 1.3, d, tint(place.roof, 0.95))
+  for _, side in ipairs({ 1, -1 }) do
+    local face = (side > 0 and "+" or "-") .. (wide_x and "z" or "x")
+    local plane, u = (wide_x and z or x) + side * 0.08, wide_x and x or z
+    -- mirrored so the picture reads the same way round from both sides
+    local flip = (face == "+z" or face == "-x") and 1 or -1
+    for i, r in ipairs(PICTURES[place.style]) do
+      g.panel(b, face, plane, u + r[1] * flip, 1.75 + r[2], r[3], r[4], r[5], 0.01 + i * 0.006)
+    end
+  end
+end
+
+-- The plaza: rings of paving and, at its centre, an inlaid compass star. This
+-- is the Atlas; every path is one of its directions.
+local function plaza(b)
+  local R = locations.PLAZA_RADIUS
+  g.disc(b, 0, 0.024, 0, R + 0.7, 36, tint(C.plaza_ring, 1.0))
+  local sides = 36
+  for ring, span in ipairs({ { R, R * 0.74 }, { R * 0.74 - 0.35, R * 0.46 }, { R * 0.46, 0 } }) do
+    for i = 0, sides - 1 do
+      local a, c = (i + (ring % 2) * 0.5) / sides * math.pi * 2, (i + 1 + (ring % 2) * 0.5) / sides * math.pi * 2
+      local shade = tint(C.plaza, 0.955 + hash(i, ring) * 0.06)
+      local function at(angle, rad) return { math.cos(angle) * rad, 0.052, math.sin(angle) * rad } end
+      if span[2] > 0 then g.quad(b, at(a, span[1]), at(c, span[1]), at(c, span[2]), at(a, span[2]), 0, 1, 0, shade)
+      else g.triangle(b, at(a, span[1]), at(c, span[1]), { 0, 0.052, 0 }, 0, 1, 0, shade) end
+    end
+  end
+  g.disc(b, 0, 0.040, 0, R * 0.74, 36, tint(C.plaza, 0.84)) -- the band between the rings
+  local blue, gold, pale = { 0.25, 0.42, 0.58, 1 }, { 0.90, 0.70, 0.34, 1 }, tint(CREAM, 0.95)
+  g.disc(b, 0, 0.064, 0, 3.7, 32, blue)
+  g.disc(b, 0, 0.080, 0, 3.45, 32, pale)
+  for i = 0, 15 do
+    -- sixteen half-points: long at the quarters, shorter between; each point is
+    -- half light, half dark, the way a compass rose is drawn
+    local long = i % 4 == 0 and 3.3 or (i % 4 == 2 and 2.3 or nil)
+    if long then
+      local a = i / 16 * math.pi * 2
+      for _, s in ipairs({ -1, 1 }) do
+        g.triangle(b, { 0, 0.096 + (long > 3 and 0.012 or 0), 0 }, { math.cos(a) * long, 0.096 + (long > 3 and 0.012 or 0), math.sin(a) * long },
+          { math.cos(a + s * 0.39) * 0.85, 0.096 + (long > 3 and 0.012 or 0), math.sin(a + s * 0.39) * 0.85 }, 0, 1, 0,
+          long > 3 and (s > 0 and blue or tint(blue, 1.35)) or (s > 0 and gold or tint(gold, 1.12)))
+      end
+    end
+  end
+  g.disc(b, 0, 0.124, 0, 0.42, 12, gold)
 end
 
 -- progress: { levels = {place_id = 0..3}, lamps_lit = n, garden = n }
@@ -570,11 +745,7 @@ function M.build(progress)
   g.block(b, 0, (bounds.min_z + bounds.max_z) / 2, bounds.max_x - bounds.min_x + margin * 2,
     bounds.max_z - bounds.min_z + margin * 2, -4, -0.01, C.island_side)
 
-  -- plaza: kerb ring, paving, and an inlaid band
-  g.disc(b, 0, 0.03, 0, locations.PLAZA_RADIUS + 0.7, 28, tint(C.plaza_ring, 1.0))
-  g.disc(b, 0, 0.05, 0, locations.PLAZA_RADIUS, 28, C.plaza)
-  g.disc(b, 0, 0.07, 0, locations.PLAZA_RADIUS * 0.72, 24, tint(C.plaza, 0.9))
-  g.disc(b, 0, 0.09, 0, locations.PLAZA_RADIUS * 0.72 - 0.35, 24, C.plaza)
+  plaza(b)
   for _, place in ipairs(locations.list) do
     local dx, dz = locations.door_point(place)
     local len = math.sqrt(dx * dx + dz * dz)
@@ -595,6 +766,8 @@ function M.build(progress)
     if not style then error("campus/locations.lua: unknown style '" .. tostring(place.style) .. "'") end
     local top = style(b, place, level)
     if place.style ~= "dome" then door(b, place) end
+    foundation(b, place)
+    sign(b, place)
     level_features(b, place, top, level)
   end
 
@@ -602,6 +775,8 @@ function M.build(progress)
   for _, p in ipairs(locations.planters) do planter(b, p) end
   for _, t in ipairs(locations.trees) do tree(b, t[1], t[2]) end
   tree_line(b, bounds)
+  meadow(b, bounds)
+  for _, p in ipairs(locations.benches) do bench(b, p) end
   for i, l in ipairs(locations.lamps) do lamp(b, l[1], l[2], i <= (progress.lamps_lit or 0)) end
   garden(b, progress.garden or 0)
   return b

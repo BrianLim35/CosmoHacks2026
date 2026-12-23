@@ -5,7 +5,7 @@
 local M = {}
 
 M.FOV = math.rad(48)
-M.NEAR, M.FAR = 0.5, 260
+M.NEAR, M.FAR = 1.5, 260
 M.PITCH = math.rad(42)
 M.DISTANCE = 24
 M.TARGET_HEIGHT = 1.2

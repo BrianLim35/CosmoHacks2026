@@ -18,11 +18,13 @@ local function t(h, m) return h * 60 + (m or 0) end
 
 -- A planning state with an empty flexible timetable; the real effort of each
 -- task equals the typical time unless a test overrides `state.need`.
-local function planning(overrides, seed)
+-- `timed` keeps the days on which assignments are handed out; most tests do not
+-- care about them and place work on any day.
+local function planning(overrides, seed, timed)
   local p = profile.default()
   p.load, p.job, p.care, p.commute = "light", "none", "none", "campus"
   for k, v in pairs(overrides or {}) do p[k] = v end
-  local s = assert(sim.new(p, seed or 42, { exact_need = true, no_events = true }))
+  local s = assert(sim.new(p, seed or 42, { exact_need = true, no_events = true, all_open = not timed }))
   assert(sim.plan_clear(s))
   return s
 end
@@ -1657,6 +1659,57 @@ suite:test("thirty semesters of history keep the save small and loadable", funct
   check.equal(#data.story_history, 30)
   local bytes = size(data)
   check.truthy(bytes < 400000, "save stays well under the size browsers handle easily (" .. bytes .. " bytes)")
+end)
+
+---------------------------------------------------------------------------
+-- Assignments are handed out through the semester
+
+suite:test("work cannot be planned or done before it is handed out", function()
+  local s = planning({ load = "standard" }, 42, true)
+  local ok, reason = sim.plan_add_slot(s, "lab", 4, t(13), t(14))
+  check.falsy(ok)
+  check.contains(reason, "handed out on day 5")
+  local slot5 = slot(s, "lab", 5, t(13), t(14))
+  check.falsy((sim.plan_move_slot(s, slot5.id, 2, t(13), t(14))), "moving it earlier is refused too")
+  check.falsy((sim.plan_add_recurring(s, "lab", { 4, 5 }, t(18), t(19))))
+  lock(s, 4)
+  check.falsy((sim.work(s, "lab")))
+  for _, task in ipairs(sim.open_tasks(s)) do check.truthy(task.key ~= "lab", "not offered yet") end
+  local res = assert(sim.end_day(s, true))
+  check.contains(table.concat(res.notes, " "), "Lab report is handed out today")
+  assert(sim.work(s, "lab"))
+end)
+
+suite:test("a timetable locked before hand-out days existed still verifies and plays", function()
+  local s = planning()
+  for _, item in ipairs(s.plan.items) do item.opens = nil end
+  slot(s, "group", 1, t(13), t(14))
+  lock(s, 1)
+  local back = reload(s)
+  check.truthy(back.baseline and sim.work(back, "group"), "open from day 1, as it was when it was locked")
+  s.baseline.items[1].opens = 3
+  check.falsy(timetable.verify(s.baseline), "a hand-out day cannot be edited in")
+end)
+
+suite:test("the quick plan spreads work over each assignment's own days", function()
+  for _, load in ipairs({ "light", "standard", "heavy" }) do
+    local s = planning({ load = load }, 42, true)
+    assert(sim.plan_autoplan(s))
+    local busy = 0
+    for day = 1, s.days do
+      local minutes = timetable.day_load(s.plan, day)
+      check.truthy(minutes <= 240, load .. " day " .. day .. " is not crammed: " .. minutes)
+      if minutes > 0 then busy = busy + 1 end
+    end
+    check.truthy(busy >= 8, load .. " uses " .. busy .. " days")
+    for _, item in ipairs(s.plan.items) do
+      if item.kind == "task" then check.equal(timetable.scheduled(s.plan, item.key), item.estimate, item.key) end
+    end
+    for _, x in ipairs(s.plan.slots) do
+      local item = timetable.find(s.plan, x.item)
+      if item.kind == "task" then check.truthy(x.day >= item.opens and x.day < item.due, item.key .. " day " .. x.day) end
+    end
+  end
 end)
 
 return suite:run()

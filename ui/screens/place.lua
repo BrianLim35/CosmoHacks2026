@@ -3,6 +3,7 @@
 local theme = require "ui.theme"
 local locations = require "campus.locations"
 local activities = require "campus.activities"
+local greetings = require "campus.greetings"
 local sim = require "story.sim"
 
 local M = {}
@@ -22,7 +23,7 @@ function M.build(ui, ctx, args)
   if place.npc then
     ui:box(x, y - 34, width, 76, theme.panel_alt)
     ui:text(left + 12, y - 8, place.npc.name .. ", " .. place.npc.role, { pivot = gui.PIVOT_NW, font = "small" })
-    ui:text(left + 12, y - 30, '"' .. place.npc.greeting .. '"', { pivot = gui.PIVOT_NW, font = "small",
+    ui:text(left + 12, y - 30, '"' .. greetings.line(place, ctx.data.story) .. '"', { pivot = gui.PIVOT_NW, font = "small",
       width = width - 24, color = theme.muted })
     y = y - 90
   end
@@ -35,10 +36,10 @@ function M.build(ui, ctx, args)
     ui:text(left, y - 10, text, { pivot = gui.PIVOT_NW, width = width, color = theme.muted })
   end
   for i, action in ipairs(actions) do
-    local by = y - 30 - (i - 1) * 60
-    if by < theme.PANEL_BOTTOM + 40 then break end
-    ui:button(x, by, width, 52, action.label, action.run,
-      { id = "action:" .. place.id .. ":" .. i, style = action.style or "primary", hint = action.hint })
+    local by = y - 26 - (i - 1) * 53
+    if by < theme.PANEL_BOTTOM + 30 then break end
+    ui:button(x, by, width, 46, action.label, action.run, { id = "action:" .. place.id .. ":" .. i,
+      style = action.style or "primary", hint = action.hint, enabled = not action.disabled })
   end
 end
 

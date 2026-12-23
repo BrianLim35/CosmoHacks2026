@@ -9,7 +9,7 @@
 local M = {
   input = { x = 0, y = 0, target = nil, turn = 0, zoom = 0 },
   player = { x = 0, z = 0, yaw = 0 },
-  pose = { slump = 0, speed = 1, cheer = false },
+  pose = { slump = 0, speed = 1, cheer = false, prop = nil },
   npc = { alert = {} },
   settings = { reduced_motion = false },
   camera = { panel = false },

@@ -16,6 +16,7 @@
 local profile_mod = require "story.profile"
 local events = require "story.events"
 local content = require "story.content"
+local moments = require "story.moments"
 local timetable = require "story.timetable"
 local evaluate = require "story.evaluate"
 local clock = require "story.clock"
@@ -85,7 +86,7 @@ end
 
 local function add_task(state, t)
   local task = { id = state.next_task_id, key = t.key, title = t.title, place = t.place, need = t.need, done = 0,
-    due = t.due, base_due = t.due, status = "open", estimate = t.estimate, important = t.important,
+    opens = t.opens, due = t.due, base_due = t.due, status = "open", estimate = t.estimate, important = t.important,
     unplanned = t.unplanned }
   state.next_task_id = state.next_task_id + 1
   state.tasks[#state.tasks + 1] = task
@@ -98,6 +99,8 @@ end
 -- opts.exact_need: real effort equals the typical time (deterministic tests).
 -- opts.previous: summary of an earlier semester, shown as hints while planning.
 -- opts.no_events: a semester without situations (tests).
+-- opts.practice: the short guided semester (content.PRACTICE). Never saved.
+-- opts.all_open: every assignment is available from day 1 (tests).
 function M.new(profile, seed, opts)
   opts = opts or {}
   local clean, reason = profile_mod.validate(profile)
@@ -109,7 +112,7 @@ function M.new(profile, seed, opts)
     reviews = {}, need = {}, previous = opts.previous, no_events = opts.no_events or nil, event_count = 0,
     overlays = {}, next_overlay = 1, wake_delay = 0, decision = nil, day_event = nil,
     stats = { on_time = 0, late = 0, missed = 0, rest_days = 0, late_nights = 0, decisions = 0, peak_stress = 2 },
-    exec = { segments = {}, attended = {}, events = {}, choices = {}, settled = {}, rested = {}, optional_done = {}, pushed = {} },
+    exec = { segments = {}, attended = {}, events = {}, choices = {}, settled = {}, rested = {}, optional_done = {}, pushed = {}, moments = {} },
   }
   state.semester = math.max(1, math.floor(tonumber(opts.semester) or 1))
   -- variety draws use their own sequence, so the hidden effort and events of
@@ -122,8 +125,10 @@ function M.new(profile, seed, opts)
     vary = { rng = h + 1 }
     next_random(vary)
   end
+  local practice = opts.practice and content.PRACTICE
+  if practice then state.practice, state.days = true, practice.days end
   local items = {}
-  for _, base in ipairs(content.COURSEWORK) do
+  for _, base in ipairs(practice and practice.coursework or content.COURSEWORK) do
     local t = base
     if vary then
       t = {}
@@ -138,8 +143,9 @@ function M.new(profile, seed, opts)
     end
     if not t.loads or t.loads[clean.load] then
       local factor = opts.exact_need and 1 or (t.spread[1] + next_random(state) * (t.spread[2] - t.spread[1]))
-      state.need[t.key] = math.max(clock.STEP, snap(t.typical * factor))
+      state.need[t.key] = practice and t.need or math.max(clock.STEP, snap(t.typical * factor))
       items[#items + 1] = { key = t.key, title = t.title, kind = "task", place = t.place, estimate = t.typical, due = t.due,
+        opens = not opts.all_open and t.opens or 1,
         important = t.important, clue = t.clue,
         typical = { lo = snap(t.typical * t.spread[1]), hi = snap(t.typical * t.spread[2]) } }
     end
@@ -151,7 +157,9 @@ function M.new(profile, seed, opts)
   for _, f in ipairs(fixed) do items[#items + 1] = { key = f.key, title = f.title, kind = "fixed", place = f.place } end
   state.plan = timetable.new_draft(items)
   for _, f in ipairs(fixed) do
-    for _, day in ipairs(f.days) do timetable.add_fixed(state.plan, f.key, day, f.start, f.finish, f.key) end
+    for _, day in ipairs(practice and f.key == "lecture" and practice.lectures or f.days) do
+      if day <= state.days then timetable.add_fixed(state.plan, f.key, day, f.start, f.finish, f.key) end
+    end
   end
   return state
 end
@@ -520,7 +528,7 @@ end
 
 local function finish_run(state, res)
   state.last = { reason = res.reason, from = res.from, to = res.to, day = res.day, key = res.key, type = res.type,
-    active = res.active, block = res.block }
+    active = res.active, block = res.block, outcome = res.outcome }
   -- A situation that fell due at the same moment (or during a fixed activity)
   -- arrives now. The stop reason keeps its priority; the decision is pending.
   if not state.decision and res.reason ~= "midnight" and event_due(state) then
@@ -549,11 +557,15 @@ end
 ---------------------------------------------------------------------------
 -- Actions
 ---------------------------------------------------------------------------
+-- Has this assignment been handed out yet?
+function M.handed_out(state, task) return state.day >= (task.opens or 1) end
+
+-- Unfinished work the student can do now, most urgent first.
 function M.open_tasks(state)
   local out = {}
   if state.phase == "planning" then return out end
   for _, t in ipairs(state.tasks) do
-    if t.status ~= "done" then out[#out + 1] = t end
+    if t.status ~= "done" and M.handed_out(state, t) then out[#out + 1] = t end
   end
   table.sort(out, function(a, b) if a.due ~= b.due then return a.due < b.due end return a.id < b.id end)
   return out
@@ -564,6 +576,7 @@ function M.work(state, key)
   local ok, reason = guard(state); if not ok then return nil, reason end
   local task = M.find_task(state, key)
   if not task or task.status == "done" then return nil, "Nothing to work on." end
+  if not M.handed_out(state, task) then return nil, task.title .. " is handed out on day " .. task.opens .. "." end
   local early = pre_event(state); if early then return early end
   local b = block_at(state, state.minute)
   if b and effective_kind(state, b) == "fixed" then
@@ -588,15 +601,23 @@ end
 local function rest_spec(kind)
   if content.REST[kind] then return content.REST[kind] end
   for _, o in ipairs(content.OPTIONAL) do
-    if o.key == kind then return { label = o.title, minutes = o.minutes, stress = o.stress, place = o.place, optional = true } end
+    if o.key == kind then return { label = o.title, minutes = o.minutes, stress = o.stress, place = o.place, optional = true, rest = true } end
   end
-  return nil
+  return moments.get(kind)
 end
 M.rest_spec = rest_spec
 
+-- Applies a completed rest, activity or campus moment. Returns the moment's
+-- outcome text, if it is one.
 local function rested(state, kind, spec)
   change_stress(state, spec.stress)
-  state.exec.rested[state.day] = (state.exec.rested[state.day] or 0) + 1
+  -- a campus moment is a rest only when it says so (an office hour is not)
+  local moment = moments.get(kind)
+  if spec.rest or not moment then state.exec.rested[state.day] = (state.exec.rested[state.day] or 0) + 1 end
+  if moment then
+    log(state, spec.label)
+    return moments.complete(state, moment)
+  end
   if spec.optional then state.exec.optional_done[kind] = (state.exec.optional_done[kind] or 0) + 1 end
   log(state, spec.label)
 end
@@ -606,14 +627,23 @@ function M.rest(state, kind, at_place)
   local spec = rest_spec(kind)
   if not spec then return nil, "Unknown activity." end
   if spec.place and spec.place ~= at_place then return nil, "Do this at the right place." end
+  local moment = moments.get(kind)
+  if moment then
+    local open, why = moments.available(state, moment)
+    if not open then return nil, why or "You have done this as often as you can." end
+  end
   local early = pre_event(state); if early then return early end
   local b = block_at(state, state.minute)
   if b and effective_kind(state, b) == "fixed" then
     return nil, "You are committed to " .. b.title .. " until " .. clock.fmt(b.finish) .. "."
   end
   if state.minute + spec.minutes > clock.MIDNIGHT then return nil, "Not enough of the day left." end
+  local from = state.minute
   local res = run(state, { type = "rest", key = kind, until_minute = state.minute + spec.minutes })
-  if res.reason == "done" then rested(state, kind, spec) end
+  -- a surprise in the second half of a campus moment does not undo it
+  if res.reason == "done" or (moment and res.reason == "event" and (state.minute - from) * 2 >= spec.minutes) then
+    res.outcome = rested(state, kind, spec)
+  end
   return finish_run(state, res)
 end
 
@@ -768,7 +798,8 @@ local function consequences(state, o)
   end
   if o.need_delta then
     local t = M.find_task(state, o.need_delta.key)
-    if t and t.status ~= "done" then parts[#parts + 1] = t.title .. " will take about " .. clock.hm(o.need_delta.minutes) .. " longer" end
+    if t and t.status ~= "done" then parts[#parts + 1] = t.title .. " will take about " ..
+      clock.hm(math.abs(o.need_delta.minutes)) .. (o.need_delta.minutes > 0 and " longer" or " less") end
   end
   if o.move_due then
     local t = M.find_task(state, o.move_due.key)
@@ -899,7 +930,9 @@ local function apply_effects(state, option)
   if option.insight then state.insight = state.insight + option.insight end
   if option.need_delta then
     local t = M.find_task(state, option.need_delta.key)
-    if t and t.status ~= "done" then t.need = t.need + option.need_delta.minutes end
+    if t and t.status ~= "done" then
+      t.need = math.max(math.min(t.need, t.done + clock.STEP), t.need + option.need_delta.minutes)
+    end
   end
   if option.task then
     add_task(state, { key = option.task.key, title = option.task.title, place = option.task.place,
@@ -1015,7 +1048,7 @@ function M.decide(state, option_id)
   local grants = {}
   if d.next.id then grants[d.next.id] = true end
   local res = run(state, { type = d.type, key = d.key, grants = grants, overrun = d.overrun, until_minute = d.rest_until })
-  if d.type == "rest" and res.reason == "done" then rested(state, d.key, rest_spec(d.key)) end
+  if d.type == "rest" and res.reason == "done" then res.outcome = rested(state, d.key, rest_spec(d.key)) end
   return finish_run(state, res)
 end
 
@@ -1084,12 +1117,29 @@ function M.view(state)
   return v
 end
 
--- An open task that is overdue or due by tomorrow, or nil.
+-- An open task that is overdue, or due by tomorrow without enough sessions
+-- still booked to reach its estimate; or nil. Only what the player can see
+-- counts: the plan, the estimate and the hours done.
 function M.falling_behind(state)
   for _, t in ipairs(M.open_tasks(state)) do
-    if t.status == "overdue" or t.due - state.day <= 1 then return t end
+    if t.status == "overdue" then return t end
+    if t.due - state.day <= 1 then
+      local booked = 0
+      for _, s in ipairs(state.baseline.slots) do
+        if s.item == t.key and (s.day > state.day or (s.day == state.day and s.finish > state.minute)) and s.day <= t.due then
+          booked = booked + s.finish - (s.day == state.day and math.max(s.start, state.minute) or s.start)
+        end
+      end
+      if t.estimate <= t.done or booked < t.estimate - t.done then return t end
+    end
   end
   return nil
+end
+
+-- Is every assignment finished, with none still to be handed out?
+function M.all_work_done(state)
+  for _, t in ipairs(state.tasks) do if t.status ~= "done" then return false end end
+  return #state.tasks > 0
 end
 
 -- Follows the locked timetable, one action after another, until something
@@ -1099,14 +1149,25 @@ end
 -- Start button would take, so nothing happens that the player could not do
 -- one press at a time. Returns the last step's result with `from` moved to
 -- where following began and `follow` listing what was done.
-function M.follow(state)
+--
+-- With `nights`, and only while no coursework is left, it also carries on
+-- through the nights: the quiet end of a semester finished early takes one
+-- press instead of two a day. It still stops for every surprise and review.
+function M.follow(state, nights)
   local ok, reason = guard(state); if not ok then return nil, reason end
-  local from, steps, finished, res = state.minute, {}, {}, nil
-  for i = 1, 64 do
+  local from, first_day, steps, finished, res = state.minute, state.day, {}, {}, nil
+  nights = nights and M.all_work_done(state)
+  for i = 1, nights and 400 or 64 do
     if state.decision or state.phase ~= "locked" then break end
     local v = M.view(state)
     local act = v.action
-    if not act or act.id == "sleep" or act.id == "decide" then break end
+    if act and act.id == "sleep" and nights then
+      res = M.end_day(state, false)
+      if not res then break end
+      if state.phase ~= "locked" or state.decision or (state.day - 1) % 7 == 0 then break end
+      act = nil
+    elseif not act or act.id == "sleep" or act.id == "decide" then break end
+    if act then
     if act.id == "skip" and i > 1 and M.falling_behind(state) then break end
     local err
     if act.id == "attend" then res, err = M.attend(state)
@@ -1120,9 +1181,10 @@ function M.follow(state)
     if act.id ~= "skip" then steps[#steps + 1] = v.objective or act.label end
     if res.reason == "complete" and res.key then finished[#finished + 1] = res.key end
     if state.day ~= v.day then break end
+    end
   end
   if not res then return nil, "Nothing on the timetable to follow right now." end
-  state.last.follow = { from = from, steps = steps, finished = finished }
+  state.last.follow = { from = from, from_day = first_day, steps = steps, finished = finished }
   local out = {}
   for k, x in pairs(res) do out[k] = x end
   out.from = from
@@ -1158,6 +1220,11 @@ end
 -- today. Many days are quiet. Nothing happens on day 1.
 local function schedule_event(state)
   state.day_event = nil
+  if state.practice then
+    local e = content.PRACTICE.event
+    if state.day == e.day then state.day_event = { id = e.id, at = e.minute } end
+    return
+  end
   if state.no_events or state.day < 2 or state.event_count >= M.MAX_EVENTS then return end
   if state.last_event_day and state.day - state.last_event_day < 2 then return end
   if next_random(state) > M.EVENT_CHANCE then return end
@@ -1328,6 +1395,9 @@ function M.end_day(state, confirmed)
     return state.last
   end
   begin_day(state)
+  for _, t in ipairs(state.tasks) do
+    if t.opens == state.day and t.opens > 1 then notes[#notes + 1] = t.title .. " is handed out today (due day " .. t.due .. ")" end
+  end
   state.last = { reason = "new_day", day = state.day, notes = notes, from = clock.MIDNIGHT, to = state.minute }
   return state.last
 end
@@ -1344,7 +1414,7 @@ function M.confirm_plan(state)
   state.phase = "locked"
   for _, item in ipairs(state.baseline.items) do
     if item.kind == "task" then
-      add_task(state, { key = item.key, title = item.title, place = item.place, due = item.due, need = state.need[item.key],
+      add_task(state, { key = item.key, title = item.title, place = item.place, opens = item.opens, due = item.due, need = state.need[item.key],
         estimate = item.estimate, important = item.important })
     end
   end
@@ -1470,6 +1540,7 @@ function M.next_semester(old, seed)
     end
   end
   return M.new(old.profile, seed or (old.seed + 1), { semester = (old.semester or 1) + 1, previous = { overall = old.result.overall,
+    hope = moments.hope(old).reached or nil,
     bias = old.result.bias, lessons = old.result.lessons, estimates = estimates } })
 end
 
@@ -1527,6 +1598,11 @@ function M.sanitize(raw, issues, data)
   raw.exec.choices = type(raw.exec.choices) == "table" and raw.exec.choices or {}
   raw.exec.rested = type(raw.exec.rested) == "table" and raw.exec.rested or {}
   raw.exec.optional_done = type(raw.exec.optional_done) == "table" and raw.exec.optional_done or {}
+  local kept = {}
+  for _, m in ipairs(type(raw.exec.moments) == "table" and raw.exec.moments or {}) do
+    if type(m) == "table" and moments.get(m.id) and is_number(m.day) then kept[#kept + 1] = m end
+  end
+  raw.exec.moments = kept
   raw.exec.pushed = type(raw.exec.pushed) == "table" and raw.exec.pushed or {}
   raw.event_count = is_number(raw.event_count) and raw.event_count or 0
   raw.wake_delay = is_number(raw.wake_delay) and raw.wake_delay or 0

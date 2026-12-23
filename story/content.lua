@@ -3,20 +3,24 @@
 -- minutes since midnight; effort is in minutes. Real effort is hidden from the
 -- player: it is the typical time times a seeded factor within `spread`.
 --
+-- `opens` is the day the assignment is handed out: it cannot be planned or
+-- worked on before then, so the work arrives through the semester the way it
+-- does on a real course instead of all being available on day 1.
+--
 -- The spreads are PROVISIONAL tuning (see docs/minute-clock-semester.md).
 local M = {}
 
 M.COURSEWORK = {
-  { key = "problem_set", title = "Problem set", place = "lecture", typical = 180, due = 3, important = true,
+  { key = "problem_set", title = "Problem set", place = "lecture", typical = 180, opens = 1, due = 3, important = true,
     spread = { 0.8, 1.3 }, clue = "Problem sets look short, then one hard question eats an evening." },
-  { key = "essay", title = "Essay draft", place = "library", typical = 360, due = 6, important = true,
+  { key = "essay", title = "Essay draft", place = "library", typical = 360, opens = 1, due = 6, important = true,
     spread = { 1.0, 1.7 }, clue = "Essays usually run long: reading, outlining, drafting and editing all take time." },
-  { key = "lab", title = "Lab report", place = "library", typical = 300, due = 10, important = true,
+  { key = "lab", title = "Lab report", place = "library", typical = 300, opens = 5, due = 10, important = true,
     spread = { 0.9, 1.5 }, loads = { standard = true, heavy = true },
     clue = "Lab reports depend on getting the data right first." },
-  { key = "group", title = "Group project slides", place = "student", typical = 240, due = 12,
+  { key = "group", title = "Group project slides", place = "student", typical = 240, opens = 7, due = 12,
     spread = { 0.8, 1.6 }, clue = "Group work always needs coordination time on top of the work itself." },
-  { key = "quiz", title = "Revise for quiz", place = "library", typical = 180, due = 13, important = true,
+  { key = "quiz", title = "Revise for quiz", place = "library", typical = 180, opens = 9, due = 13, important = true,
     spread = { 0.7, 1.2 }, loads = { heavy = true }, clue = "Revision feels shorter than it is. Test yourself, don't just reread." },
 }
 
@@ -43,6 +47,18 @@ M.VARIANTS = {
   },
   quiz = {
     { title = "Revise for midterm", typical = 240, clue = "A midterm covers more than it seems. Spread revision out." },
+  },
+}
+
+-- The practice semester (ui/tutorial.lua): two small assignments, one of
+-- which always needs longer than the usual guess, so the overrun is met.
+M.PRACTICE = {
+  days = 3, lectures = { 1, 3 }, event = { day = 2, id = "dinner", minute = 1110 },
+  coursework = {
+    { key = "problem_set", title = "Problem set", place = "lecture", typical = 120, spread = { 0.75, 1.5 }, opens = 1, due = 2, need = 165,
+      important = true, clue = "Problem sets look short, then one hard question eats an evening." },
+    { key = "essay", title = "Short essay", place = "library", typical = 120, spread = { 0.75, 1.5 }, opens = 1, due = 3, need = 120,
+      important = true, clue = "Two pages. Finding the sources takes as long as writing." },
   },
 }
 
@@ -93,8 +109,10 @@ function M.effects(profile)
   elseif profile.job == "weekday" then lines[#lines + 1] = "Weekday cafe shifts, 17:00-21:00, are fixed." end
   if profile.care == "some" then lines[#lines + 1] = "School pickup at 15:30 on weekdays is fixed." end
   if profile.commute == "long" then lines[#lines + 1] = "Long commute: travel around lectures, more delays." end
-  if profile.focus == "career" then lines[#lines + 1] = "Career focus: expect career invitations." end
-  if profile.focus == "balance" then lines[#lines + 1] = "Balance focus: rest and friends matter." end
+  local hopes = { grades = "Hopes to finish everything on time, with extra care on two pieces of work.",
+    career = "Hopes to take three career steps: clinics, talks, applications.",
+    balance = "Hopes to see friends three times and take a rest break on five days." }
+  lines[#lines + 1] = hopes[profile.focus]
   return lines
 end
 

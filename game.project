@@ -14,5 +14,6 @@ high_dpi = 1
 game_binding = /input/game.input_bindingc
 
 [html5]
-scale_mode = downscale_fit
+scale_mode = fit
+cssfile = /builtins/manifests/web/dark_theme.css
 
