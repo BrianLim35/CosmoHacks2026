@@ -50,6 +50,18 @@ M.VARIANTS = {
   },
 }
 
+-- The practice semester (ui/tutorial.lua): two small assignments, one of
+-- which always needs longer than the usual guess, so the overrun is met.
+M.PRACTICE = {
+  days = 3, lectures = { 1, 3 }, event = { day = 2, id = "dinner", minute = 1110 },
+  coursework = {
+    { key = "problem_set", title = "Problem set", place = "lecture", typical = 120, spread = { 0.75, 1.5 }, opens = 1, due = 2, need = 165,
+      important = true, clue = "Problem sets look short, then one hard question eats an evening." },
+    { key = "essay", title = "Short essay", place = "library", typical = 120, spread = { 0.75, 1.5 }, opens = 1, due = 3, need = 120,
+      important = true, clue = "Two pages. Finding the sources takes as long as writing." },
+  },
+}
+
 M.OPTIONAL = {
   { key = "exercise", title = "Exercise", place = "rec", minutes = 60, stress = -2 },
   { key = "social", title = "Time with friends", place = "student", minutes = 90, stress = -1.5 },

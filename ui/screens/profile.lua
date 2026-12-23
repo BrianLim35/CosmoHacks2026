@@ -28,6 +28,11 @@ function M.build(ui, ctx, args)
     end
     y = y - 10
     local confirm = args.confirm
+    if ctx.practice() then
+      layout.label(ui, y, "This is a practice student. Nothing here is saved.", { font = "small", color = theme.muted })
+      layout.row(ui, y - 48, 36, { { label = "Leave practice", id = "prof:practice", style = "secondary", font = "small", run = ctx.practice_end } })
+      confirm = nil
+    else
     if confirm then
       -- abandoning work in progress always asks first, in the game itself
       y = y - layout.label(ui, y, confirm.text, { font = "small", color = theme.red }) - 6
@@ -54,6 +59,7 @@ function M.build(ui, ctx, args)
       entries[#entries + 1] = { label = "New student", id = "prof:new", style = "secondary", font = "small",
         run = guarded("Create a new student", function() ctx.open("story_setup") end) }
       layout.row(ui, y - 18, 36, entries)
+    end
     end
   else
     y = y - layout.label(ui, y, "No student yet. Create one from Activities.", { color = theme.muted }) - 8

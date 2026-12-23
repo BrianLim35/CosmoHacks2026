@@ -194,8 +194,8 @@ function M.hope(state)
   elseif focus == "career" then
     parts = { { label = "career steps", have = M.thread(state, "career"), want = 3 } }
   else
-    parts = { { label = "times with friends", have = M.thread(state, "friends"), want = 3 },
-      { label = "days with rest", have = rest_days(state), want = 5 } }
+    parts = { { label = "friends", have = M.thread(state, "friends"), want = 3 },
+      { label = "rest days", have = rest_days(state), want = 5 } }
   end
   local reached = true
   for _, p in ipairs(parts) do
@@ -205,13 +205,14 @@ function M.hope(state)
   return { focus = focus, parts = parts, reached = reached }
 end
 
+local HOPE_SHORT = { grades = "good grades", career = "a career start", balance = "balance" }
 local HOPE_NAME = { grades = "good grades", career = "a career start", balance = "a balanced life" }
 
 function M.hope_line(state)
   local h = M.hope(state)
   local bits = {}
   for _, p in ipairs(h.parts) do bits[#bits + 1] = p.label .. " " .. p.have .. "/" .. p.want end
-  return "Hoping for " .. HOPE_NAME[h.focus] .. ": " .. table.concat(bits, ", ") .. (h.reached and ". Reached!" or "")
+  return "Hope for " .. HOPE_SHORT[h.focus] .. ": " .. table.concat(bits, ", ") .. (h.reached and ". Reached!" or "")
 end
 
 -- Up to five things worth remembering about a finished semester, best first.

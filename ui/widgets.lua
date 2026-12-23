@@ -3,6 +3,7 @@
 -- registers itself so mouse picking and keyboard focus share one list.
 -- Keyboard focus is remembered by element id across rebuilds.
 local theme = require "ui.theme"
+local skin = require "ui.skin"
 
 local M = {}
 M.__index = M
@@ -13,7 +14,7 @@ end
 
 function M:clear()
   for _, n in ipairs(self.nodes) do gui.delete_node(n) end
-  self.nodes, self.items = {}, {}
+  self.nodes, self.items, self.hot = {}, {}, nil
 end
 
 local function track(self, node)
@@ -26,6 +27,12 @@ function M:box(x, y, w, h, color, pivot)
   gui.set_color(n, color)
   if pivot then gui.set_pivot(n, pivot) end
   return track(self, n)
+end
+
+-- A box with rounded corners, optionally floating on a soft shadow.
+function M:card(x, y, w, h, color, shadow)
+  if shadow then skin.shadow(self:box(x, y - 3, w + 24, h + 24, color)) end
+  return skin.round(self:box(x, y, w, h, color))
 end
 
 -- Text node. opts: font (theme.fonts key), color, pivot, width (wraps), scale.
@@ -66,6 +73,12 @@ local STYLES = {
   quiet = { vmath.vector4(1, 1, 1, 0.0), theme.ink },
 }
 
+-- Fill colour under the mouse: a little lighter on dark, darker on light.
+local function hovered(c)
+  local k = (c.x + c.y + c.z) / 3 > 0.6 and -0.06 or 0.07
+  return vmath.vector4(c.x + k, c.y + k, c.z + k, math.max(c.w, 0.9))
+end
+
 -- Registers a clickable, focusable button. opts: id, style, enabled (default
 -- true), font, hint (shown small under the label), description (for focus).
 function M:button(x, y, w, h, label, fn, opts)
@@ -74,12 +87,12 @@ function M:button(x, y, w, h, label, fn, opts)
   local style = STYLES[opts.style or "primary"]
   local fill, ink = style[1], style[2]
   if not enabled then fill, ink = theme.disabled, theme.muted end
-  local node = self:box(x, y, w, h, fill)
+  local node = skin.round(self:box(x, y, w, h, fill))
   local font = opts.font or "body"
   self:text(x, y + (opts.hint and 7 or 0), M.fit(label, w - 12, font), { font = font, color = ink })
   if opts.hint then self:text(x, y - 11, M.fit(opts.hint, w - 10, "small"), { font = "small", color = ink }) end
   if enabled then
-    self.items[#self.items + 1] = { id = opts.id or label, kind = "button", node = node, fn = fn, x = x, y = y, w = w, h = h,
+    self.items[#self.items + 1] = { id = opts.id or label, kind = "button", node = node, fn = fn, x = x, y = y, w = w, h = h, fill = fill,
       primary = opts.style == "story" }
   end
   return node
@@ -90,8 +103,8 @@ function M:field(x, y, w, h, model, opts)
   opts = opts or {}
   local id = opts.id or "field"
   local active = self.editing == id
-  self:box(x, y, w + 4, h + 4, active and theme.focus or theme.muted)
-  local node = self:box(x, y, w, h, theme.field)
+  skin.round(self:box(x, y, w + 4, h + 4, active and theme.focus or theme.muted))
+  local node = skin.round(self:box(x, y, w, h, theme.field))
   local shown = model.value
   local color = theme.ink
   if shown == "" and not active then shown, color = opts.placeholder or "", theme.muted end
@@ -115,6 +128,31 @@ function M:item_at(x, y)
   for i = #self.items, 1, -1 do
     local item = self.items[i]
     if gui.pick_node(item.node, x, y) then return item end
+  end
+  return nil
+end
+
+-- Lights up the button under the mouse. Only colours change, nothing is rebuilt.
+function M:hover(x, y)
+  local item = self:item_at(x, y)
+  if item and item.kind ~= "button" then item = nil end
+  if self.hot == (item and item.node) then return end
+  for _, other in ipairs(self.items) do
+    if other.node == self.hot then gui.set_color(other.node, other.fill) end
+  end
+  self.hot = item and item.node
+  if item then gui.set_color(item.node, hovered(item.fill)) end
+end
+
+-- Outlines the first of `ids` that is on screen (the tutorial's pointer).
+function M:point_at(ids)
+  for _, id in ipairs(ids or {}) do
+    local item = self:find(id)
+    if item then
+      local n = self:card(item.x, item.y, item.w + 10, item.h + 10, theme.focus)
+      gui.move_below(n, item.node)
+      return item
+    end
   end
   return nil
 end

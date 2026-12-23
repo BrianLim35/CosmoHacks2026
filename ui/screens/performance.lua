@@ -71,7 +71,7 @@ local function progress_view(ui, ctx, story, args)
     entries[#entries + 1] = { label = "Results", id = "perf:results", style = "primary", run = function() args.view = "results"; ctx.render() end }
   end
   if #entries > 0 then layout.row(ui, layout.BOTTOM + 10, 40, entries) end
-  history(ui, ctx, y)
+  if not ctx.practice() then history(ui, ctx, y) end
 end
 
 local function review_view(ui, ctx, story, args)
@@ -117,7 +117,7 @@ local function results_view(ui, ctx, story, args)
     { label = "Details", id = "perf:details", style = "secondary", weight = 0.7, font = "small", run = function() args.view = "scores"; args.page = 0; ctx.render() end },
     { label = "Tasks", id = "perf:tasks", style = "secondary", weight = 0.7, font = "small", run = function() args.view = "tasks"; ctx.render() end },
     { label = "Lessons", id = "perf:lessons", style = "secondary", weight = 0.8, font = "small", run = function() args.view = "lessons"; ctx.render() end },
-    { label = "Next semester", id = "perf:next", style = "story", font = "small", run = ctx.story_next_semester },
+    { label = ctx.practice() and "Finish practice" or "Next semester", id = "perf:next", style = "story", font = "small", run = ctx.story_next_semester },
   }, { gap = 4 })
 end
 
@@ -194,12 +194,19 @@ local function lessons_view(ui, ctx, story, args)
   local y = layout.TOP
   y = y - layout.label(ui, y, "Lessons from what you did", { font = "head", color = theme.story }) - 6
   for _, line in ipairs(r.lessons) do y = y - layout.label(ui, y, "- " .. line, { font = "small" }) - 5 end
-  y = y - 6
-  if r.final_week then
-    y = y - layout.label(ui, y, "The final week", { font = "head" }) - 4
-    for _, line in ipairs(r.final_week.lines) do y = y - layout.label(ui, y, line, { font = "small" }) - 3 end
+  layout.row(ui, layout.BOTTOM + 10, 40, {
+    { label = "Back", id = "perf:back", style = "secondary", run = function() args.view = "results"; ctx.render() end },
+    r.final_week and { label = "The final week", id = "perf:final", style = "secondary", run = function() args.view = "final"; ctx.render() end } or nil,
+  })
+end
+
+local function final_view(ui, ctx, story, args)
+  local y = layout.TOP
+  y = y - layout.label(ui, y, "The final week", { font = "head", color = theme.story }) - 6
+  for _, line in ipairs(story.result.final_week and story.result.final_week.lines or {}) do
+    y = y - layout.label(ui, y, line, { font = "small" }) - 4
   end
-  back_row(ui, ctx, args, "results")
+  back_row(ui, ctx, args, "lessons")
 end
 
 function M.build(ui, ctx, args)
@@ -216,6 +223,7 @@ function M.build(ui, ctx, args)
   if args.view == "scores" then return scores_view(ui, ctx, story, args) end
   if args.view == "tasks" then return tasks_view(ui, ctx, story, args) end
   if args.view == "moments" then return moments_view(ui, ctx, story, args) end
+  if args.view == "final" then return final_view(ui, ctx, story, args) end
   if args.view == "lessons" then return lessons_view(ui, ctx, story, args) end
   return results_view(ui, ctx, story, args)
 end

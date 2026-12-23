@@ -21,8 +21,10 @@ function M.row(ui, y, h, entries, opts)
   local x = left
   for _, e in ipairs(entries) do
     local w = unit * (e.weight or 1)
-    ui:button(x + w / 2, y, w, h, e.label, e.run, { id = e.id, style = e.style, enabled = e.enabled, font = e.font or opts.font,
-      hint = e.hint })
+    if not e.gap then -- a gap only takes up room
+      ui:button(x + w / 2, y, w, h, e.label, e.run, { id = e.id, style = e.style, enabled = e.enabled, font = e.font or opts.font,
+        hint = e.hint })
+    end
     x = x + w + gap
   end
 end

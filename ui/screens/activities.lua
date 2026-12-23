@@ -10,6 +10,7 @@ local content = require "story.content"
 local text = require "ui.story_text"
 local moments = require "story.moments"
 local tips = require "ui.tips"
+local calendar = require "ui.calendar"
 
 local locations = require "campus.locations"
 local M = { title = "Activities" }
@@ -45,6 +46,9 @@ local function setup_prompt(ui, ctx, story)
       "circumstances, then you plan every day, lock the timetable, and live it. It never touches your real data.",
       { color = theme.story }) - 14
     layout.row(ui, y - 22, 44, { { label = "Create a student", id = "act:new", style = "story", run = function() ctx.open("story_setup") end } })
+    if not ctx.practice() then
+      layout.row(ui, y - 78, 44, { { label = "Practise first: 3 days", id = "act:practice", style = "secondary", run = ctx.practice_start } })
+    end
     return
   end
   if story.phase == "planning" then
@@ -58,7 +62,8 @@ local function setup_prompt(ui, ctx, story)
   for _, line in ipairs(sim.summary(story)) do y = y - layout.label(ui, y, line, { font = "small" }) - 4 end
   layout.row(ui, layout.BOTTOM + 10, 40, {
     { label = "See the results", id = "act:results", style = "story", run = function() ctx.open_root("performance", { view = "results" }) end },
-    { label = "Plan the next semester", id = "act:next", style = "secondary", run = ctx.story_next_semester },
+    { label = ctx.practice() and "Finish practice" or "Plan the next semester", id = "act:next", style = "secondary",
+      run = ctx.story_next_semester },
   })
 end
 
@@ -86,10 +91,11 @@ end
 
 local function other_options(ui, ctx, story, view, y)
   local tasks = sim.open_tasks(story)
+  if y < layout.BOTTOM + 86 then return y end -- a full panel: no room for extras
   if #tasks > 0 then y = y - layout.label(ui, y, "Or work on something else now:", { font = "small", color = theme.muted }) - 2 end
   local count = 0
   for _, t in ipairs(tasks) do
-    if count >= 3 or y < layout.BOTTOM + 90 then break end
+    if count >= 3 or y < layout.BOTTOM + 60 then break end
     count = count + 1
     local due = t.status == "overdue" and "OVERDUE" or ("due day " .. t.due)
     ui:button(theme.PANEL_X, y - 14, layout.WIDTH, 28,
@@ -102,7 +108,7 @@ local function other_options(ui, ctx, story, view, y)
   -- not offered while the timetable has something for the student to do
   local busy = view.action.id == "attend" or view.action.id == "work" or view.action.id == "recreation"
   if busy then return y end
-  return campus_options(ui, ctx, story, view, y - 2, math.min(3, math.floor((y - layout.BOTTOM - 70) / 32)))
+  return campus_options(ui, ctx, story, view, y - 2, math.min(3, math.floor((y - layout.BOTTOM - 58) / 32)))
 end
 
 -- The one primary button sits here on every day and in every state.
@@ -149,6 +155,7 @@ function M.build(ui, ctx, args)
       ctx.story_follow(args, true) end, { id = "act:follow", style = "secondary", font = "small" })
     y = y - 34
   end
+  y = calendar.strip(ui, story.baseline, story.day, story.minute, story.overlays, y - 2) - 2
   local place = view.place and locations.get(view.place)
   local objective = view.objective and ("Now: " .. view.objective .. (place and (" (" .. place.name .. ")") or ""))
     or "Now: nothing scheduled"

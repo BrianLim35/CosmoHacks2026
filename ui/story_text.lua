@@ -58,6 +58,8 @@ describe = function(state, l)
   local r = l.reason
   if r == "complete" then
     return span .. ": " .. finished_text(state, l.key)
+  elseif r == "scheduled_end" and l.type == "fixed" then
+    return span .. ": you were there."
   elseif r == "scheduled_end" then
     return span .. ": reached the end of the planned time." .. active
   elseif r == "session_end" then

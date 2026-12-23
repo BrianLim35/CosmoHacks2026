@@ -9,6 +9,7 @@ local clock = require "story.clock"
 local timetable = require "story.timetable"
 local content = require "story.content"
 local tips = require "ui.tips"
+local calendar = require "ui.calendar"
 
 local M = {}
 
@@ -17,7 +18,7 @@ function M.title(args, ctx)
   return (story and story.phase ~= "planning") and "Locked timetable" or "Plan the semester"
 end
 
-local PAGE = 5
+local PAGE = 4
 
 local function schedulable(plan)
   local out = {}
@@ -28,10 +29,11 @@ local function schedulable(plan)
 end
 
 local function step_row(ui, y, id, value_text, on_change, big, small)
+  ui:text(theme.PANEL_X, y, value_text, { font = "body", color = theme.ink })
   layout.row(ui, y, 28, {
     { label = "-" .. big.label, id = id .. ":-b", style = "secondary", font = "small", weight = 0.7, run = function() on_change(-big.step) end },
     { label = "-" .. small.label, id = id .. ":-s", style = "secondary", font = "small", weight = 0.7, run = function() on_change(-small.step) end },
-    { label = value_text, id = id .. ":v", style = "quiet", enabled = false, font = "small", weight = 2.0, run = function() end },
+    { gap = true, weight = 2.0 },
     { label = "+" .. small.label, id = id .. ":+s", style = "secondary", font = "small", weight = 0.7, run = function() on_change(small.step) end },
     { label = "+" .. big.label, id = id .. ":+b", style = "secondary", font = "small", weight = 0.7, run = function() on_change(big.step) end },
   }, { gap = 4 })
@@ -126,6 +128,7 @@ end
 
 local function slot_list(ui, ctx, story, args, plan, y, editable)
   local slots = timetable.slots_on(plan, args.day)
+  local PAGE = editable and tips.wanted(ctx, "plan_timetable") and 2 or PAGE -- leaves room for the tip
   local pages = math.max(1, math.ceil(#slots / PAGE))
   args.page = math.min(args.page or 0, pages - 1)
   local first = args.page * PAGE
@@ -133,7 +136,8 @@ local function slot_list(ui, ctx, story, args, plan, y, editable)
     local s = slots[i]
     local item = timetable.find(plan, s.item)
     local color = s.fixed and theme.muted or (item.kind == "task" and theme.story or theme.ink)
-    ui:text(layout.LEFT, y - 11, ui.fit(slot_label(plan, s) .. (s.fixed and "  (fixed)" or ""), layout.WIDTH - 40, "small"),
+    ui:box(layout.LEFT + 5, y - 11, 10, 16, calendar.color(plan, s.item))
+    ui:text(layout.LEFT + 18, y - 11, ui.fit(slot_label(plan, s) .. (s.fixed and "  (fixed)" or ""), layout.WIDTH - 58, "small"),
       { pivot = gui.PIVOT_W, font = "small", color = color })
     if editable and not s.fixed then
       ui:button(layout.RIGHT - 14, y - 11, 28, 20, "x", function() ctx.story_plan_remove(s.id) end,
@@ -160,7 +164,7 @@ local function timetable_step(ui, ctx, story, args)
   local items = schedulable(plan)
   args.item = math.min(args.item or 1, #items)
   day_selector(ui, ctx, story, args)
-  local y = layout.TOP - 36
+  local y = calendar.draw(ui, plan, story.days, layout.TOP - 34, 64, { day = args.day })
   y = y - layout.label(ui, y, due_line(story, plan, args.day), { font = "small", color = theme.story }) - 4
   local item = items[args.item]
   local sched = timetable.scheduled(plan, item.key)
@@ -213,10 +217,11 @@ end
 local function confirm_step(ui, ctx, story, args)
   local y = layout.TOP
   y = y - layout.label(ui, y, "Step 3. Lock the semester", { font = "head", color = theme.story }) - 8
-  y = y - layout.label(ui, y, "Once you confirm, the timetable is LOCKED until the semester ends. Estimates, " ..
-    "slots, times, commitments and deadlines cannot be changed, and weekly reviews cannot unlock it.", { color = theme.red }) - 8
-  y = y - layout.label(ui, y, "You still decide how to spend each day. Work can run over, you can stop early, and " ..
-    "surprises will need answers. The timetable never rearranges itself.", { font = "small" }) - 8
+  y = calendar.draw(ui, story.plan, story.days, y, 96) - 2
+  y = calendar.legend(ui, y) - 6
+  y = y - layout.label(ui, y, "Once locked, this timetable cannot change until the semester ends.", { color = theme.red }) - 6
+  y = y - layout.label(ui, y, "You still decide how to spend each day: work can run over, you can stop early, and " ..
+    "surprises will need answers.", { font = "small" }) - 8
   local warnings = sim.plan_warnings(story)
   if #warnings > 0 then
     y = y - layout.label(ui, y, "Before you lock it (" .. #warnings .. "):", { font = "small", color = theme.muted }) - 2
@@ -253,8 +258,8 @@ local function locked_view(ui, ctx, story, args)
   args.day = args.day or story.day
   day_selector(ui, ctx, story, args)
   local y = layout.TOP - 36
-  y = y - layout.label(ui, y, "LOCKED. This is the timetable you confirmed. It cannot change; what really happens is recorded " ..
-    "separately.", { font = "small", color = theme.story }) - 4
+  y = calendar.draw(ui, story.baseline, story.days, y + 2, 96, { day = args.day, today = story.phase == "locked" and story.day or nil }) - 2
+  y = calendar.legend(ui, y) - 4
   y = y - layout.label(ui, y, due_line(story, story.baseline, args.day), { font = "small", color = theme.story }) - 2
   y = slot_list(ui, ctx, story, args, story.baseline, y, false)
   y = y - 6

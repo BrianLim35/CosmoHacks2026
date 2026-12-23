@@ -99,6 +99,7 @@ end
 -- opts.exact_need: real effort equals the typical time (deterministic tests).
 -- opts.previous: summary of an earlier semester, shown as hints while planning.
 -- opts.no_events: a semester without situations (tests).
+-- opts.practice: the short guided semester (content.PRACTICE). Never saved.
 -- opts.all_open: every assignment is available from day 1 (tests).
 function M.new(profile, seed, opts)
   opts = opts or {}
@@ -124,8 +125,10 @@ function M.new(profile, seed, opts)
     vary = { rng = h + 1 }
     next_random(vary)
   end
+  local practice = opts.practice and content.PRACTICE
+  if practice then state.practice, state.days = true, practice.days end
   local items = {}
-  for _, base in ipairs(content.COURSEWORK) do
+  for _, base in ipairs(practice and practice.coursework or content.COURSEWORK) do
     local t = base
     if vary then
       t = {}
@@ -140,7 +143,7 @@ function M.new(profile, seed, opts)
     end
     if not t.loads or t.loads[clean.load] then
       local factor = opts.exact_need and 1 or (t.spread[1] + next_random(state) * (t.spread[2] - t.spread[1]))
-      state.need[t.key] = math.max(clock.STEP, snap(t.typical * factor))
+      state.need[t.key] = practice and t.need or math.max(clock.STEP, snap(t.typical * factor))
       items[#items + 1] = { key = t.key, title = t.title, kind = "task", place = t.place, estimate = t.typical, due = t.due,
         opens = not opts.all_open and t.opens or 1,
         important = t.important, clue = t.clue,
@@ -154,7 +157,9 @@ function M.new(profile, seed, opts)
   for _, f in ipairs(fixed) do items[#items + 1] = { key = f.key, title = f.title, kind = "fixed", place = f.place } end
   state.plan = timetable.new_draft(items)
   for _, f in ipairs(fixed) do
-    for _, day in ipairs(f.days) do timetable.add_fixed(state.plan, f.key, day, f.start, f.finish, f.key) end
+    for _, day in ipairs(practice and f.key == "lecture" and practice.lectures or f.days) do
+      if day <= state.days then timetable.add_fixed(state.plan, f.key, day, f.start, f.finish, f.key) end
+    end
   end
   return state
 end
@@ -1112,10 +1117,21 @@ function M.view(state)
   return v
 end
 
--- An open task that is overdue or due by tomorrow, or nil.
+-- An open task that is overdue, or due by tomorrow without enough sessions
+-- still booked to reach its estimate; or nil. Only what the player can see
+-- counts: the plan, the estimate and the hours done.
 function M.falling_behind(state)
   for _, t in ipairs(M.open_tasks(state)) do
-    if t.status == "overdue" or t.due - state.day <= 1 then return t end
+    if t.status == "overdue" then return t end
+    if t.due - state.day <= 1 then
+      local booked = 0
+      for _, s in ipairs(state.baseline.slots) do
+        if s.item == t.key and (s.day > state.day or (s.day == state.day and s.finish > state.minute)) and s.day <= t.due then
+          booked = booked + s.finish - (s.day == state.day and math.max(s.start, state.minute) or s.start)
+        end
+      end
+      if t.estimate <= t.done or booked < t.estimate - t.done then return t end
+    end
   end
   return nil
 end
@@ -1204,6 +1220,11 @@ end
 -- today. Many days are quiet. Nothing happens on day 1.
 local function schedule_event(state)
   state.day_event = nil
+  if state.practice then
+    local e = content.PRACTICE.event
+    if state.day == e.day then state.day_event = { id = e.id, at = e.minute } end
+    return
+  end
   if state.no_events or state.day < 2 or state.event_count >= M.MAX_EVENTS then return end
   if state.last_event_day and state.day - state.last_event_day < 2 then return end
   if next_random(state) > M.EVENT_CHANCE then return end
