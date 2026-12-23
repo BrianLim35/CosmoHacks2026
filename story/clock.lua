@@ -65,6 +65,15 @@ local KEYS = {
   { 1440, { 0.38, 0.42, 0.62 }, { 0.10, 0.12, 0.24 } },
 }
 
+-- How far lamps and windows show, 0 by day to 1 at night.
+function M.glow(minute)
+  minute = minute % M.MIDNIGHT
+  if minute < 360 or minute >= 1230 then return 1 end
+  if minute < 480 then return (480 - minute) / 120 end
+  if minute < 1020 then return 0 end
+  return (minute - 1020) / 210
+end
+
 function M.light(minute)
   minute = math.max(0, math.min(M.MIDNIGHT, minute))
   for i = 2, #KEYS do

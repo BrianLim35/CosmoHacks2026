@@ -32,7 +32,7 @@ M.list = {
     x = -27, z = 8, w = 10, d = 12, h = 7, door = "+x",
     wall = { 0.96, 0.88, 0.78, 1 }, roof = { 0.93, 0.59, 0.39, 1 },
     categories = { "personal", "family" },
-    npc = { name = "Sam", role = "Your flatmate", greeting = "Morning! A call home or an early night counts too.", shirt = { 0.55, 0.40, 0.78, 1 } },
+    npc = { name = "Sam", prop = "mug", role = "Your flatmate", greeting = "Morning! A call home or an early night counts too.", shirt = { 0.55, 0.40, 0.78, 1 } },
   },
   {
     id = "library", name = "Library", style = "library",
@@ -40,7 +40,7 @@ M.list = {
     x = -24, z = -15, w = 14, d = 10, h = 7, door = "+x",
     wall = { 0.93, 0.90, 0.82, 1 }, roof = { 0.38, 0.65, 0.86, 1 },
     categories = { "assignment", "study" },
-    npc = { name = "Ms Ortega", role = "Librarian", greeting = "Quiet desks are free. Break a big assignment into sessions you can actually finish.", shirt = { 0.25, 0.47, 0.70, 1 } },
+    npc = { name = "Ms Ortega", prop = "book", role = "Librarian", greeting = "Quiet desks are free. Break a big assignment into sessions you can actually finish.", shirt = { 0.25, 0.47, 0.70, 1 } },
   },
   {
     id = "lecture", name = "Lecture Hall", style = "hall",
@@ -48,7 +48,7 @@ M.list = {
     x = 0, z = -26, w = 16, d = 10, h = 9, door = "+z",
     wall = { 0.90, 0.86, 0.80, 1 }, roof = { 0.77, 0.60, 0.77, 1 },
     categories = { "class", "deadline" },
-    npc = { name = "Dr Rahman", role = "Course tutor", greeting = "Lectures are fixed. Plan your problem sets around them.", shirt = { 0.45, 0.32, 0.55, 1 } },
+    npc = { name = "Dr Rahman", prop = "folder", role = "Course tutor", greeting = "Lectures are fixed. Plan your problem sets around them.", shirt = { 0.45, 0.32, 0.55, 1 } },
   },
   {
     id = "student", name = "Student Centre", style = "centre",
@@ -56,7 +56,7 @@ M.list = {
     x = 24, z = -15, w = 14, d = 11, h = 6, door = "-x",
     wall = { 0.97, 0.91, 0.78, 1 }, roof = { 0.93, 0.74, 0.36, 1 },
     categories = { "club", "event" },
-    npc = { name = "Priya", role = "Club organiser", greeting = "Clubs and events are great. Keep them in the plan so they don't crowd out rest.", shirt = { 0.93, 0.55, 0.30, 1 } },
+    npc = { name = "Priya", prop = "phone", role = "Club organiser", greeting = "Clubs and events are great. Keep them in the plan so they don't crowd out rest.", shirt = { 0.93, 0.55, 0.30, 1 } },
   },
   {
     id = "career", name = "Career Centre", style = "tower",
@@ -64,7 +64,7 @@ M.list = {
     x = 28, z = 9, w = 9, d = 9, h = 12, door = "-x",
     wall = { 0.82, 0.90, 0.92, 1 }, roof = { 0.44, 0.70, 0.72, 1 },
     categories = { "career" },
-    npc = { name = "Mr Okafor", role = "Careers adviser", greeting = "One small application step this week beats a perfect plan next month.", shirt = { 0.20, 0.55, 0.55, 1 } },
+    npc = { name = "Mr Okafor", prop = "folder", role = "Careers adviser", greeting = "One small application step this week beats a perfect plan next month.", shirt = { 0.20, 0.55, 0.55, 1 } },
   },
   {
     id = "work", name = "Campus Cafe", style = "cafe",
@@ -72,7 +72,7 @@ M.list = {
     x = 14, z = 27, w = 9, d = 8, h = 5, door = "-z",
     wall = { 0.98, 0.93, 0.84, 1 }, roof = { 0.33, 0.68, 0.52, 1 },
     categories = { "work" },
-    npc = { name = "Jordan", role = "Shift manager", greeting = "Shifts are fixed commitments. Swap them through me rather than just skipping.", shirt = { 0.30, 0.62, 0.40, 1 } },
+    npc = { name = "Jordan", prop = "mug", role = "Shift manager", greeting = "Shifts are fixed commitments. Swap them through me rather than just skipping.", shirt = { 0.30, 0.62, 0.40, 1 } },
   },
   {
     id = "rec", name = "Recreation Centre", style = "dome",
@@ -80,7 +80,7 @@ M.list = {
     x = -14, z = 27, w = 11, d = 11, h = 5, door = "-z",
     wall = { 0.90, 0.95, 0.92, 1 }, roof = { 0.49, 0.75, 0.80, 1 },
     categories = { "rest", "exercise" },
-    npc = { name = "Coach Lee", role = "Recreation staff", greeting = "Protected rest isn't time lost. Book it like any other commitment.", shirt = { 0.85, 0.30, 0.30, 1 } },
+    npc = { name = "Coach Lee", prop = "ball", role = "Recreation staff", greeting = "Protected rest isn't time lost. Book it like any other commitment.", shirt = { 0.85, 0.30, 0.30, 1 } },
   },
 }
 
@@ -113,6 +113,13 @@ function M.npc_point(place)
   return x - dz * NPC_OFFSET, z + dx * NPC_OFFSET, math.atan2(dx, dz)
 end
 
+-- The building's picture sign stands on the other side of its door.
+function M.sign_point(place)
+  local x, z = M.door_point(place)
+  local dx, dz = M.face_direction(place.door)
+  return x + dz * (NPC_OFFSET + 0.5) - dx * 0.4, z - dx * (NPC_OFFSET + 0.5) - dz * 0.4
+end
+
 local by_id = {}
 for _, place in ipairs(M.list) do by_id[place.id] = place end
 by_id[M.board.id] = M.board
@@ -142,6 +149,12 @@ M.lamps = {
   { -11, 0 }, { 11, 0 }, { -12, -6 }, { 12, -6 }, { -4, -14 }, { 4, -14 },
   { -18, 2 }, { 18, 2 }, { -6, 16 }, { 6, 16 },
 }
+
+-- Benches on the lawns, facing the plaza (yaw turns the seat to face out of it).
+M.benches = {}
+for _, p in ipairs({ { -14.5, 1.4 }, { 14.5, 1.4 }, { -7.5, -13.5 }, { 7.5, -13.5 }, { -2.8, 13.8 }, { 2.8, 13.8 } }) do
+  M.benches[#M.benches + 1] = { x = p[1], z = p[2], yaw = math.atan2(-p[1], -p[2]) }
+end
 
 -- Planters ring the plaza in the gaps between the paths. They are scenery that
 -- also blocks movement (campus/collision.lua), placed by angle so the layout of

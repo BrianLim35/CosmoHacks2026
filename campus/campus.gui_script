@@ -118,8 +118,8 @@ local function post_daylight(self, minute)
   local key = string.format("%.2f", minute)
   if key == self.light_key then return end
   self.light_key = key
-  msg.post("/world#world", "daylight", { tint = tint, haze = haze })
-  msg.post("/actors#actors", "daylight", { tint = tint, haze = haze })
+  msg.post("/world#world", "daylight", { tint = tint, haze = haze, glow = clock.glow(minute % 1440) })
+  msg.post("/actors#actors", "daylight", { tint = tint, haze = haze, glow = clock.glow(minute % 1440) })
 end
 
 local function hud_text(self, minute)
@@ -188,12 +188,27 @@ local function refresh_campus(self)
 end
 
 -- The student goes to wherever the activity happens; nobody has to walk there.
+local went_to
 local function go_to(place_id)
   local place = place_id and locations.get(place_id)
   if not place then return end
+  went_to = place_id
   local x, z = locations.door_point(place)
   shared.input.target = nil
   msg.post("/actors#actors", "place_player", { x = x, z = z })
+end
+
+-- For a few seconds after an activity the student shows what it was: a book
+-- from the library, a ball from the gym, arms up when a piece of work is done.
+local SHOW_SECONDS = 6
+local HOLDS = { library = "book", lecture = "folder", student = "phone", career = "folder", work = "mug", home = "mug", rec = "ball" }
+local function show_activity(self, res, place_id)
+  local did = res.reason == "done" or res.reason == "event" or res.reason == "task_done" or res.follow
+  if not did then return end
+  local finished = res.reason == "task_done" or (res.follow and #res.follow.finished > 0)
+  shared.pose.cheer = finished and true or false
+  shared.pose.prop = not finished and HOLDS[place_id] or nil
+  self.show_until = socket.gettime() + SHOW_SECONDS
 end
 
 local function sync_story(self)
@@ -246,6 +261,7 @@ local function context(self)
     if res.reason == "new_day" then from, to = clock.MIDNIGHT, clock.MIDNIGHT + (res.to or clock.WAKE) end
     if res.reason == "semester_over" then from, to = nil, nil end
     if from and to and from ~= to then story_changed_light(self, from, to) end
+    show_activity(self, res, went_to)
     toast(self, story_text.describe_last(st))
     changed(self)
     if st.phase == "finished" then
@@ -489,7 +505,7 @@ local function create_labels(self)
   for _, place in ipairs(locations.list) do all[#all + 1] = place end
   all[#all + 1] = locations.board
   for _, place in ipairs(all) do
-    local width = (#place.name + 12) * theme.char_width.body + 16
+    local width = #place.name * theme.char_width.body + 40
     local bg = gui.new_box_node(vmath.vector3(0, 0, 0), vmath.vector3(width, 30, 0))
     gui.set_color(bg, vmath.vector4(1, 0.97, 0.90, 0.92))
     gui.set_adjust_mode(bg, gui.ADJUST_STRETCH)
@@ -497,8 +513,13 @@ local function create_labels(self)
     gui.set_font(text, theme.fonts.body)
     gui.set_color(text, theme.ink)
     gui.set_parent(text, bg)
+    -- a chip in the building's own colour, as on its roof, door and sign
+    local chip = gui.new_box_node(vmath.vector3(-width / 2 + 4, 0, 0), vmath.vector3(8, 30, 0))
+    local rc = place.roof or { 0.90, 0.70, 0.34, 1 }
+    gui.set_color(chip, vmath.vector4(rc[1] * 0.85, rc[2] * 0.85, rc[3] * 0.85, 1))
+    gui.set_parent(chip, bg)
     local top = place.h and (place.h + LABEL_HEIGHT) or 3.6
-    self.labels[#self.labels + 1] = { id = place.id, name = place.name, node = bg, text = text, width = width,
+    self.labels[#self.labels + 1] = { id = place.id, name = place.name, node = bg, text = text, chip = chip, width = width,
       x = place.x, y = top, z = place.z }
   end
   self.prompt_bg = gui.new_box_node(vmath.vector3(theme.W / 2 - 160, theme.NAV_HEIGHT + 40, 0), vmath.vector3(560, 40, 0))
@@ -532,22 +553,26 @@ local function update_labels(self)
       local dx, dz = label.x - shared.player.x, label.z - shared.player.z
       x = theme.W / 2 + (dx * math.cos(view.yaw) - dz * math.sin(view.yaw)) * 20
     end
+    label.words = label.name
+    if self.badges[label.id] then label.words = self.badges[label.id] .. ": " .. label.name
+    elseif self.offers[label.id] then label.words = label.name .. " (" .. self.offers[label.id] .. ")" end
+    label.width = (#label.words + 2) * theme.char_width.body + 32 -- room for a direction mark
     entries[#entries + 1] = { id = label.id, x = x, y = y, w = label.width,
       priority = label.id == self.goal_place and 2 or (label.id == "board" and 1 or 0) }
     names[label.id] = label
   end
   local right = self.screen and (theme.PANEL_X - theme.PANEL_W / 2) or theme.W
-  local placed = labels.arrange(entries, { left = 0, right = right, bottom = theme.NAV_HEIGHT + 46,
+  local placed = labels.arrange(entries, { left = 0, right = right, bottom = theme.NAV_HEIGHT + 58,
     top = theme.H - theme.TOP_HEIGHT })
   for id, tag in pairs(placed) do
     local label = names[id]
     gui.set_position(label.node, vmath.vector3(tag.x, tag.y, 0))
-    local text = tag.side and string.format(SIDE_MARK[tag.side], label.name) or label.name
-    if self.badges[id] then text = self.badges[id] .. ": " .. label.name
-    elseif self.offers[id] then text = text:gsub(label.name, label.name .. " (" .. self.offers[id] .. ")", 1) end
+    local text = tag.side and string.format(SIDE_MARK[tag.side], label.words) or label.words
     if label.shown ~= text then
       label.shown = text
       gui.set_text(label.text, text)
+      gui.set_size(label.node, vmath.vector3(label.width, 30, 0))
+      gui.set_position(label.chip, vmath.vector3(-label.width / 2 + 4, 0, 0))
     end
     gui.set_color(label.node, id == self.goal_place and vmath.vector4(1, 0.80, 0.30, 0.97) or
       (self.offers[id] and vmath.vector4(0.80, 0.94, 0.86, 0.95) or vmath.vector4(1, 0.97, 0.90, 0.92)))
@@ -608,6 +633,9 @@ function update(self, dt)
   if self.toast and now > self.toast_until then
     self.toast = nil
     render(self)
+  end
+  if self.show_until and now > self.show_until then
+    self.show_until, shared.pose.cheer, shared.pose.prop = nil, false, nil
   end
   if self.trans then
     local tr = self.trans

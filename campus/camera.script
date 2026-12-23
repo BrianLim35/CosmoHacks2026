@@ -14,6 +14,9 @@ local CAMERA_ID = hash("campus_camera")
 -- With a panel open on the right the student is kept in the visible left part:
 -- the camera looks a few metres to the student's screen-right.
 local PANEL_SHIFT = 5.5
+local PANEL_ZOOM = 0.86 -- a little closer while a panel is open: the place matters then
+-- The first seconds: glide down from a view of the whole campus.
+local INTRO_SECONDS, INTRO_DISTANCE, INTRO_PITCH = 2.6, 2.1, 0.22
 local ZOOM_STEP, ZOOM_MIN, ZOOM_MAX = 0.12, 0.6, 1.4
 
 local function approach(current, target, rate, dt)
@@ -28,6 +31,7 @@ function init(self)
   self.zoom = 1
   self.offset, self.offset_target = 0, 0
   self.pitch, self.distance = view.PITCH, view.DISTANCE
+  self.intro = 0
   msg.post("@render:", "use_camera_projection")
 end
 
@@ -59,7 +63,7 @@ function update(self, dt)
   local tz = self.z - math.sin(self.yaw + self.offset) * self.shift
   -- raise or draw in the camera when scenery would hide the student
   local offset, want_pitch, want_distance = occlusion.solve_view(p.x, p.z, tx, tz, self.yaw, view.PITCH,
-    view.DISTANCE * self.zoom, self.offset_target)
+    view.DISTANCE * self.zoom * (shared.camera.panel and PANEL_ZOOM or 1), self.offset_target)
   self.offset_target = offset
   if instant then
     self.pitch, self.distance, self.offset = want_pitch, want_distance, offset
@@ -68,11 +72,20 @@ function update(self, dt)
     self.distance = approach(self.distance, want_distance, TURN_RATE, dt)
     self.offset = approach(self.offset, offset, TURN_RATE, dt)
   end
+  local pitch, distance = self.pitch, self.distance
+  if self.intro < INTRO_SECONDS and not instant then
+    -- moving hurries it along rather than cutting it off
+    local hurry = (input.x ~= 0 or input.y ~= 0 or input.target or shared.camera.panel) and 4 or 1
+    self.intro = self.intro + math.min(dt, 0.05) * hurry
+    local f = math.min(1, self.intro / INTRO_SECONDS)
+    f = 1 - (1 - f) ^ 3
+    pitch, distance = pitch + INTRO_PITCH * (1 - f), distance * (1 + (INTRO_DISTANCE - 1) * (1 - f))
+  end
   -- Controls follow the picture actually on screen, including while it turns
   -- or swings, so "forward" always means up the screen.
   local yaw = self.yaw + self.offset
   view.yaw = yaw
-  local ex, ey, ez = view.eye(tx, view.TARGET_HEIGHT, tz, yaw, self.pitch, self.distance)
+  local ex, ey, ez = view.eye(tx, view.TARGET_HEIGHT, tz, yaw, pitch, distance)
   local w, h = window.get_size()
   local aspect = (h > 0) and (w / h) or (16 / 9)
   local view_matrix = vmath.matrix4_look_at(vmath.vector3(ex, ey, ez), vmath.vector3(tx, view.TARGET_HEIGHT, tz), UP)

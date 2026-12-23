@@ -29,7 +29,7 @@ function on_message(self, message_id, message)
   if message_id == MSG_PROGRESS then
     rebuild(self, message)
   elseif message_id == MSG_DAYLIGHT then
-    go.set("#mesh", "tint", vmath.vector4(message.tint[1], message.tint[2], message.tint[3], 1))
+    go.set("#mesh", "tint", vmath.vector4(message.tint[1], message.tint[2], message.tint[3], message.glow or 0))
     go.set("#mesh", "haze", vmath.vector4(message.haze[1], message.haze[2], message.haze[3], 1))
     msg.post("@render:", "clear_color", { color = vmath.vector4(message.haze[1], message.haze[2], message.haze[3], 1) })
   end

@@ -207,6 +207,99 @@ function M.gable(b, cx, cz, sx, sz, y0, height, color, axis, end_color)
   end
 end
 
+-- Gable roof laid in courses: like M.gable, with alternating bands of tile so
+-- a large roof does not read as one flat plane.
+function M.tiled_gable(b, cx, cz, sx, sz, y0, height, color, axis, end_color, courses)
+  local along, across = axis == "z" and sz / 2 or sx / 2, axis == "z" and sx / 2 or sz / 2
+  local dark = { color[1] * 0.92, color[2] * 0.92, color[3] * 0.92, 1 }
+  courses = courses or 7
+  local len = math.sqrt(across * across + height * height)
+  local ny, na = across / len, height / len
+  local function at(u, side, t) -- u along the ridge, t from eave (0) to ridge (1)
+    local a, y = side * across * (1 - t), y0 + height * t
+    if axis == "z" then return { cx + a, y, cz + u } end
+    return { cx + u, y, cz + a }
+  end
+  for _, side in ipairs({ -1, 1 }) do
+    for i = 0, courses - 1 do
+      local t0, t1 = i / courses, (i + 1) / courses
+      M.quad(b, at(-along, side, t0), at(along, side, t0), at(along, side, t1), at(-along, side, t1),
+        axis == "z" and side * na or 0, ny, axis == "z" and 0 or side * na, i % 2 == 0 and dark or color)
+    end
+  end
+  for _, u in ipairs({ -along, along }) do
+    local s = u < 0 and -1 or 1
+    M.triangle(b, at(u, -1, 0), at(u, 1, 0), at(u, 1, 1), axis == "z" and 0 or s, 0, axis == "z" and s or 0, end_color or color)
+  end
+end
+
+-- Four walls whose colour deepens towards the ground, where less light reaches.
+function M.walls(b, cx, cz, sx, sz, y0, y1, color, foot)
+  local hx, hz = sx / 2, sz / 2
+  local low = { color[1] * foot, color[2] * foot, color[3] * (foot + 0.04), 1 }
+  local mid = y0 + math.min(2.4, (y1 - y0) * 0.5)
+  for _, f in ipairs({ { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } }) do
+    local nx, nz = f[1], f[2]
+    local function at(s, y)
+      if nx ~= 0 then return { cx + nx * hx, y, cz + s * hz } end
+      return { cx + s * hx, y, cz + nz * hz }
+    end
+    local r0, g0, b0 = M.shade(low, nx, 0, nz)
+    local r1, g1, b1 = M.shade(color, nx, 0, nz)
+    local a, c, d, e = at(-1, y0), at(1, y0), at(1, mid), at(-1, mid)
+    -- winding: counter-clockwise from outside
+    if (nx > 0) or (nz < 0) then a, c, d, e = c, a, e, d end
+    push(b, a[1], a[2], a[3], r0, g0, b0, 1); push(b, c[1], c[2], c[3], r0, g0, b0, 1); push(b, d[1], d[2], d[3], r1, g1, b1, 1)
+    push(b, a[1], a[2], a[3], r0, g0, b0, 1); push(b, d[1], d[2], d[3], r1, g1, b1, 1); push(b, e[1], e[2], e[3], r1, g1, b1, 1)
+    M.quad(b, at(-1, mid), at(1, mid), at(1, y1), at(-1, y1), nx, 0, nz, color)
+  end
+end
+
+-- Rounded solid: rings { height, radius_x, radius_z, offset_z } stacked along
+-- the local y axis, shaded smoothly around so few sides still look round.
+-- (ox, oy, oz) is the origin and `rot` its orientation.
+function M.lathe(b, ox, oy, oz, rot, rings, sides, color)
+  local pts = {}
+  for r, ring in ipairs(rings) do
+    local prev, nxt = rings[math.max(1, r - 1)], rings[math.min(#rings, r + 1)]
+    local dy, dr = nxt[1] - prev[1], (nxt[2] + nxt[3]) - (prev[2] + prev[3])
+    local slope = math.abs(dy) > 1e-6 and -dr / 2 / dy or 0 -- >0 faces up
+    pts[r] = {}
+    for i = 0, sides do
+      local a = i / sides * math.pi * 2
+      local ca, sa = math.cos(a), math.sin(a)
+      local x, y, z = M.apply(rot, ca * ring[2], ring[1], sa * ring[3] + (ring[4] or 0))
+      local n = math.sqrt(1 + slope * slope)
+      local nx, ny, nz = M.apply(rot, ca / n, slope / n, sa / n)
+      local cr, cg, cb = M.shade(color, nx, ny, nz)
+      pts[r][i] = { ox + x, oy + y, oz + z, cr, cg, cb }
+    end
+  end
+  local down = rings[2][1] < rings[1][1]
+  local function tri(p, q, s)
+    push(b, p[1], p[2], p[3], p[4], p[5], p[6], 1)
+    push(b, q[1], q[2], q[3], q[4], q[5], q[6], 1)
+    push(b, s[1], s[2], s[3], s[4], s[5], s[6], 1)
+  end
+  for r = 1, #rings - 1 do
+    local closed_lo, closed_hi = rings[r][2] == 0, rings[r + 1][2] == 0
+    for i = 0, sides - 1 do
+      local a, c, d, e = pts[r][i], pts[r][i + 1], pts[r + 1][i + 1], pts[r + 1][i]
+      if down then a, c, d, e = c, a, e, d end
+      if not closed_lo then tri(a, d, c) end
+      if not closed_hi then tri(a, e, d) end
+    end
+  end
+end
+
+-- Flat convex polygon facing up, from { x, z } points in order.
+function M.polygon(b, points, y, color)
+  for i = 2, #points - 1 do
+    local p, q, r = points[1], points[i], points[i + 1]
+    M.triangle(b, { p[1], y, p[2] }, { q[1], y, q[2] }, { r[1], y, r[2] }, 0, 1, 0, color)
+  end
+end
+
 -- Thin rectangle standing on a building face (window, door, sign). `face` is
 -- "+x", "-x", "+z" or "-z"; u runs along the face, v is height.
 function M.panel(b, face, plane, u, v, w, h, color, offset)
