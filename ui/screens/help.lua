@@ -8,10 +8,11 @@ local LINES = {
   "CAMERA  Q and E turn the view. Mouse wheel or + / - zoom.",
   "BUILDINGS  Walk to a door and press Enter or F, or click its sign.",
   "MENUS  Number keys 1-5 or the bar below. Tab or arrow keys move focus, Enter selects (with nothing selected, Enter presses the main purple button), Esc goes back, and Esc on the campus opens this menu.",
-  "",
+  "PRACTICE  Esc on the campus, then Practice: three guided days that never touch your real semester.",
   "THE GAME  A made-up student plans a whole semester (Schedule), locks the timetable, then lives it (Activities). " ..
     "Press Start and time runs to the next point that needs you. Performance shows how it went. Everything is fiction.",
   "Estimates are your skill to practise: you are compared with what really happens. Contingency time absorbs overruns.",
+  "Buildings offer small activities in your free time: friends, feedback, a mock interview. They are never scored.",
   "All game numbers are illustrative. Your game is saved only in this browser.",
 }
 

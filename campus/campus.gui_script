@@ -529,6 +529,7 @@ local function panel(self)
   ui:button(x + w / 2 - 70, theme.PANEL_TOP - 28, 120, 36, #self.stack > 0 and "Back (Esc)" or "Close (Esc)",
     function() back(self) end, { id = "close", style = "secondary", font = "small" })
   module.build(ui, self.ctx, self.args)
+  ui:focus_last("close") -- Tab reaches the choices before the way out
 end
 
 -- One card above the navigation bar: the practice guide, or the offer of it.

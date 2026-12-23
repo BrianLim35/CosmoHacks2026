@@ -165,6 +165,12 @@ function M:find(id)
   return nil
 end
 
+-- Sends one item to the end of the keyboard order.
+function M:focus_last(id)
+  local item, index = self:find(id)
+  if item then table.insert(self.items, table.remove(self.items, index)) end
+end
+
 function M:focused()
   if not self.focus_id then return nil end
   return (self:find(self.focus_id))

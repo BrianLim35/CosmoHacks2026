@@ -1,5 +1,9 @@
 # How to play a semester
 
+## Practice first
+
+A new player is offered a **practice semester**: three days with a guide that points at the next thing to press, from the Atlas Board to the results. **Skip** closes it for good; **Esc** on the campus, then **Practice semester**, opens it again. Practice is kept apart from your real semester, history and results, and can be left at any time.
+
 ## 1. Plan (Schedule, key 2)
 
 **Estimates.** Choose each task and set how many hours of focused work you think it needs. The game shows a typical range. The real effort is hidden, is different for each new student, and is only revealed in the results. Your estimate is your guess; it is never changed afterwards.
@@ -44,6 +48,8 @@ Each answer covers exactly the time it names. "Use contingency time until 15:00"
 **Contingency** only exists at the time you put it in the timetable, and unused contingency does not carry over. If you are in a contingency or free block, use a **Work on** button, or skip it.
 
 **Events** are not scheduled by you. From day 2 the game may roll one on any day (never two days in a row, at most five a semester, and many days are quiet). Invitations can be declined. Disruptions cannot, and the time they take is not counted against your plan. Under each option you see what it costs now and what it adds: a shift tomorrow, new work and its due day, a moved deadline, more or less stress.
+
+**Campus activities.** In free time, buildings offer something small to do: friends at the Student Centre or the Recreation Centre, feedback and polishing at the Library, a question for the lecturer, a CV check or mock interview at the Career Centre, coffee, or cooking. Open **On campus now** in Activities, or walk in. They take real time on the clock, lower stress or help a task, and people remember earlier visits. They are never scored. Each student also has a **hope** for the semester (grades, career or balance), and the results say how it went under **Moments**.
 
 ## 3. Learn from it (Performance, key 4)
 
