@@ -12,6 +12,7 @@ local movement = require "campus.movement"
 local labels = require "campus.labels"
 local storage = require "save.storage"
 local tab_guard = require "save.tab_guard"
+local quick_input = require "ui.quick_input"
 local story_sim = require "story.sim"
 local clock = require "story.clock"
 local moments = require "story.moments"
@@ -790,6 +791,7 @@ function init(self)
   self.stack = {}
   local notice
   tab_guard.claim()
+  quick_input.start()
   self.data, notice = storage.load(story_sim.sanitize)
   shared.settings.reduced_motion = self.data.settings.reduced_motion
   self.ctx = context(self)

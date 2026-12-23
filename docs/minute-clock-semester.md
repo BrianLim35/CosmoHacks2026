@@ -72,6 +72,8 @@ Everything is fiction. Nothing measures the player's real life or mental health.
 * An ordinary night takes 0.5 off, down to 2; after a day with under 2 hours of load
   it takes 1 off. Recreation and time with people lower it during the day.
 * After three busy days in a row with no rest, each further one adds 0.5.
+* A rest day is one with recreation, a break taken after some work, or at least an hour of
+  reserved free time really left free. A break before any work changes nothing.
 
 `pace` is 100% unless the student has worked 3 hours without a break, worked 6 hours
 today, or has stress above 6.5. Each takes 15% off, and never more than two count. The

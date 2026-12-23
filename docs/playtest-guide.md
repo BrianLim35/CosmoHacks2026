@@ -38,6 +38,10 @@ Write the minute, what they did, and their own words. Tick what happens without 
 | Opens Compare or Lessons | |
 | Starts a second semester without being asked | |
 
+| Presses Follow again after it warns about a deadline, or works on it | |
+| Notices when something the student hopes for is open on campus | |
+| Doubts a number, or finds two that disagree (which?) | |
+
 Also note every place where they sigh, misread, press the wrong thing, or press without reading.
 
 ## Questions afterwards (5 minutes)

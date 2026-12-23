@@ -286,4 +286,15 @@ suite:test("the comparison fits even when a heavy semester was left undone", fun
   end
 end)
 
+suite:test("the page script for quick presses is whole and needs a browser to run", function()
+  local quick = require "ui.quick_input"
+  quick.start() -- outside a browser it does nothing
+  local depth = { ["("] = 0, ["{"] = 0 }
+  for c in quick.SETUP:gmatch("[(){}]") do
+    if c == "(" or c == "{" then depth[c] = depth[c] + 1 else depth[c == ")" and "(" or "{"] = depth[c == ")" and "(" or "{"] - 1 end
+  end
+  check.equal(depth["("], 0)
+  check.equal(depth["{"], 0)
+end)
+
 return suite:run()
