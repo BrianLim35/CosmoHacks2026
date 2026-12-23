@@ -12,9 +12,12 @@ A protocol for watching someone play, not a record of completed tests. Ask for v
    - whether they add contingency or free time, and why;
    - what they do at the first "Scheduled time used up" or "Past your estimate" question;
    - how they react to the first event, and whether they tell invitations from disruptions;
-   - whether they read the weekly review and the results.
+   - whether they read the weekly review and the results;
+   - whether they find **Follow the plan**, and whether they read its summary or click past it;
+   - whether a second semester (different assignments) feels new or repetitive.
 4. If they get stuck for over a minute, give the smallest possible hint and record it.
-5. Let them finish at least week 1. Skipping days with **End the day early** is allowed; note it.
+5. Let them finish at least week 1. Skipping days with **End the day early** is allowed; note it. A full semester with **Follow the plan** takes about 10-15 minutes.
+6. Between players, use **Profile > New student** or a fresh private window. Restarting keeps the previous attempt in Performance as unfinished, so a private window is cleaner.
 
 ## Questions afterwards
 

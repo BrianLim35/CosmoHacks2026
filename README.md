@@ -8,7 +8,7 @@ Everything in the game is fiction and all numbers are illustrative. It never rea
 
 - **Editor:** open `game.project` in [Defold](https://defold.com/) 1.14.2 and choose **Project > Build HTML5** (or **Project > Build** for desktop).
 - **Command line:** `bash scripts/build_html5.sh` builds a release bundle into `dist/html5/` with Defold's `bob.jar` (JDK 25 needed; set `BOB` and `JAVA` if they are not on the default paths; `VARIANT=debug` for a debug build). Serve it over HTTP, for example `python -m http.server -d "dist/html5/TheOpportunityAtlas"`, and open the address. Defold's [HTML5 manual](https://defold.com/manuals/html5/) explains why opening `index.html` directly does not work.
-- **Tests:** `python -m pip install -r tests/requirements.txt`, then `python tests/run_tests.py`. Every test runs under Lua 5.1 and LuaJIT 2.1. `python tests/run_balance.py 1 100` compares fifteen kinds of student over the same seeds.
+- **Tests:** `python -m pip install -r tests/requirements.txt`, then `python tests/run_tests.py`. Every test runs under Lua 5.1 and LuaJIT 2.1. `python tests/run_balance.py 1 100` compares twenty kinds of student and plan over the same seeds.
 
 The game saves in the browser (IndexedDB). A private window starts fresh.
 
@@ -20,16 +20,17 @@ The game saves in the browser (IndexedDB). A private window starts fresh.
 | Q / E, mouse wheel | Turn and zoom the view |
 | F or Enter at a door, or click a sign | Enter a building |
 | 1-5 | Campus, Schedule, Activities, Performance, Profile |
-| Tab / arrows, Enter | Move between buttons and press them |
+| Tab / arrows, Enter | Move between buttons and press them; Enter alone presses the panel's main button |
 | Esc | Back; on the campus, the pause menu |
 
 1. **Create a student** (Activities, or the Atlas Board). Course load, job, commute and family duties decide the fixed commitments.
 2. **Estimate** each task. The game shows a typical range; the real effort is hidden and differs from it.
 3. **Build the timetable** (Schedule): pick a day, an activity, a start time and a length, then add it. **Quick plan** makes a starting point. Add **Contingency** blocks (spare time for work that runs long) and **Free time**.
 4. **Review and lock.** Warnings never block you. Once locked, the timetable never changes.
-5. **Live it** (Activities). **Start** runs time to the next point that needs you. When work runs past its planned time, the game stops and asks: use contingency or free time, give up another planned activity, keep going in unplanned time, or stop. Every choice ends exactly where it says.
+5. **Live it** (Activities). **Start** runs time to the next point that needs you; **Follow the plan** keeps going until something needs you. When work runs past its planned time, the game stops and asks: use contingency or free time, give up another planned activity, keep going in unplanned time, or stop. Every choice ends exactly where it says.
 6. **Events** happen by chance from day 2: invitations you can decline, and disruptions you cannot. Each option says what it costs now and what it adds later.
 7. **Weekly reviews** on days 7 and 14, then **semester results**: eight scores, your estimates against what each task needed, and ranked lessons that appear when you plan the next semester.
+8. **Next semester** brings different assignments and dates. **Restart semester** and **New student** (Profile) ask before leaving a semester in progress and keep it in the history as unfinished.
 
 See [how to use](docs/how-to-use.md) for a fuller guide, [minute-clock semester](docs/minute-clock-semester.md) for the exact rules, and the [playtest guide](docs/playtest-guide.md).
 
@@ -59,7 +60,7 @@ ProtoFlow and Doriax are not in the game because this scenario needs neither har
 
 ## Submission status
 
-The [official rules](https://cosmohacks.devpost.com/) require a public GitHub repository, a two-to-three-minute video naming the entrant's division at its start, a Devpost explanation, original work in the build window, and AI disclosure. This repo is not yet a complete submission. The entrant must confirm the correct division; it cannot be inferred from the game's fictional user.
+The [official rules](https://cosmohacks.devpost.com/) require a public GitHub repository, a two-to-three-minute video naming the entrant's division at its start, a Devpost explanation, original work in the build window, and AI disclosure. This repo is not yet a complete submission. The entrant must confirm the correct division; it cannot be inferred from the game's fictional user. See the [submission checklist](docs/submission-checklist.md) (with a draft AI disclosure) and the [demo script](docs/demo-script.md).
 
 ## Reference inspiration
 
