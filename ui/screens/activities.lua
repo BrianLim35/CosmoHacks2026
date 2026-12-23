@@ -114,6 +114,10 @@ function M.build(ui, ctx, args)
   local place = view.place and locations.get(view.place)
   local objective = view.objective and ("Now: " .. view.objective .. (place and (" (" .. place.name .. ")") or ""))
     or "Now: nothing scheduled"
+  -- reserved time is only useful if the player knows how to use it
+  local RESERVED = { ["Contingency time"] = " - spare time for work that ran long. Use a Work on button below, or skip it.",
+    ["Free time"] = " - yours to rest, or to catch up with a Work on button below." }
+  if RESERVED[view.objective] and #sim.open_tasks(story) > 0 then objective = objective .. RESERVED[view.objective] end
   y = y - layout.label(ui, y, objective, { color = theme.story }) - 2
   if view.next_commitment then
     local n = view.next_commitment

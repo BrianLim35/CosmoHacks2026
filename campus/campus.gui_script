@@ -158,8 +158,8 @@ local function refresh_campus(self)
   elseif story.phase == "finished" then
     self.guide = "Semester over: press 4 for results."
   elseif story.decision then
-    self.badges.board, self.goal_place = "! decision", "board"
-    self.guide = "A decision is waiting: press 3."
+    -- decisions live in the Activities panel, not at a building
+    self.guide = "A decision is waiting in Activities: press 3."
   else
     local v = story_sim.view(story)
     local act = v.action
