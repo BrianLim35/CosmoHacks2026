@@ -37,7 +37,7 @@ Scoring weights did not change, and returning gives no bonus.
 
 - Total estimate error falls from about 40% to 16% for a low guesser.
 - For a student who only follows the plan, missed deadlines fall from 3.2 a semester to 0.8 (low guesser).
-- Copying last semester's figures also helps, and for one group it beats the advice: low guessers who only press Follow score 91.4 by copying against 88.4, because the old advice about large reserves protects someone who never works outside the plan.
+- Copying last semester's figures also helps, and in one case it beats the advice: low guessers who only press Follow score 91.4 by copying, against 88.4. The old advice also made them reserve about nine hours, which protects someone who never works outside the plan.
 
 A test in `tests/balance_test.lua` keeps this true in later versions.
 
