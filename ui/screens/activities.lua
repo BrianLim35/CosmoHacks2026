@@ -184,7 +184,7 @@ function M.build(ui, ctx, args)
   y = y - layout.label(ui, y, objective, { color = theme.story }) - 2
   local pace, why = sim.pace(story)
   if pace < 100 and act.id ~= "sleep" then
-    y = y - layout.label(ui, y, "Tired: work goes " .. (100 - pace) .. "% slower. " .. TIRED[why[1]], { font = "small", color = theme.red }) - 2
+    y = y - layout.label(ui, y, "Tired: work goes " .. (100 - pace) .. "% slower. " .. (#why > 1 and why[1] == "stretch" and "Half an hour's break helps with part of that." or TIRED[why[1]]), { font = "small", color = theme.red }) - 2
   end
   if view.next_commitment then
     local n = view.next_commitment
