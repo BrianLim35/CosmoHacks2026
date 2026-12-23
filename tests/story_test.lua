@@ -8,6 +8,7 @@ local profile = require "story.profile"
 local clock = require "story.clock"
 local timetable = require "story.timetable"
 local evaluate = require "story.evaluate"
+local text = require "ui.story_text"
 local schema = require "save.schema"
 
 local suite = check.suite()
@@ -1426,6 +1427,64 @@ suite:test("an unfinished semester in the history survives a save round trip", f
   check.equal(#back.story_history, 1, "entries that are not records are dropped, not crashed on")
   check.truthy(back.story_history[1].unfinished)
   check.equal(back.story_history[1].day, 3)
+end)
+
+suite:test("follow the plan runs the timetable until a decision, and never past the end of the day", function()
+  local s = planning({ load = "standard" })
+  slot(s, "problem_set", 1, t(13), t(14, 30))
+  slot(s, "buffer", 1, t(14, 30), t(15))
+  slot(s, "exercise", 1, t(18), t(19))
+  lock(s, 1)
+  for _, task in ipairs(s.tasks) do if task.key == "problem_set" then task.need = 600 end end
+  s.need.problem_set = 600
+  local res = assert(sim.follow(s))
+  check.equal(s.minute, t(14, 30), "stops when the planned time runs out")
+  check.truthy(s.decision, "the overrun question waits for the player")
+  check.equal(res.from, t(7))
+  local said = text.describe_last(s)
+  check.contains(said, "Followed the plan 07:00-14:30")
+  check.contains(said, "Lecture")
+  assert(sim.decide(s, "stop"))
+  -- quiet rest of the day: exercise, then the day ends without crossing midnight
+  -- (problem set is due day 3, so nothing is falling behind yet)
+  assert(sim.follow(s))
+  check.equal(s.day, 1)
+  check.equal(sim.view(s).action.id, "sleep")
+  check.equal(s.exec.rested and true, true)
+end)
+
+suite:test("follow the plan stops at reserved time when work is falling behind", function()
+  local s = planning({ load = "standard" })
+  slot(s, "problem_set", 3, t(13), t(14))
+  slot(s, "buffer", 3, t(16), t(17))
+  lock(s, 3)
+  for _, task in ipairs(s.tasks) do if task.key == "problem_set" then task.need = 600 end end
+  s.need.problem_set = 600
+  assert(sim.follow(s))
+  check.equal(s.minute, t(11, 30), "due today: the open time after the lecture is worth a look too")
+  assert(sim.follow(s))
+  check.equal(s.minute, t(14))
+  assert(sim.decide(s, "stop"))
+  assert(sim.follow(s))
+  check.equal(s.minute, t(16), "due today and unfinished: the contingency block is worth a look")
+  check.equal(sim.view(s).objective, "Contingency time")
+end)
+
+suite:test("finishing a task says how the estimate compared and whether it was on time", function()
+  local s = planning({ load = "standard" })
+  slot(s, "problem_set", 1, t(13), t(17))
+  lock(s, 1)
+  for _, task in ipairs(s.tasks) do if task.key == "problem_set" then task.need = 200 end end
+  s.need.problem_set = 200
+  assert(sim.follow(s))
+  check.equal(sim.decision_info(s).title, "Past your estimate, and time for a break", "one question, not two")
+  assert(sim.decide(s, "rest"))
+  check.equal(s.minute, t(16) + sim.BREAK_MINUTES)
+  assert(sim.work(s, "problem_set"))
+  check.equal(s.decision, nil, "the estimate is not asked about again after the break")
+  local said = text.describe_last(s)
+  check.contains(said, "finished Problem set (on time): 3 h 20 min in all, 20 min more than you estimated.")
+  check.equal(s.minute, t(16, 20) + sim.BREAK_MINUTES)
 end)
 
 return suite:run()
