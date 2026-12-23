@@ -9,6 +9,7 @@ local evaluate = require "story.evaluate"
 local compare = require "story.compare"
 local calendar = require "ui.calendar"
 local moments = require "story.moments"
+local charts = require "ui.charts"
 
 local M = {}
 
@@ -27,8 +28,8 @@ local function bar(ui, x, y, w, score)
   end
 end
 
-local function back_row(ui, ctx, args, view)
-  layout.row(ui, layout.BOTTOM + 10, 40, {
+local function back_row(ui, ctx, args, view, y)
+  layout.footer(ui, y, 40, {
     { label = "Back", id = "perf:back", style = "secondary", run = function() args.view = view or nil; args.week = nil; args.page = 0; ctx.render() end },
   })
 end
@@ -55,13 +56,15 @@ local function progress_view(ui, ctx, story, args)
   for _, t in ipairs(story.tasks) do
     local status = t.status == "done" and ("done day " .. t.finished_day .. (evaluate.met_deadline(t) and "" or ", late"))
       or (t.status == "overdue" and "overdue" or ("due day " .. t.due))
-    y = y - layout.label(ui, y, t.title .. ": " .. clock.hm(t.done) .. " worked, estimated " .. clock.hm(t.estimate) ..
-      ", " .. status, { font = "small", color = t.status == "overdue" and theme.red or nil }) - 3
+    y = y - layout.label(ui, y, t.title .. ": " .. clock.hm(t.done) .. " of " .. clock.hm(t.estimate) ..
+      ", " .. status, { font = "small", color = t.status == "overdue" and theme.red or nil }) - 2
+    y = charts.progress(ui, y, t.done, t.estimate, t.status == "done" and theme.green or calendar.color(story.baseline, t.key)) - 3
   end
-  y = y - 6
+  y = y - 2
   local t = evaluate.totals(story)
   y = y - layout.label(ui, y, "So far: planned study " .. clock.hm(t.planned) .. ", kept " .. clock.hm(t.kept) ..
-    ", contingency used " .. clock.hm(t.buffer_used) .. ".", { font = "small" }) - 6
+    ", contingency used " .. clock.hm(t.buffer_used) .. ".", { font = "small" }) - 8
+  if y > layout.BOTTOM + 150 then y = charts.days(ui, y, 56, story) - 4 end
   local entries = {}
   for week = 1, 2 do
     if story.reviews[week] then
@@ -72,29 +75,47 @@ local function progress_view(ui, ctx, story, args)
   if story.phase == "finished" then
     entries[#entries + 1] = { label = "Results", id = "perf:results", style = "primary", run = function() args.view = "results"; ctx.render() end }
   end
-  if #entries > 0 then layout.row(ui, layout.BOTTOM + 10, 40, entries) end
-  if not ctx.practice() then history(ui, ctx, y) end
+  if not ctx.practice() and y > layout.BOTTOM + 110 then y = history(ui, ctx, y) end
+  if #entries > 0 then layout.footer(ui, y, 40, entries) end
 end
 
 local function review_view(ui, ctx, story, args)
   local review = story.reviews[args.week or 1]
   local y = layout.TOP
   if not review then
-    layout.label(ui, y, "This review is not ready yet.", { color = theme.muted })
-    return back_row(ui, ctx, args, "progress")
+    y = y - layout.label(ui, y, "This review is not ready yet.", { color = theme.muted })
+    return back_row(ui, ctx, args, "progress", y)
   end
   y = y - layout.label(ui, y, "Feedback only. The timetable stays locked; use this in your next plan.",
     { font = "small", color = theme.story }) - 8
   for _, line in ipairs(review.lines) do y = y - layout.label(ui, y, line, { font = "small" }) - 4 end
   y = y - 6
-  for _, line in ipairs(review.insights) do y = y - layout.label(ui, y, "- " .. line, { color = theme.story }) - 4 end
-  back_row(ui, ctx, args, "progress")
+  for _, line in ipairs(review.insights) do
+    -- a busy week has more to say than fits: the most important comes first
+    if y < layout.BOTTOM + 78 then break end
+    y = y - layout.label(ui, y, "- " .. line, { font = "small", color = theme.story }) - 4
+  end
+  if y > layout.BOTTOM + 140 then y = charts.days(ui, y - 4, 60, story) end
+  back_row(ui, ctx, args, "progress", y)
+end
+
+-- The score in words.
+function M.verdict(score)
+  return score >= 90 and "It held up." or (score >= 75 and "Mostly sound." or (score >= 55 and "Some of it held." or "It did not fit the work."))
 end
 
 local function results_view(ui, ctx, story, args)
   local r = story.result
-  local y = layout.TOP + 6
-  y = y - layout.label(ui, y, "Your original plan: " .. r.overall .. " / 100", { font = "head", color = theme.story }) - 10
+  local y = layout.TOP + 8
+  local before = story.previous and story.previous.overall
+  local change = before and r.overall - before
+  ui:text(layout.LEFT, y - 16, tostring(r.overall), { pivot = gui.PIVOT_W, font = "title", color = theme.story })
+  local beside = layout.LEFT + #tostring(r.overall) * theme.char_width.title + 14
+  ui:text(beside, y - 7, "of 100 for your original plan", { pivot = gui.PIVOT_W, font = "small" })
+  ui:text(beside, y - 26, M.verdict(r.overall) .. (change and (change > 0 and " " .. change .. " more than last time." or
+    (change < 0 and " " .. -change .. " less than last time." or " The same as last time.")) or ""),
+    { pivot = gui.PIVOT_W, font = "small", color = change and change > 0 and theme.green or theme.muted })
+  y = y - 50
   local worst
   for _, m in ipairs(r.metrics) do if m.cost and m.cost >= 1 and (not worst or m.cost > worst.cost) then worst = m end end
   if worst then
@@ -128,9 +149,9 @@ local function results_view(ui, ctx, story, args)
   -- what the numbers leave out
   local best = moments.highlights(story)
   if #best > 0 and y > layout.BOTTOM + 70 then
-    layout.label(ui, y - 4, best[1], { font = "small", color = theme.green })
+    y = y - 4 - layout.label(ui, y - 4, best[1], { font = "small", color = theme.green })
   end
-  layout.row(ui, layout.BOTTOM + 10, 40, {
+  layout.footer(ui, y, 40, {
     { label = "Moments", id = "perf:moments", style = "secondary", weight = 0.72, font = "small", run = function() args.view = "moments"; ctx.render() end },
     { label = "Details", id = "perf:details", style = "secondary", weight = 0.72, font = "small", run = function() args.view = "scores"; args.page = 0; ctx.render() end },
     { label = "Compare", id = "perf:tasks", style = "secondary", weight = 0.72, font = "small", run = function() args.view = "tasks"; ctx.render() end },
@@ -151,10 +172,11 @@ local function scores_view(ui, ctx, story, args)
     y = y - layout.label(ui, y, m.summary, { font = "small" }) - 3
     -- the estimates have a picture of their own under Compare
     for _, note in ipairs(m.id ~= "estimation" and m.notes or {}) do y = y - layout.label(ui, y, "- " .. note, { font = "small", color = theme.muted }) - 1 end
+    if m.id == "sustainability" and y > layout.BOTTOM + 150 then y = charts.days(ui, y - 2, 50, story) end
     y = y - 6
   end
   local pages = math.ceil(#r.metrics / per)
-  layout.row(ui, layout.BOTTOM + 10, 40, {
+  layout.footer(ui, y, 40, {
     { label = "Back", id = "perf:back", style = "secondary", weight = 0.6, run = function() args.view = "results"; ctx.render() end },
     { label = "More (" .. (args.page + 1) .. "/" .. pages .. ")", id = "perf:more", style = "story", run = function()
       args.page = (args.page + 1) % pages; ctx.render() end },
@@ -186,9 +208,9 @@ local function tasks_view(ui, ctx, story, args)
   -- a heavy semester fills the panel: the notes give way before the button does
   local room = layout.BOTTOM + 32
   if y - 19 > room then y = y - layout.label(ui, y, "Bar: time needed. Dark mark: your guess.", { font = "small", color = theme.muted }) - 2 end
-  if y - 38 > room then layout.label(ui, y, "Contingency used " .. clock.hm(r.pools.buffer_used) .. " of " .. clock.hm(r.pools.buffer_planned) ..
+  if y - 38 > room then y = y - layout.label(ui, y, "Contingency used " .. clock.hm(r.pools.buffer_used) .. " of " .. clock.hm(r.pools.buffer_planned) ..
     ". Study outside the plan " .. clock.hm(r.pools.unplanned or 0) .. ".", { font = "small" }) end
-  back_row(ui, ctx, args, "results")
+  back_row(ui, ctx, args, "results", y)
 end
 
 -- The semester as the student will remember it. Not scored.
@@ -210,7 +232,7 @@ local function moments_view(ui, ctx, story, args)
   if not moments.hope(story).reached then
     y = y - layout.label(ui, y, "Next semester brings different assignments, and another chance at this hope.", { font = "small" })
   end
-  back_row(ui, ctx, args, "results")
+  back_row(ui, ctx, args, "results", y)
 end
 
 local function lessons_view(ui, ctx, story, args)
@@ -219,7 +241,7 @@ local function lessons_view(ui, ctx, story, args)
   y = y - layout.label(ui, y, "Lessons from what you did", { font = "head", color = theme.story }) - 6
   for _, line in ipairs(r.lessons) do y = y - layout.label(ui, y, "- " .. line, { font = "small" }) - 5 end
   local earlier = story.previous and story.previous.measures
-  layout.row(ui, layout.BOTTOM + 10, 40, {
+  layout.footer(ui, y, 40, {
     { label = "Back", id = "perf:back", style = "secondary", weight = 0.6, run = function() args.view = "results"; ctx.render() end },
     earlier and { label = "Since last time", id = "perf:since", style = "story", font = "small", run = function() args.view = "since"; ctx.render() end } or { gap = true, weight = 0.01 },
     r.final_week and { label = "The final week", id = "perf:final", style = "secondary", run = function() args.view = "final"; ctx.render() end } or nil,
@@ -232,8 +254,8 @@ local function since_view(ui, ctx, story, args)
   local before, now = story.previous and story.previous.measures, compare.measures(story)
   y = y - layout.label(ui, y, "Since last semester", { font = "head", color = theme.story }) - 6
   if not before then
-    layout.label(ui, y, "There is no earlier semester to compare with.", { font = "small" })
-    return back_row(ui, ctx, args, "lessons")
+    y = y - layout.label(ui, y, "There is no earlier semester to compare with.", { font = "small" })
+    return back_row(ui, ctx, args, "lessons", y)
   end
   ui:text(layout.LEFT + 285, y - 8, "before", { pivot = gui.PIVOT_E, font = "small", color = theme.muted })
   ui:text(layout.LEFT + 370, y - 8, "now", { pivot = gui.PIVOT_E, font = "small", color = theme.muted })
@@ -252,9 +274,9 @@ local function since_view(ui, ctx, story, args)
     y = y - layout.label(ui, y, "What you took into this semester:", { font = "small", color = theme.story }) - 2
     y = y - layout.label(ui, y, first, { font = "small" }) - 8
   end
-  layout.label(ui, y, "The assignments were different, so small changes may be luck. Look for the same direction over several semesters.",
+  y = y - layout.label(ui, y, "The assignments were different, so small changes may be luck. Look for the same direction over several semesters.",
     { font = "small", color = theme.muted })
-  back_row(ui, ctx, args, "lessons")
+  back_row(ui, ctx, args, "lessons", y)
 end
 
 local function final_view(ui, ctx, story, args)
@@ -263,7 +285,7 @@ local function final_view(ui, ctx, story, args)
   for _, line in ipairs(story.result.final_week and story.result.final_week.lines or {}) do
     y = y - layout.label(ui, y, line, { font = "small" }) - 4
   end
-  back_row(ui, ctx, args, "lessons")
+  back_row(ui, ctx, args, "lessons", y)
 end
 
 function M.build(ui, ctx, args)

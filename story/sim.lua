@@ -955,7 +955,7 @@ local function consequences(state, o)
   end
   if o.stress and o.stress > 0 then parts[#parts + 1] = "raises stress"
   elseif o.stress and o.stress < 0 then parts[#parts + 1] = o.stress <= -1.5 and "lowers stress a lot" or "lowers stress" end
-  if o.note then parts[#parts + 1] = o.note:sub(1, 1):lower() .. o.note:sub(2) end
+  if o.note then parts[#parts + 1] = o.note:find("^Jordan") and o.note or o.note:sub(1, 1):lower() .. o.note:sub(2) end
   local text = table.concat(parts, "; ")
   return text:sub(1, 1):upper() .. text:sub(2) .. "."
 end
@@ -1562,6 +1562,7 @@ function M.end_day(state, confirmed)
   if not state.late_today and state.stress > M.REST_TO then
     change_stress(state, -math.min(state.stress - M.REST_TO, load <= M.LIGHT_DAY and M.LIGHT_NIGHT or M.NIGHT))
   end
+  state.exec.settled[state.day].stress = math.floor(state.stress * 10 + 0.5) / 10
   if state.day % 7 == 0 then
     local week = state.day / 7
     state.reviews[week] = evaluate.review(state, week)

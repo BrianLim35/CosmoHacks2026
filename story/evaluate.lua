@@ -579,15 +579,16 @@ function M.review(state, week)
     "Slots not needed because work was done sooner " .. hm(sum.freed) .. ", left unused " .. hm(sum.missed) .. ". Contingency used " .. hm(sum.buffer_used) .. ", free time used for study " ..
       hm(sum.free_used) .. ". Commitments " .. sum.attended .. " of " .. sum.obligations .. ".",
   }
-  local insights, due = {}, false
+  local insights, over, due = {}, {}, false
   local function note(text) insights[#insights + 1] = text end
   for _, t in ipairs(state.tasks) do
     local item = not t.unplanned and timetable.find(state.baseline, t.key) or nil
     local estimate = item and item.estimate or t.estimate
     if t.due >= first and t.due <= last then due = true end
     if t.status == "done" and t.finished_day >= first and t.finished_day <= last then
-      lines[#lines + 1] = t.title .. ": estimated " .. hm(estimate) .. ", took " .. hm(t.need) .. ((t.helped or 0) > 0 and " with help." or ".")
-      if t.need >= estimate + 60 then note(t.title .. " took " .. hm(t.need - estimate) .. " longer than you estimated.") end
+      lines[#lines + 1] = t.title .. ": estimated " .. hm(estimate) .. ", took " .. hm(t.need) .. ((t.helped or 0) > 0 and " with help" or "") ..
+        (t.need >= estimate + 60 and (", " .. hm(t.need - estimate) .. " over.") or ".")
+      if t.need >= estimate + 60 then over[#over + 1] = t.title .. " took " .. hm(t.need - estimate) .. " longer than you estimated." end
     elseif t.status == "overdue" and t.due >= first and t.due <= last then
       lines[#lines + 1] = t.title .. " missed its deadline (" .. hm(t.done) .. " worked)."
       table.insert(insights, 1, t.title .. " was not finished by day " .. t.due .. ".")
@@ -595,6 +596,8 @@ function M.review(state, week)
       note(t.title .. " is already past your estimate and not finished.")
     end
   end
+  if #over == 1 then note(over[1])
+  elseif #over > 1 then note(#over .. " tasks needed at least an hour more than you estimated. The rest may too.") end
   if sum.planned == 0 and (due or sum.worked > 0) then note("No study time was planned this week.") end
   if sum.unplanned_work >= 120 then note(hm(sum.unplanned_work) .. " of study happened outside your timetable.") end
   if sum.missed_obligations > 0 then note("You missed " .. sum.missed_obligations .. " fixed commitment(s).") end

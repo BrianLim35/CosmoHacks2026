@@ -11,6 +11,7 @@ local text = require "ui.story_text"
 local moments = require "story.moments"
 local tips = require "ui.tips"
 local calendar = require "ui.calendar"
+local charts = require "ui.charts"
 
 local locations = require "campus.locations"
 local M = { title = "Activities" }
@@ -19,7 +20,12 @@ local function decision_view(ui, ctx, story, args)
   local info = sim.decision_info(story)
   local y = layout.TOP
   y = y - layout.label(ui, y, info.title, { font = "head", color = info.unavoidable and theme.red or theme.story }) - 6
-  y = y - layout.label(ui, y, info.text, { font = "small" }) - 6
+  -- what somebody says stands on its own card, as it does at their door
+  if info.kind == "event" then
+    local node, h = ui:text(layout.LEFT + 12, y - 8, info.text, { pivot = gui.PIVOT_NW, width = layout.WIDTH - 24, font = "small" })
+    gui.move_below(ui:card(theme.PANEL_X, y - 8 - h / 2, layout.WIDTH, h + 18, theme.panel_alt), node)
+    y = y - h - 24
+  else y = y - layout.label(ui, y, info.text, { font = "small" }) - 6 end
   if info.room then y = y - layout.label(ui, y, info.room, { font = "small", color = theme.story }) - 6 end
   if info.note then y = y - layout.label(ui, y, info.note, { font = "small", color = theme.muted }) - 6 end
   local COSTS = { contingency = "Uses your contingency time.", ["free time"] = "Uses your reserved free time.",
@@ -61,7 +67,7 @@ local function setup_prompt(ui, ctx, story)
   -- finished
   y = y - layout.label(ui, y, "The semester is over. Your plan scored " .. story.result.overall .. " / 100.", { font = "head" }) - 8
   for _, line in ipairs(sim.summary(story)) do y = y - layout.label(ui, y, line, { font = "small" }) - 4 end
-  layout.row(ui, layout.BOTTOM + 10, 40, {
+  layout.footer(ui, y - 4, 40, {
     { label = "See the results", id = "act:results", style = "story", run = function() ctx.open_root("performance", { view = "results" }) end },
     { label = ctx.practice() and "Finish practice" or "Next semester", id = "act:next", style = "secondary",
       run = ctx.story_next_semester },
@@ -124,6 +130,7 @@ function M.build(ui, ctx, args)
   local y = layout.TOP
   layout.label(ui, y, "Day " .. story.day .. " of " .. story.days .. ", " .. view.weekday .. "  " .. view.clock,
     { font = "head" })
+  charts.stress(ui, layout.RIGHT, y - 14, story.stress)
   layout.label(ui, y - 28, story.profile.name .. ": " .. sim.band(story).label .. ", stress " ..
     string.format("%.1f", story.stress) .. "/10", { font = "small", color = theme.muted })
   local early = sim.all_work_done(story)
@@ -185,7 +192,7 @@ function M.build(ui, ctx, args)
   y = tips.show(ui, ctx, "activities", "Start does the next thing on your timetable. Follow the plan keeps going " ..
     "until a decision, a surprise or the end of the day. Menus and exploring cost no time.", y - 4)
   if story.minute >= clock.MIDNIGHT then return end -- only sleep is left
-  other_options(ui, ctx, story, view, y)
+  y = other_options(ui, ctx, story, view, y)
   local rest = content.REST.breather
   local row = { { label = rest.label .. " (" .. rest.minutes .. " min)", id = "rest:breather", style = "secondary",
     font = "small", run = function() ctx.story_rest("breather", nil) end } }
@@ -194,7 +201,7 @@ function M.build(ui, ctx, args)
     row[#row + 1] = { label = "End the day early", id = "act:end_day", style = "secondary", font = "small",
       run = function() ctx.story_end_day_request(args) end }
   end
-  layout.row(ui, layout.BOTTOM + 8, 36, row, { gap = 6 })
+  layout.footer(ui, y - 2, 36, row, { gap = 6, drop = -2 })
 end
 
 return M

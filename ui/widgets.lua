@@ -15,6 +15,12 @@ end
 function M:clear()
   for _, n in ipairs(self.nodes) do gui.delete_node(n) end
   self.nodes, self.items, self.hot, self.said = {}, {}, nil, {}
+  self.low = nil
+end
+
+-- Remembers the lowest edge drawn so far, so a panel can end where its content does.
+local function reach(self, bottom)
+  if self.low and bottom < self.low then self.low = bottom end
 end
 
 local function track(self, node)
@@ -26,6 +32,7 @@ function M:box(x, y, w, h, color, pivot)
   local n = gui.new_box_node(vmath.vector3(x, y, 0), vmath.vector3(w, h, 0))
   gui.set_color(n, color)
   if pivot then gui.set_pivot(n, pivot) end
+  reach(self, y - h / 2)
   return track(self, n)
 end
 
@@ -54,6 +61,7 @@ function M:text(x, y, value, opts)
       { width = opts.width, line_break = true, leading = 1, tracking = 0 })
     height = math.max(height, metrics.height)
   end
+  reach(self, y - (opts.pivot == gui.PIVOT_NW and height or height / 2))
   track(self, n)
   return n, height
 end
@@ -131,6 +139,15 @@ function M:item_at(x, y)
     if gui.pick_node(item.node, x, y) then return item end
   end
   return nil
+end
+
+-- A button that was just pressed answers with a short darker flash.
+function M:flash(id)
+  local item = id and self:find(id)
+  if not item or item.kind ~= "button" then return end
+  local c = item.fill
+  gui.set_color(item.node, vmath.vector4(c.x * 0.72, c.y * 0.72, c.z * 0.72, math.max(c.w, 0.9)))
+  gui.animate(item.node, "color", c, gui.EASING_OUTQUAD, 0.22)
 end
 
 -- Lights up the button under the mouse. Only colours change, nothing is rebuilt.

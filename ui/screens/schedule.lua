@@ -45,16 +45,16 @@ end
 ---------------------------------------------------------------------------
 -- What the same work took other people, as bars, with the guess drawn across
 -- them. Returns the next y.
-local function others(ui, y, item, times, color)
+local function others(ui, y, item, times, color, step)
   local most = item.estimate
   for _, e in ipairs(times) do most = math.max(most, e.minutes) end
-  local left, room, step = layout.LEFT + 62, layout.WIDTH - 62 - 96, 16
+  local left, room = layout.LEFT + 62, layout.WIDTH - 62 - 108
   local function at(m) return room * m / most end
   local top = y
   for _, e in ipairs(times) do
     ui:text(layout.LEFT, y - 8, e.name, { pivot = gui.PIVOT_W, font = "small", color = theme.muted })
-    ui:card(left + at(e.minutes) / 2, y - 8, at(e.minutes), 11, color)
-    ui:text(left + at(e.minutes) + 8, y - 8, clock.hm(e.minutes), { pivot = gui.PIVOT_W, font = "small" })
+    ui:card(left + at(e.minutes) / 2, y - 8, at(e.minutes), step - 5, color)
+    ui:text(layout.RIGHT, y - 8, clock.hm(e.minutes), { pivot = gui.PIVOT_E, font = "small" })
     y = y - step
   end
   ui:box(left + at(item.estimate), (top + y) / 2, 3, top - y + 6, theme.ink)
@@ -97,7 +97,7 @@ local function estimates_step(ui, ctx, story, args)
     local times = examples.times(story.seed, item)
     if times then
       y = y - layout.label(ui, y, "What it took five made-up students last year:", { font = "small" }) - 2
-      y = others(ui, y, item, times, calendar.color(plan, item.key))
+      y = others(ui, y, item, times, calendar.color(plan, item.key), (story.previous or not ctx.data.settings.tips_off) and 16 or 22)
     end
     local prev = story.previous and story.previous.estimates[item.key]
     if prev then
@@ -293,7 +293,7 @@ local function confirm_step(ui, ctx, story, args)
   else
     y = y - layout.label(ui, y, "Your plan has no warnings.", { font = "small", color = theme.green }) - 2
   end
-  layout.row(ui, layout.BOTTOM + 10, 40, {
+  layout.footer(ui, y - 4, 40, {
     { label = "Keep editing", id = "plan:edit", style = "secondary", run = function() args.step = "timetable"; ctx.render() end },
     { label = "Lock it and start", id = "plan:lock", style = "story", run = ctx.story_plan_confirm },
   })

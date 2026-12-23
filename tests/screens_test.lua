@@ -39,7 +39,7 @@ local function fake_ui()
     return v, h
   end
   function ui:box() self.nodes[#self.nodes + 1] = true end
-  function ui:card() self.nodes[#self.nodes + 1] = true end
+  function ui:card() self.nodes[#self.nodes + 1] = true; return true end
   function ui:field() end
   function ui:button(x, y, w, h, label, _, opts)
     local room = math.floor((w - 12) / theme.char_width[opts.font or "body"])
@@ -254,6 +254,14 @@ local function idle(s)
     else assert(sim.end_day(s, true)) end
   end
 end
+
+suite:test("help and the pause menu fit their panel", function()
+  for _, name in ipairs({ "help", "pause" }) do
+    local ui = fake_ui()
+    require("ui.screens." .. name).build(ui, ctx_for(assert(sim.new(profile.default(), 5))), {})
+    tidy(ui, name)
+  end
+end)
 
 suite:test("the comparison fits even when a heavy semester was left undone", function()
   for seed = 1, 8 do
