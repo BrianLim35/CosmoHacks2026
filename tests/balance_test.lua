@@ -39,4 +39,8 @@ suite:test("contingency helps: reserving none is worse than the quick plan's", f
   check.truthy(mean("no contingency, diligent") < mean("quick plan, diligent"))
 end)
 
+suite:test("where contingency sits matters: the same six hours help before deadlines, not after", function()
+  check.truthy(mean("6 h contingency before deadlines") > mean("6 h contingency after deadlines") + 5)
+end)
+
 return suite:run()

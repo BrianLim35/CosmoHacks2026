@@ -46,10 +46,10 @@ Reviews appear after days 7 and 14. The results compare your **original** plan w
 |---|---|
 | Estimation accuracy | How close were your estimates, for the work you attempted? |
 | Planning coverage | Did the timetable hold the time you estimated, before each deadline? |
-| Following the plan | Did the work happen in its planned time? |
+| Following the plan | Did the work happen in its planned time? With no study planned, work done anyway scores 0 here. |
 | Work completed | Was the work finished on time? Priority work counts double. |
 | Commitments attended | Did you turn up to classes and shifts? |
-| Contingency time | Did you reserve enough for the overruns that happened? |
+| Contingency time | Did you reserve enough for the overruns, where it could help (before deadlines, after the work began)? Far more than needed eases the score down. |
 | Sustainable workload | Late nights, very long days, skipped breaks, rest, for the share of work you did |
 | Handling surprises | How well did you respond? |
 
