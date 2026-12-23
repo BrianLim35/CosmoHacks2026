@@ -36,8 +36,9 @@ local function history(ui, ctx, y)
   y = y - layout.label(ui, y, "Earlier semesters (kept):", { font = "small", color = theme.muted }) - 2
   for i = math.max(1, #list - 2), #list do
     local h = list[i]
-    y = y - layout.label(ui, y, "Semester " .. i .. ": " .. tostring(h.overall) .. " / 100. " .. (h.lesson or ""),
-      { font = "small" }) - 2
+    local text = h.unfinished and ((h.name or "Student") .. ": not finished" .. (h.day and (", left on day " .. h.day) or
+      ", left while planning") .. ". No score.") or (tostring(h.overall) .. " / 100. " .. (h.lesson or ""))
+    y = y - layout.label(ui, y, "Semester " .. i .. ": " .. text, { font = "small", color = h.unfinished and theme.muted or nil }) - 2
   end
   return y
 end

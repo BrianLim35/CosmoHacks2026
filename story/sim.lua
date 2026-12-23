@@ -1308,6 +1308,37 @@ function M.remember(history, old)
   return history
 end
 
+-- Puts the current semester into the history before it is replaced, so no
+-- progress is ever dropped silently. A finished semester is remembered as
+-- usual; an unfinished one is kept as "unfinished" with a full copy, and gets
+-- no score. Returns the history.
+function M.retire(history, st)
+  if not st then return history end
+  if st.phase == "finished" and st.result then return M.remember(history, st) end
+  history[#history + 1] = { unfinished = true, name = st.profile.name, seed = st.seed, phase = st.phase,
+    day = st.phase == "locked" and st.day or nil, record = copy(st) }
+  if #history > M.HISTORY_FULL then history[#history - M.HISTORY_FULL].record = nil end
+  return history
+end
+
+-- True when replacing the story would abandon work in progress: a locked
+-- semester that is not finished, or a plan with anything added to it.
+function M.in_progress(st)
+  if not st then return false end
+  if st.phase == "locked" then return true end
+  if st.phase == "planning" then
+    for _, slot in ipairs(st.plan.slots) do if not slot.fixed then return true end end
+  end
+  return false
+end
+
+-- The same student starts the semester again with a blank plan. A new seed
+-- means new hidden effort and new surprises, so a restart cannot be used to
+-- learn the answers. Hints from the last finished semester carry over.
+function M.restart(st, seed)
+  return M.new(st.profile, seed or (st.seed + 7919), { previous = st.previous })
+end
+
 -- Builds a fresh planning state for the next semester, carrying a short
 -- summary of this one so its lessons show up as hints. The finished semester
 -- is left as it was.
