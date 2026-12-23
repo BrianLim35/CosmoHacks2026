@@ -154,7 +154,7 @@ local function day_selector(ui, ctx, story, args, plan_for_days)
     entries[#entries + 1] = { label = tostring(day), id = "day:" .. day, font = "small",
       style = day == args.day and "selected" or (mark and "story" or "secondary"),
       run = function()
-        args.day, args.page, args.problem = day, 0, nil
+        args.day, args.page, args.problem, args.note, args.picked = day, 0, nil, nil, nil
         -- a new day starts from its first free time, not from an overlap
         if story.phase == "planning" then args.start = timetable.next_free(story.plan, day, 540, args.dur or 60) or args.start end
         ctx.render()
@@ -178,7 +178,7 @@ end
 
 local function slot_list(ui, ctx, story, args, plan, y, editable)
   local slots = timetable.slots_on(plan, args.day)
-  local PAGE = editable and tips.wanted(ctx, "plan_timetable") and 2 or PAGE -- leaves room for the tip
+  local PAGE = editable and (tips.wanted(ctx, "plan_timetable") and 2 or 3) or PAGE -- leaves room for the tip and the notes
   local pages = math.max(1, math.ceil(#slots / PAGE))
   args.page = math.min(args.page or 0, pages - 1)
   local first = args.page * PAGE
@@ -206,21 +206,72 @@ local function slot_list(ui, ctx, story, args, plan, y, editable)
   return y - (pages > 1 and 18 or 0)
 end
 
+-- Gets the next block ready: a length that fits what is still to be booked (two
+-- hours at most), on a day the work is open, at the first free time.
+local function prepare(plan, args, item, from)
+  local left = item.kind == "task" and item.estimate - timetable.scheduled(plan, item.key) or 0
+  args.dur = left > 0 and math.min(120, left) or 60
+  if item.kind == "task" and (timetable.too_early(item, args.day) or args.day > item.due) then args.day, args.page = item.opens or 1, 0 end
+  args.start = timetable.next_free(plan, args.day, from or 540, args.dur) or args.start or 540
+end
+
+-- After a block is booked: the same work again while hours are missing, then the
+-- next work that needs some. How much contingency to keep is left to the player.
+local function after_booking(plan, args, items, item)
+  local left = item.kind == "task" and item.estimate - timetable.scheduled(plan, item.key) or nil
+  if not left or left > 0 then
+    args.dur = left and math.min(args.dur, left) or args.dur
+    args.start = timetable.next_free(plan, args.day, args.start, args.dur) or args.start
+    return
+  end
+  for i, other in ipairs(items) do
+    if other.kind == "task" and timetable.scheduled(plan, other.key) < other.estimate then
+      args.item, args.note = i, item.title .. " is booked. Next: " .. other.title .. "."
+      return prepare(plan, args, other)
+    end
+  end
+  args.note = "Every guess is booked. What about contingency?"
+  for i, other in ipairs(items) do
+    if other.kind == "buffer" then args.item = i; return prepare(plan, args, other) end
+  end
+end
+
 local function timetable_step(ui, ctx, story, args)
   local plan = story.plan
   args.day = args.day or 1
-  args.dur = args.dur or 60
-  args.start = args.start or timetable.next_free(plan, args.day, 540, args.dur) or 540
   local items = schedulable(plan)
   args.item = math.min(args.item or 1, #items)
+  if not args.dur then prepare(plan, args, items[args.item]) end
+  args.start = args.start or timetable.next_free(plan, args.day, 540, args.dur) or 540
   day_selector(ui, ctx, story, args)
-  local y = calendar.draw(ui, plan, story.days, layout.TOP - 34, 64, { day = args.day })
+  local add
+  local function pick(day, minute)
+    args.problem, args.note = nil, nil
+    local start = math.floor(minute / 30) * 30
+    local near = args.picked and day == args.day and minute >= args.start - 30 and minute <= args.start + args.dur + 30
+    if near then add({ day }); return end -- the second click books it
+    args.day, args.page = day, 0
+    local s = timetable.slot_at(plan, day, minute)
+    if s and not s.fixed then
+      for i, other in ipairs(items) do if other.key == s.item then args.item = i end end
+    end
+    args.start = timetable.next_free(plan, day, math.max(clock.PLAN_FROM, start), args.dur) or args.start
+    args.picked = true
+    ctx.render()
+  end
+  local y = calendar.draw(ui, plan, story.days, layout.TOP - 34, tips.wanted(ctx, "plan_timetable") and 64 or 90,
+    { day = args.day, ghost = { start = args.start, finish = args.start + args.dur }, pick = pick })
   y = y - layout.label(ui, y, due_line(story, plan, args.day), { font = "small", color = theme.story }) - 4
   local item = items[args.item]
   local sched = timetable.scheduled(plan, item.key)
   local info = item.kind == "task" and (clock.hm(sched) .. " of " .. clock.hm(item.estimate)):gsub("(h %d+) min", "%1") or
     (clock.hm(sched) .. " booked")
-  local function turn(by) return function() args.item = (args.item - 1 + by) % #items + 1; args.problem = nil; ctx.render() end end
+  local function turn(by) return function() 
+    args.item = (args.item - 1 + by) % #items + 1
+    args.problem, args.note, args.picked = nil, nil, nil
+    prepare(plan, args, items[args.item], args.start)
+    ctx.render()
+  end end
   layout.row(ui, y - 15, 30, {
     { label = "<", id = "item:prev", style = "secondary", weight = 0.1, run = turn(-1) },
     { label = item.title .. ": " .. info, id = "item", style = "primary", font = "small", run = turn(1) },
@@ -235,9 +286,10 @@ local function timetable_step(ui, ctx, story, args)
     args.dur = math.max(15, math.min(timetable.SLOT_MAX, args.dur + d)); args.problem = nil; ctx.render() end,
     { label = "1h", step = 60 }, { label = "15m", step = 15 })
   y = y - 34
-  local function add(days)
+  add = function(days)
+    args.note, args.picked = nil, nil
     args.problem = ctx.story_plan_add(item.key, days, args.start, args.start + args.dur)
-    if not args.problem then args.start = timetable.next_free(plan, args.day, args.start, args.dur) or args.start end
+    if not args.problem then after_booking(plan, args, items, item) end
     ctx.render()
   end
   layout.row(ui, y - 14, 30, {
@@ -252,15 +304,21 @@ local function timetable_step(ui, ctx, story, args)
       add(days) end },
   }, { gap = 4 })
   y = y - 38
-  if args.problem then y = y - layout.label(ui, y, args.problem, { font = "small", color = theme.red }) - 4 end
+  if args.problem then y = y - layout.label(ui, y, args.problem, { font = "small", color = theme.red }) - 4
+  elseif args.note then y = y - layout.label(ui, y, args.note, { font = "small", color = theme.green }) - 4 end
   y = slot_list(ui, ctx, story, args, plan, y, true) - 4
-  local after_tip = tips.show(ui, ctx, "plan_timetable", "Step 2. Pick a day, then add blocks with a start time " ..
-    "and length. Leave some contingency after hard work. Fixed commitments cannot move.", y)
+  local after_tip = tips.show(ui, ctx, "plan_timetable", "Step 2. Pick a day and a time, then add a block. Or click a time in the picture " ..
+    "above, and click it again to book. Leave some contingency after hard work.", y)
   local warnings = after_tip == y and sim.plan_warnings(story) or {}
+  local shown = 0
   for i = 1, math.min(2, #warnings) do
+    -- stops above the bottom buttons, with a line left for the count
+    local rows = math.ceil(#warnings[i] * theme.char_width.small / layout.WIDTH + 0.2)
+    if y - (rows + (i < #warnings and 1 or 0)) * theme.line_height.small < layout.BOTTOM + 14 then break end
     y = y - layout.label(ui, y, warnings[i], { font = "small", color = theme.red }) - 1
+    shown = i
   end
-  if #warnings > 2 then layout.label(ui, y, "+" .. (#warnings - 2) .. " more notes before you lock it", { font = "small", color = theme.muted }) end
+  if #warnings > shown then layout.label(ui, y, "+" .. (#warnings - shown) .. " more notes before you lock it", { font = "small", color = theme.muted }) end
   layout.row(ui, layout.BOTTOM - 6, 36, {
     { label = "Back", id = "plan:to_estimates", style = "secondary", weight = 0.5, font = "small", run = function() args.step = "estimates"; ctx.render() end },
     -- asks first when it would throw away blocks placed by hand

@@ -9,12 +9,12 @@ local M = {}
 M.__index = M
 
 function M.new()
-  return setmetatable({ nodes = {}, items = {}, focus_id = nil, editing = nil, keyboard = false }, M)
+  return setmetatable({ nodes = {}, items = {}, spots = {}, focus_id = nil, editing = nil, keyboard = false }, M)
 end
 
 function M:clear()
   for _, n in ipairs(self.nodes) do gui.delete_node(n) end
-  self.nodes, self.items, self.hot, self.said = {}, {}, nil, {}
+  self.nodes, self.items, self.spots, self.hot, self.said = {}, {}, {}, nil, {}
   self.low = nil
 end
 
@@ -129,6 +129,19 @@ end
 function M:primary()
   for _, item in ipairs(self.items) do
     if item.primary and not tostring(item.id):find("^decide:") then return item end
+  end
+  return nil
+end
+
+-- An area that only answers the mouse, given where it was clicked. Whatever it
+-- does must also be possible with buttons, for the keyboard.
+function M:spot(x, y, w, h, id, fn)
+  self.spots[#self.spots + 1] = { x = x, y = y, w = w, h = h, id = id, fn = fn }
+end
+
+function M:spot_at(x, y)
+  for _, s in ipairs(self.spots) do
+    if math.abs(x - s.x) <= s.w / 2 and math.abs(y - s.y) <= s.h / 2 then return s end
   end
   return nil
 end
