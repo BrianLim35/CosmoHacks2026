@@ -42,6 +42,8 @@ local function fake_ui()
   function ui:card() self.nodes[#self.nodes + 1] = true end
   function ui:field() end
   function ui:button(x, y, w, h, label, _, opts)
+    local room = math.floor((w - 12) / theme.char_width[opts.font or "body"])
+    check.truthy(#label <= room, "label cut short: " .. label)
     self.buttons[opts.id] = { x = x, y = y, w = w, h = h, label = label }
     self.nodes[#self.nodes + 1] = true
   end
@@ -94,6 +96,7 @@ suite:test("the Start button keeps one position through the semester", function(
       seen = seen or ui.buttons["act:start"].y
       check.equal(ui.buttons["act:start"].y, seen)
       local act = sim.view(s).action
+      if s.minute >= 1440 then check.equal(ui.buttons["rest:breather"], nil, "nothing but sleep at midnight") end
       if act.id == "sleep" then
         check.equal(ui.buttons["act:end_day"], nil, "no duplicate end of day button")
         assert(sim.end_day(s, true))

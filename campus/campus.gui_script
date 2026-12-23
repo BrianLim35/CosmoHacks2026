@@ -17,6 +17,7 @@ local moments = require "story.moments"
 local story_text = require "ui.story_text"
 local skin = require "ui.skin"
 local tutorial = require "ui.tutorial"
+local page_text = require "ui.page_text"
 require "campus.story_activities"
 
 local screens = {
@@ -581,6 +582,12 @@ render = function(self)
   guide_card(self)
   ui:draw_focus()
   if self.hud then gui.move_above(self.hud, nil) end -- keep the clock above the bar
+  local controls = {}
+  for _, item in ipairs(ui.items) do
+    controls[#controls + 1] = { id = tostring(item.id), label = item.label or item.id, x = item.x, y = theme.H - item.y }
+  end
+  local focused = ui.keyboard and ui:focused()
+  page_text.publish(ui.said, controls, focused and (focused.label or focused.id) or self.toast)
 end
 
 ---------------------------------------------------------------------------

@@ -168,9 +168,9 @@ local function timetable_step(ui, ctx, story, args)
   y = y - layout.label(ui, y, due_line(story, plan, args.day), { font = "small", color = theme.story }) - 4
   local item = items[args.item]
   local sched = timetable.scheduled(plan, item.key)
-  local info = item.kind == "task" and (clock.hm(sched) .. " of " .. clock.hm(item.estimate) .. " scheduled") or
+  local info = item.kind == "task" and (clock.hm(sched) .. " of " .. clock.hm(item.estimate)) or
     (clock.hm(sched) .. " scheduled in total")
-  ui:button(theme.PANEL_X, y - 15, layout.WIDTH, 30, item.title .. "  (" .. info .. ")",
+  ui:button(theme.PANEL_X, y - 15, layout.WIDTH, 30, item.title .. ": " .. info,
     function() args.item = args.item % #items + 1; ctx.render() end, { id = "item", style = "primary", font = "small" })
   y = y - 36
   step_row(ui, y - 12, "start", "starts " .. clock.fmt(args.start), function(d)

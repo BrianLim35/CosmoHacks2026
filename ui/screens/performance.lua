@@ -92,7 +92,7 @@ end
 local function results_view(ui, ctx, story, args)
   local r = story.result
   local y = layout.TOP + 6
-  y = y - layout.label(ui, y, "How your ORIGINAL plan held up: " .. r.overall .. " / 100", { font = "head", color = theme.story }) - 10
+  y = y - layout.label(ui, y, "Your original plan: " .. r.overall .. " / 100", { font = "head", color = theme.story }) - 10
   for _, m in ipairs(r.metrics) do
     ui:text(layout.LEFT, y - 8, m.label, { pivot = gui.PIVOT_W, font = "small" })
     bar(ui, layout.LEFT + 250, y - 8, 160, m.score or 0)
@@ -113,11 +113,11 @@ local function results_view(ui, ctx, story, args)
     layout.label(ui, y - 4, best[1], { font = "small", color = theme.green })
   end
   layout.row(ui, layout.BOTTOM + 10, 40, {
-    { label = "Moments", id = "perf:moments", style = "secondary", weight = 0.8, font = "small", run = function() args.view = "moments"; ctx.render() end },
-    { label = "Details", id = "perf:details", style = "secondary", weight = 0.7, font = "small", run = function() args.view = "scores"; args.page = 0; ctx.render() end },
-    { label = "Tasks", id = "perf:tasks", style = "secondary", weight = 0.7, font = "small", run = function() args.view = "tasks"; ctx.render() end },
-    { label = "Lessons", id = "perf:lessons", style = "secondary", weight = 0.8, font = "small", run = function() args.view = "lessons"; ctx.render() end },
-    { label = ctx.practice() and "Finish practice" or "Next semester", id = "perf:next", style = "story", font = "small", run = ctx.story_next_semester },
+    { label = "Moments", id = "perf:moments", style = "secondary", weight = 0.72, font = "small", run = function() args.view = "moments"; ctx.render() end },
+    { label = "Details", id = "perf:details", style = "secondary", weight = 0.72, font = "small", run = function() args.view = "scores"; args.page = 0; ctx.render() end },
+    { label = "Tasks", id = "perf:tasks", style = "secondary", weight = 0.55, font = "small", run = function() args.view = "tasks"; ctx.render() end },
+    { label = "Lessons", id = "perf:lessons", style = "secondary", weight = 0.72, font = "small", run = function() args.view = "lessons"; ctx.render() end },
+    { label = ctx.practice() and "Finish practice" or "Next semester", weight = 1.3, id = "perf:next", style = "story", font = "small", run = ctx.story_next_semester },
   }, { gap = 4 })
 end
 

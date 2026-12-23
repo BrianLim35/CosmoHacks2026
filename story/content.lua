@@ -111,7 +111,7 @@ function M.effects(profile)
   if profile.commute == "long" then lines[#lines + 1] = "Long commute: travel around lectures, more delays." end
   local hopes = { grades = "Hopes to finish everything on time, with extra care on two pieces of work.",
     career = "Hopes to take three career steps: clinics, talks, applications.",
-    balance = "Hopes to see friends three times and rest on five days." }
+    balance = "Hopes to see friends three times and take a rest break on five days." }
   lines[#lines + 1] = hopes[profile.focus]
   return lines
 end

@@ -151,6 +151,7 @@ end
 -- Event choices that count as time with friends or as a career step.
 local EVENT_THREAD = {
   ["dinner:go"] = "friends", ["dinner:short"] = "friends", ["mei:walk"] = "friends", ["mei:study"] = "friends",
+  ["chris_returns:dinner"] = "friends", ["chris_returns:swap"] = "friends",
   ["speaker:go"] = "career", ["interview:accept"] = "career",
 }
 local TASK_THREAD = { internship = "career", hackathon = "career", kickoff = "career" }
@@ -195,7 +196,7 @@ function M.hope(state)
     parts = { { label = "career steps", have = M.thread(state, "career"), want = 3 } }
   else
     parts = { { label = "friends", have = M.thread(state, "friends"), want = 3 },
-      { label = "rest days", have = rest_days(state), want = 5 } }
+      { label = "rest breaks", have = rest_days(state), want = 5 } }
   end
   local reached = true
   for _, p in ipairs(parts) do

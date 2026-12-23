@@ -170,14 +170,13 @@ suite:test("situations remember earlier choices", function()
   check.falsy(can("interview"))
   s.tasks[#s.tasks + 1] = { key = "internship", status = "done", unplanned = true, finished_day = 7, due = 9 }
   check.truthy(can("interview"))
-  local group = sim.find_task(s, "group")
-  group.done, group.need = 230, 240
   sim.schedule_event_at(s, "chris_returns", s.minute)
   sim.skip(s, true)
   local info = sim.decision_info(s)
-  check.contains(info.options[1].consequence, "45 min less")
-  assert(sim.decide(s, "accept"))
-  check.truthy(group.need > group.done, "help never finishes the work by itself")
+  check.equal(#info.options, 3)
+  local before = moments.thread(s, "friends")
+  assert(sim.decide(s, "dinner"))
+  check.equal(moments.thread(s, "friends"), before + 1)
 end)
 
 suite:test("with everything handed in, the rest of term takes a few presses", function()
@@ -241,6 +240,34 @@ suite:test("a finished semester always has something worth remembering when work
   for _, task in ipairs(s.tasks) do task.status, task.finished_day, task.done = "done", task.due, task.need end
   check.truthy(#moments.highlights(s) >= 2)
   check.truthy(#moments.highlights(s) <= 5)
+end)
+
+suite:test("every situation really happens in some semester", function()
+  local seen = {}
+  local focuses, jobs = { "grades", "career", "balance" }, { "none", "weekend", "weekday" }
+  for seed = 1, 240 do
+    local p = profile.default()
+    p.focus, p.job, p.load = focuses[seed % 3 + 1], jobs[math.floor(seed / 3) % 3 + 1], seed % 2 == 0 and "heavy" or "standard"
+    p.commute = seed % 4 == 0 and "long" or p.commute
+    p.care = seed % 5 == 0 and "some" or "none"
+    local s = assert(sim.new(p, seed * 131))
+    sim.plan_autoplan(s)
+    assert(sim.confirm_plan(s))
+    for _ = 1, 400 do
+      if s.phase ~= "locked" then break end
+      if s.decision then
+        for _, o in ipairs(sim.decision_info(s).options) do if not o.disabled then assert(sim.decide(s, o.id)); break end end
+      else
+        local extra
+        for _, t in ipairs(sim.open_tasks(s)) do if t.unplanned then extra = t end end
+        local view = sim.view(s)
+        if extra and s.minute < 1260 and (view.action.id == "skip" or view.action.id == "sleep") then assert(sim.work(s, extra.key))
+        elseif not sim.follow(s) then assert(sim.end_day(s, true)) end
+      end
+    end
+    for _, e in ipairs(s.exec.events) do seen[e.id] = true end
+  end
+  for _, e in ipairs(events.list) do check.truthy(seen[e.id], e.id .. " never happened in 240 semesters") end
 end)
 
 return suite:run()

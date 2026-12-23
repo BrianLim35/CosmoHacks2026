@@ -14,7 +14,7 @@ end
 
 function M:clear()
   for _, n in ipairs(self.nodes) do gui.delete_node(n) end
-  self.nodes, self.items, self.hot = {}, {}, nil
+  self.nodes, self.items, self.hot, self.said = {}, {}, nil, {}
 end
 
 local function track(self, node)
@@ -40,6 +40,7 @@ end
 function M:text(x, y, value, opts)
   opts = opts or {}
   local font = opts.font or "body"
+  if self.said and value ~= "" then self.said[#self.said + 1] = value end -- for screen readers (ui/page_text.lua)
   local n = gui.new_text_node(vmath.vector3(x, y, 0), value)
   gui.set_font(n, theme.fonts[font])
   gui.set_color(n, opts.color or theme.ink)
@@ -92,7 +93,7 @@ function M:button(x, y, w, h, label, fn, opts)
   self:text(x, y + (opts.hint and 7 or 0), M.fit(label, w - 12, font), { font = font, color = ink })
   if opts.hint then self:text(x, y - 11, M.fit(opts.hint, w - 10, "small"), { font = "small", color = ink }) end
   if enabled then
-    self.items[#self.items + 1] = { id = opts.id or label, kind = "button", node = node, fn = fn, x = x, y = y, w = w, h = h, fill = fill,
+    self.items[#self.items + 1] = { id = opts.id or label, kind = "button", node = node, fn = fn, x = x, y = y, w = w, h = h, fill = fill, label = label,
       primary = opts.style == "story" }
   end
   return node

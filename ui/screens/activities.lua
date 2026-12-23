@@ -62,7 +62,7 @@ local function setup_prompt(ui, ctx, story)
   for _, line in ipairs(sim.summary(story)) do y = y - layout.label(ui, y, line, { font = "small" }) - 4 end
   layout.row(ui, layout.BOTTOM + 10, 40, {
     { label = "See the results", id = "act:results", style = "story", run = function() ctx.open_root("performance", { view = "results" }) end },
-    { label = ctx.practice() and "Finish practice" or "Plan the next semester", id = "act:next", style = "secondary",
+    { label = ctx.practice() and "Finish practice" or "Next semester", id = "act:next", style = "secondary",
       run = ctx.story_next_semester },
   })
 end
@@ -81,8 +81,7 @@ local function campus_options(ui, ctx, story, view, y, room)
   y = y - layout.label(ui, y, "On campus now:", { font = "small", color = theme.muted }) - 2
   for i = 1, math.min(room, #open) do
     local m = open[(story.day + i - 2) % #open + 1]
-    ui:button(theme.PANEL_X, y - 14, layout.WIDTH, 28, ui.fit(m.label .. ", " .. clock.hm(m.minutes) .. " (" ..
-      locations.get(m.place).name .. ")", layout.WIDTH - 20, "small"), function() ctx.open_place(m.place) end,
+    ui:button(theme.PANEL_X, y - 14, layout.WIDTH, 28, m.label .. " (" .. clock.hm(m.minutes) .. ")", function() ctx.open_place(m.place) end,
       { id = "moment:" .. m.id, style = "secondary", font = "small" })
     y = y - 32
   end
@@ -177,6 +176,7 @@ function M.build(ui, ctx, args)
   y = y - layout.label(ui, y, moments.hope_line(story), { font = "small", color = theme.story }) - 4
   y = tips.show(ui, ctx, "activities", "Start does the next thing on your timetable. Follow the plan keeps going " ..
     "until a decision, a surprise or the end of the day. Menus and exploring cost no time.", y - 4)
+  if story.minute >= clock.MIDNIGHT then return end -- only sleep is left
   other_options(ui, ctx, story, view, y)
   local rest = content.REST.breather
   local row = { { label = rest.label .. " (" .. rest.minutes .. " min)", id = "rest:breather", style = "secondary",
