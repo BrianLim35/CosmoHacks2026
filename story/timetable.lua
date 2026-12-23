@@ -298,16 +298,24 @@ end
 ---------------------------------------------------------------------------
 -- Baseline
 ---------------------------------------------------------------------------
+-- Joins values as text. tostring gives numbers the same text table.concat
+-- would, and turns anything a damaged save put there into text that cannot
+-- match the checksum, instead of an error.
+local function join(values, sep)
+  for i = 1, #values do values[i] = tostring(values[i]) end
+  return table.concat(values, sep)
+end
+
 local function canonical(plan)
   local parts = {}
   for _, item in ipairs(plan.items) do
-    parts[#parts + 1] = table.concat({ item.key, item.kind, item.estimate or 0, item.due or 0, item.important and 1 or 0 }, ",")
+    parts[#parts + 1] = join({ item.key, item.kind, item.estimate or 0, item.due or 0, item.important and 1 or 0 }, ",")
   end
   local slots = {}
   for _, s in ipairs(plan.slots) do slots[#slots + 1] = s end
   table.sort(slots, function(a, b) if a.day ~= b.day then return a.day < b.day end return a.start < b.start end)
   for _, s in ipairs(slots) do
-    parts[#parts + 1] = table.concat({ s.day, s.start, s.finish, s.item, s.fixed and 1 or 0 }, ":")
+    parts[#parts + 1] = join({ s.day, s.start, s.finish, s.item, s.fixed and 1 or 0 }, ":")
   end
   return table.concat(parts, ";")
 end

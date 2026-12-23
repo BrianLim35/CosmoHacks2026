@@ -1588,4 +1588,75 @@ suite:test("a task finished during follow the plan still gets its feedback", fun
   check.contains(text.describe_last(s), "Finished Problem set (on time): 1 h in all")
 end)
 
+---------------------------------------------------------------------------
+-- Save stress: damaged saves never crash the loader, long histories stay small
+
+-- Every path to a value inside a table, so a test can damage any one of them.
+local function paths(v, prefix, out)
+  out = out or {}
+  if type(v) ~= "table" then return out end
+  for k, child in pairs(v) do
+    local p = { unpack(prefix or {}) }
+    p[#p + 1] = k
+    out[#out + 1] = p
+    paths(child, p, out)
+  end
+  return out
+end
+
+-- Rough size of a table as saved: keys and values written out as text.
+local function size(v, seen)
+  seen = seen or {}
+  if type(v) ~= "table" then return #tostring(v) + 2 end
+  if seen[v] then return 0 end
+  seen[v] = true
+  local n = 2
+  for k, child in pairs(v) do n = n + size(k, seen) + size(child, seen) end
+  return n
+end
+
+suite:test("a save damaged in any one place loads or is rejected, never crashes", function()
+  local schema = require "save.schema"
+  local s = planning({ load = "standard" })
+  slot(s, "essay", 2, t(9), t(12))
+  slot(s, "buffer", 3, t(19), t(20))
+  lock(s, 2)
+  sim.end_day(s, true)
+  local all = paths(s)
+  local junk = { "x", -1, 1e12, {}, true, 0.5, { 1, 2 } }
+  local rng, crashes, kept = 12345, 0, 0
+  for i = 1, 600 do
+    rng = (rng * 1103515245 + 12345) % 2147483648
+    local p = all[rng % #all + 1]
+    local copy = deep(s)
+    local parent = copy
+    for j = 1, #p - 1 do parent = parent[p[j]] end
+    parent[p[#p]] = (i % 9 == 0) and nil or junk[rng % #junk + 1]
+    local ok, back = pcall(sim.sanitize, copy, {}, { story_archive = {} })
+    if not ok then crashes = crashes + 1 elseif back then kept = kept + 1 end
+    local whole = pcall(schema.sanitize, { version = schema.VERSION, story = copy, settings = {} }, sim.sanitize)
+    if not whole then crashes = crashes + 1 end
+  end
+  check.equal(crashes, 0, "the loader never throws on a damaged save")
+  check.truthy(kept > 0, "harmless damage (an unused field) still loads")
+end)
+
+suite:test("thirty semesters of history keep the save small and loadable", function()
+  local schema = require "save.schema"
+  local history = {}
+  local s = planning()
+  lock(s, 1)
+  finish(s)
+  for i = 1, 30 do
+    if i % 5 == 0 then sim.retire(history, planning()) else sim.remember(history, s) end
+  end
+  local full = 0
+  for _, h in ipairs(history) do if h.record then full = full + 1 end end
+  check.equal(full, sim.HISTORY_FULL, "only the latest semesters keep their full record")
+  local data = schema.sanitize({ version = schema.VERSION, story_history = history }, sim.sanitize)
+  check.equal(#data.story_history, 30)
+  local bytes = size(data)
+  check.truthy(bytes < 400000, "save stays well under the size browsers handle easily (" .. bytes .. " bytes)")
+end)
+
 return suite:run()
