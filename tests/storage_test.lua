@@ -76,10 +76,56 @@ suite:test("a timetable that was tampered with is not played; the earlier copy i
     storage.save(semester())
     storage.load(sim.sanitize)
     files[SAVE].story.baseline.items[1].estimate = 15
+    files[SAVE].sum = nil
     local data, notice = storage.load(sim.sanitize)
     check.contains(notice, "went back")
     check.equal(data.story.baseline.items[1].estimate, 180)
     check.equal(files["mem:atlas_save_backup"].story.baseline.items[1].estimate, 15, "original kept as it was")
+  end)
+end)
+
+suite:test("one changed figure in a save that still reads is noticed", function()
+  with_files(function()
+    storage.save(semester())
+    storage.load(sim.sanitize)
+    files[SAVE].story.stress = files[SAVE].story.stress + 1
+    local data, notice = storage.load(sim.sanitize)
+    check.contains(notice, "went back")
+    check.equal(data.story.stress, 2)
+    -- with no earlier copy the readable save is kept, and said to be doubtful
+    files["mem:atlas_save_good"] = nil
+    data, notice = storage.load(sim.sanitize)
+    check.contains(notice, "slightly damaged")
+    check.equal(data.story.stress, 3)
+    storage.save(data)
+    local _, after = storage.load(sim.sanitize)
+    check.equal(after, nil, "the next save is sound again")
+  end)
+end)
+
+suite:test("damage to an old semester is noticed too, and an ordinary one is not mistaken for it", function()
+  with_files(function()
+    local data = semester()
+    for i = 1, 12 do data.story_history[i] = { overall = 60 + i, name = "Alex", record = i > 4 and { day = i } or nil } end
+    storage.save(data)
+    data.story_history[5].record = nil -- what the game does to its oldest full record
+    data.story_history[13] = { overall = 99, name = "Alex" }
+    storage.save(data)
+    local _, notice = storage.load(sim.sanitize)
+    check.equal(notice, nil)
+    files[SAVE].story_history[2].overall = 7
+    _, notice = storage.load(sim.sanitize)
+    check.contains(notice, "went back")
+  end)
+end)
+
+suite:test("a save from before the check was kept still opens", function()
+  with_files(function()
+    storage.save(semester())
+    files[SAVE].sum = nil
+    local data, notice = storage.load(sim.sanitize)
+    check.equal(notice, nil)
+    check.equal(data.story.phase, "locked")
   end)
 end)
 
