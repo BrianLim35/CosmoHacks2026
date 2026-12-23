@@ -1,60 +1,59 @@
-# Campus visual polish
+# Art direction and visual notes
 
-Rendering only: the layout of places, paths and doors, movement, collision and
-all gameplay are unchanged. Before/after screenshots are in `docs/screenshots/`
-(`before-*.png`, `after-*.png`).
+How the game looks and why, for anyone changing it. Everything is made in code: there are no images, models or paid assets.
 
-## What changed
+## The look
 
-* **Buildings** (`campus/campus_mesh.lua`): stone plinths and light corner
-  quoins; cornices or parapets; windows with frames, sills, a cross bar and
-  sky-reflection glass; framed double doors with steps and a posted awning.
-  Each place has its own silhouette detail: dormers, chimney and shutters (Dorm);
-  columns, pediment, skylight and rooftop unit (Library); front gable with a clock
-  and a cupola (Lecture Hall); shopfront glazing and flags (Student Centre); setbacks,
-  corner pillars and a lit mast (Career Centre); stools and a vent (Cafe); a banded
-  dome with a lantern and a marked pitch (Recreation Centre).
-* **Characters** (`campus/figures.lua`): slimmer proportions with a neck, head with
-  hair and eyes, two-segment arms and legs whose knees and elbows bend as they swing,
-  hands and shoes. Residents now differ in skin, hair and trousers.
-* **Landscape**: mottled grass tiles, kerbed paths, a banded plaza, planters ringing
-  the plaza (they block movement; `locations.planters`), three kinds of rounded tree
-  with soft shadows, softer building shadows, better lamps and Atlas Board, and a
-  tree line framing the island.
-* **Lighting** (`campus/geometry.lua`): warm sunlit faces and cool, slightly darker
-  shade, still baked into vertex colours (no shader change).
-* **Camera** (`campus/camera.script`): while a panel is open the camera looks about
-  5.5 m to the student's screen-right, so the student stays visible beside the panel.
+A warm, tidy, low-poly campus on a small island, in the style of a paper model. Five rules keep it together:
+
+1. **Every place is recognisable without its label.** Each has its own wall material, colour, outline and one landmark.
+2. **Colour means something.** Purple is the story and the main button, amber is "here" or "selected", red is trouble, green is done. Buildings stay softer than the interface.
+3. **Detail near, calm far.** Brick, stone, tiles, paving and mown grass are drawn from the position in the shader and fade out with distance, so nothing shimmers.
+4. **Light tells the time.** Shadows follow the sun; at dusk windows light up one after another, and lamps throw a soft pool.
+5. **The student is the only one with a ring.** Other people carry no label or marker, so nobody mistakes them for something to click.
+
+| Place | Material | Landmark |
+|---|---|---|
+| Dorm | red-brown brick, dormers | bicycles by the door |
+| Library | pale stone, columns and pediment | an open book |
+| Lecture Hall | brick with stone trim, clock and cupola | the arched entrance |
+| Student Centre | glass walls | a roof garden with solar panels |
+| Career Centre | tall, stepped back | a rising arrow |
+| Campus Cafe | dark boards, striped awning | a giant cup on the roof, lit terrace |
+| Recreation Centre | banded dome | the marked pitch with nets |
+
+## People
+
+`campus/crowd.lua` decides who is where; `campus/crowd.script` draws them. Seven students walk between doors, keep to the right and give way; others sit, read, talk or drink. There are fewer early, late and at weekends. They have no collision, so they cannot block the player, and nothing in the semester depends on them. With reduced motion the walkers are left out and the rest hold still.
+
+Poses are built once per look and direction and then reused. That is why more people cost less than the eight residents did before.
+
+## Panels
+
+- The panel is as tall as its content, so the campus stays in view. A full panel still ends above the bar.
+- Pictures (`ui/charts.lua`, `ui/calendar.lua`) always come with a sentence that says the main thing in words.
+- A pressed button darkens for a moment. Finished work is met with a little falling paper, except with reduced motion.
+- `tests/screens_test.lua` builds every panel through several semesters and fails if text is cut, covers a control or runs off the panel.
 
 ## Budget
 
-First pass: static campus about 44k vertices, up from 8k; a person about 780, up from 240.
-Second pass (batch 4.6): tests allow 110k for the campus and 1500 for a person. A frame
-draws about 80k vertices in 48-52 draw calls, up from 55k in 34.
+Tests allow 110,000 vertices for the campus and 1,560 for a person. A frame at the start draws about 110,000 vertices in 68 calls.
 
-## Second pass (batch 4.6)
+## Measured
 
-Rounded figures with idle movement and props; tiled roofs, shrubs, benches, picture signs
-and a compass in the plaza; shadows that follow the sun; windows and lamps that light in the
-evening; rounded panels and a drawn timetable. All geometry and textures are made in code.
+Headless Chrome, one Windows laptop with Intel graphics, same inputs. "Before" is batch 4.7.
 
-## Measured (headless Chrome, Intel graphics, one Windows laptop, 1280x720)
-
-| | Before | After |
+| | Before | Now |
 |---|---|---|
-| Standing | 137-139 fps, 4.8-5.4 ms of processor time a frame | 129-132 fps, 5.6-6.2 ms |
-| Walking | 96-99 fps, 9.9-10.3 ms | 104-110 fps, 8.9-9.5 ms |
-| First drawn frame | about 1.6 s | about 1.6 s |
+| 1280x720, standing | 147 fps, slowest 5% of frames 18 ms | 165 fps, 6 ms |
+| 1280x720, walking | 156 fps | 164 fps |
+| Processor slowed four times, walking | 46-50 fps | 63 fps |
+| No graphics card (software drawing) | 57 fps | 53 fps |
+| First drawn frame | 0.7-0.8 s | 0.8-1.1 s |
 
-Walking was 11.7-12.3 ms until the stride was cached (`campus/walk_cache.lua`): each step is
-built once per direction and reused.
-
-These are one machine's numbers. Chrome's four-times processor slowdown gave two very
-different answers on different runs, for old and new builds alike: about 65-120 fps, or
-10-24 fps. A weak laptop may therefore run slowly; nobody has tried one.
+These are one machine's numbers. A weak laptop has not been tried by anybody.
 
 ## Known limits
 
-* Buildings can still hide the student when the camera looks over a roof; Q/E turns
-  the view.
-* Residents are drawn every frame, so eight detailed people cost more than before.
+- From some angles a building can hide the student; standing at a door the view turns by itself, elsewhere Q and E turn it.
+- The campus is one level: people do not climb stairs or enter buildings.

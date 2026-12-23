@@ -154,7 +154,7 @@ local function results_view(ui, ctx, story, args)
   layout.footer(ui, y, 40, {
     { label = "Moments", id = "perf:moments", style = "secondary", weight = 0.72, font = "small", run = function() args.view = "moments"; ctx.render() end },
     { label = "Details", id = "perf:details", style = "secondary", weight = 0.72, font = "small", run = function() args.view = "scores"; args.page = 0; ctx.render() end },
-    { label = "Compare", id = "perf:tasks", style = "secondary", weight = 0.72, font = "small", run = function() args.view = "tasks"; ctx.render() end },
+    { label = "Compare", id = "perf:tasks", style = "secondary", weight = 0.72, font = "small", run = function() args.view = "tasks"; args.page = 0; ctx.render() end },
     { label = "Lessons", id = "perf:lessons", style = "secondary", weight = 0.72, font = "small", run = function() args.view = "lessons"; ctx.render() end },
     { label = ctx.practice() and "End practice" or "Next semester", weight = 1.3, id = "perf:next", style = "story", font = "small", run = ctx.story_next_semester },
   }, { gap = 4 })
@@ -188,12 +188,24 @@ end
 local function tasks_view(ui, ctx, story, args)
   local r = story.result
   local y = layout.TOP + 6
-  y = y - layout.label(ui, y, "What you planned", { font = "small", color = theme.story }) - 3
-  local tall = #r.rows > 5 and 26 or (#r.rows > 4 and 46 or 58)
-  y = calendar.draw(ui, story.baseline, story.days, y, tall)
-  y = y - layout.label(ui, y, "What happened", { font = "small", color = theme.story }) - 3
-  y = calendar.lived(ui, story, y, tall)
-  y = calendar.legend(ui, y) - 2
+  local function pages(at)
+    layout.footer(ui, at, 40, {
+      { label = "Back", id = "perf:back", style = "secondary", weight = 0.6, run = function() args.view = "results"; args.page = 0; ctx.render() end },
+      { label = args.page == 1 and "The two timetables" or "Guess against reality", id = "perf:flip", style = "story",
+        run = function() args.page = args.page == 1 and 0 or 1; ctx.render() end },
+    })
+  end
+  if args.page ~= 1 then
+    y = y - layout.label(ui, y, "What you planned", { color = theme.story }) - 3
+    y = calendar.draw(ui, story.baseline, story.days, y, 140, { numbers = true }) - 4
+    y = y - layout.label(ui, y, "What happened", { color = theme.story }) - 5
+    y = calendar.lived(ui, story, y, 140)
+    y = calendar.legend(ui, y) - 2
+    y = y - layout.label(ui, y, "A column is a day, from 07:00 down to midnight; the lines are noon and 18:00. Contingency used " ..
+      clock.hm(r.pools.buffer_used) .. " of " .. clock.hm(r.pools.buffer_planned) .. ".", { font = "small", color = theme.muted })
+    return pages(y)
+  end
+  y = y - layout.label(ui, y, "Bar: the time it needed. Dark mark: your guess.", { font = "small", color = theme.muted }) - 6
   local most = 60
   for _, row in ipairs(r.rows) do most = math.max(most, row.need, row.estimate) end
   local function at(m) return layout.WIDTH * m / most end
@@ -201,16 +213,12 @@ local function tasks_view(ui, ctx, story, args)
     local color = calendar.color(story.baseline, row.key)
     y = y - layout.label(ui, y, row.title .. ": " .. clock.hm(row.estimate) .. " guessed, " .. clock.hm(row.need) .. " needed" ..
       (row.status == "skipped" and ", not started" or (row.status == "unfinished" and ", unfinished" or "")), { font = "small" }) - 1
-    ui:box(layout.LEFT + at(row.need) / 2, y - 6, math.max(2, at(row.need)), 10, color)
-    ui:box(layout.LEFT + math.max(2, at(row.estimate) - 2), y - 6, 4, 18, theme.ink)
-    y = y - 18
+    ui:card(layout.LEFT + at(row.need) / 2, y - 10, math.max(2, at(row.need)), 16, color)
+    ui:box(layout.LEFT + math.max(2, at(row.estimate) - 2), y - 10, 4, 24, theme.ink)
+    y = y - 30
   end
-  -- a heavy semester fills the panel: the notes give way before the button does
-  local room = layout.BOTTOM + 32
-  if y - 19 > room then y = y - layout.label(ui, y, "Bar: time needed. Dark mark: your guess.", { font = "small", color = theme.muted }) - 2 end
-  if y - 38 > room then y = y - layout.label(ui, y, "Contingency used " .. clock.hm(r.pools.buffer_used) .. " of " .. clock.hm(r.pools.buffer_planned) ..
-    ". Study outside the plan " .. clock.hm(r.pools.unplanned or 0) .. ".", { font = "small" }) end
-  back_row(ui, ctx, args, "results", y)
+  if y > layout.BOTTOM + 75 then y = y - layout.label(ui, y, "Study outside the plan: " .. clock.hm(r.pools.unplanned or 0) .. ".", { font = "small" }) end
+  pages(y)
 end
 
 -- The semester as the student will remember it. Not scored.

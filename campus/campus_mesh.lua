@@ -609,9 +609,7 @@ local function lamp(b, x, z, lit)
   g.box(b, x, 3.4, z, 0.42, 0.45, 0.42, { c[1], c[2], c[3], 0 })
   -- the pool of light under it, brighter towards the middle; grass by day
   local lawn = mix(C.grass, C.grass_light, 0.45)
-  for i, r in ipairs({ 3.4, 2.4, 1.4 }) do
-    g.disc(b, x, 0.006 + i * 0.008, z, r, 14, { lawn[1], lawn[2], lawn[3], 1 - i * 0.11 })
-  end
+  g.pool(b, x, 0.02, z, 3.6, 20, lawn, 0.55)
   g.cone(b, x, z, 0.42, 3.62, 3.95, 4, C.lamp_post)
 end
 

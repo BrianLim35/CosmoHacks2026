@@ -62,7 +62,9 @@ function M.current(progress, s)
       end
       if not progress.seen[step.id] and applies then
         progress.shown = step.id
-        return step, i
+        -- a surprise may come after a later step: the count never runs back
+        progress.count = math.max(progress.count or 0, i)
+        return step, progress.count
       end
     end
   end

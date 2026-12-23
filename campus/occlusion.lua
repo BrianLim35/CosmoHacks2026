@@ -90,6 +90,7 @@ function M.solve_fixed_yaw(px, pz, tx, tz, yaw, pitch, distance)
 end
 
 local YAW_STEP = math.rad(20)
+local BESIDE, FACING = -0.05, 0.6 -- how far round to the door's side the view must be
 M.COMFORT_PITCH = math.rad(60) -- steeper than this the picture is mostly roof
 
 -- Like solve, but when no pitch or distance helps (the student stands hard
@@ -101,9 +102,18 @@ M.COMFORT_PITCH = math.rad(60) -- steeper than this the picture is mostly roof
 -- rather swing round than look straight down on a roof, and it stays on the
 -- door's side of the building. `settled` is that door's outward { x, z }, or true.
 function M.solve_view(px, pz, tx, tz, yaw, pitch, distance, previous, settled)
+  -- on a visit the front is shown, not a side wall, unless something is in the way
+  if type(settled) == "table" and settled.visit then
+    local offset, p, d = M.solve_side(px, pz, tx, tz, yaw, pitch, distance, previous, settled, FACING)
+    if p <= M.COMFORT_PITCH then return offset, p, d end
+  end
+  return M.solve_side(px, pz, tx, tz, yaw, pitch, distance, previous, settled, BESIDE)
+end
+
+function M.solve_side(px, pz, tx, tz, yaw, pitch, distance, previous, settled, front)
   local function in_front(offset)
     if type(settled) ~= "table" then return true end
-    return math.sin(yaw + offset) * settled.x + math.cos(yaw + offset) * settled.z > -0.05
+    return math.sin(yaw + offset) * settled.x + math.cos(yaw + offset) * settled.z > front
   end
   local p, d, ok = M.solve(px, pz, tx, tz, yaw, pitch, distance)
   if ok and not (settled and (p > M.COMFORT_PITCH or not in_front(0))) then return 0, p, d end

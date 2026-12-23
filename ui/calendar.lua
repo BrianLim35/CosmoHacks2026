@@ -30,7 +30,14 @@ function M.color(plan, key)
   return KIND.fixed
 end
 
--- Whole timetable. opts: day (chosen), today. Returns the next y.
+local LINE = vmath.vector4(0.09, 0.18, 0.29, 0.16)
+-- Faint lines at noon and 18:00 on a tall timetable.
+local function hours(ui, y, h)
+  if h < 90 then return end
+  for _, m in ipairs({ 720, 1080 }) do ui:box(layout.LEFT + layout.WIDTH / 2, y - (m - FROM) / (TO - FROM) * h, layout.WIDTH, 1, LINE) end
+end
+
+-- Whole timetable. opts: day (chosen), today, numbers. Returns the next y.
 function M.draw(ui, plan, days, y, h, opts)
   opts = opts or {}
   local gap = 2
@@ -55,6 +62,7 @@ function M.draw(ui, plan, days, y, h, opts)
     end
     if day == opts.today then ui:box(x, y + 2, w, 3, theme.story) end
   end
+  hours(ui, y, h)
   return y - h - 8
 end
 
@@ -76,6 +84,7 @@ function M.lived(ui, story, y, h)
   for _, item in ipairs(plan.items) do
     if item.kind == "task" then ui:box(layout.LEFT + (item.due - 1) * (w + gap) + w / 2, y - h - 2, w, 3, theme.red) end
   end
+  hours(ui, y, h)
   return y - h - 8
 end
 

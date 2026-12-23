@@ -194,7 +194,7 @@ suite:test("no panel lets text or controls collide, all through several semester
       end
       check.equal(s.phase, "finished")
       for _, v in ipairs({ "results", "scores", "tasks", "moments", "lessons", "since", "final", "progress" }) do
-        for page = 0, v == "scores" and 2 or 0 do show(performance, { view = v, page = page }, v .. page) end
+        for page = 0, v == "scores" and 2 or (v == "tasks" and 1 or 0) do show(performance, { view = v, page = page }, v .. page) end
       end
       show(performance, { view = "review", week = 1 }, "review")
       show(activities, {}, "over")
@@ -272,9 +272,11 @@ suite:test("the comparison fits even when a heavy semester was left undone", fun
     assert(sim.confirm_plan(s))
     idle(s)
     for round = 1, 2 do
-      local ui = fake_ui()
-      performance.build(ui, ctx_for(s), { view = "tasks" })
-      tidy(ui, "seed " .. seed .. " semester " .. round)
+      for page = 0, 1 do
+        local ui = fake_ui()
+        performance.build(ui, ctx_for(s), { view = "tasks", page = page })
+        tidy(ui, "seed " .. seed .. " semester " .. round .. " page " .. page)
+      end
       if round == 1 then
         s = assert(sim.next_semester(s, seed + 50))
         assert(sim.confirm_plan(s))

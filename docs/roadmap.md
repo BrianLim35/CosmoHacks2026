@@ -1,6 +1,6 @@
 # Roadmap
 
-Updated 23 December 2026 after batch 4.7. Deadline: **18 January 2027, 4 PM CST / 19 January, 6 AM Singapore**. The earlier roadmap described the weekly-hours prototype in `main/`; it is in the git history.
+Updated 24 December 2026 after batch 4.9. Deadline: **18 January 2027, 4 PM CST / 19 January, 6 AM Singapore**. The earlier roadmap described the weekly-hours prototype in `main/`; it is in the git history.
 
 ## Where the game is
 
@@ -22,9 +22,8 @@ Everything below has been checked by automated tests and by scripts playing the 
 ## 2. Worth doing if the playtest leaves time
 
 - Tune pacing and scores from what players do, not from simulated students.
-- Decide the two open balance questions: whether reserving very large contingency should cost more, and whether unscored campus activities should stay slightly costly (about 1.4 points).
+- Decide whether reserving a very large contingency (14 hours) should cost more; it still scores about 92.
 - Test on a slow or integrated-graphics laptop, and in Firefox and Safari. Only Chrome and Edge on one Windows laptop have been tried.
-- Decide on the balance proposals from batch 4.7: estimation counts for little in the total; stress and rest rarely change a decision; the contingency score can mark down the very reserve the lessons recommend when little runs over.
 - Listen to the sound cues on real speakers; only their wiring has been checked.
 - Test the page mirror with a real screen reader.
 

@@ -70,6 +70,7 @@ void main() {
     } else {
         // lamps and windows come on one after another; pools of light just grow
         mediump float a = var_color.a;
+        if (a > 0.5 && a < 0.9985) lit *= mix(1.0, surface(5.0), clamp(1.5 - var_depth / 42.0, 0.0, 1.0));
         glow = (1.0 - a) * (a < 0.5 ? smoothstep(a * 1.6, a * 1.6 + 0.25, tint.w) : tint.w);
         lit = mix(lit, vec3(1.0, 0.80, 0.46), glow);
     }

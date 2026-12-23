@@ -15,6 +15,7 @@ local CAMERA_ID = hash("campus_camera")
 -- the camera looks a few metres to the student's screen-right.
 local PANEL_SHIFT = 5.5
 local PANEL_ZOOM = 0.86 -- a little closer while a panel is open: the place matters then
+local VISIT_PITCH, VISIT_ZOOM = math.rad(31), 1.0 -- inside a place: lower, so its front fills the picture
 -- The first seconds: glide down from a view of the whole campus.
 local INTRO_SECONDS, INTRO_DISTANCE, INTRO_PITCH = 2.6, 2.1, 0.22
 local ZOOM_STEP, ZOOM_MIN, ZOOM_MAX = 0.12, 0.6, 1.4
@@ -26,7 +27,7 @@ local function door_side(x, z)
     local dx, dz = locations.door_point(place)
     if (dx - x) ^ 2 + (dz - z) ^ 2 < DOOR_REACH * DOOR_REACH then
       local fx, fz = locations.face_direction(place.door)
-      return { x = fx, z = fz }
+      return { x = fx, z = fz, visit = shared.camera.visit and shared.player.moving ~= true }
     end
   end
   return true
@@ -95,9 +96,10 @@ function update(self, dt)
   local tx = self.x + math.cos(self.yaw + self.offset) * self.shift
   local tz = self.z - math.sin(self.yaw + self.offset) * self.shift
   local base_x, base_z = self.x + math.cos(self.yaw) * self.shift, self.z - math.sin(self.yaw) * self.shift
+  local visit = type(settled) == "table" and settled.visit
   -- raise or draw in the camera when scenery would hide the student
-  local offset, want_pitch, want_distance = occlusion.solve_view(p.x, p.z, settled and base_x or tx, settled and base_z or tz, self.yaw, view.PITCH,
-    view.DISTANCE * self.zoom * (shared.camera.panel and PANEL_ZOOM or 1), self.offset_target, settled)
+  local offset, want_pitch, want_distance = occlusion.solve_view(p.x, p.z, settled and base_x or tx, settled and base_z or tz, self.yaw,
+    visit and VISIT_PITCH or view.PITCH, view.DISTANCE * self.zoom * (visit and VISIT_ZOOM or shared.camera.panel and PANEL_ZOOM or 1), self.offset_target, settled)
   self.offset_target = offset
   if instant then
     self.pitch, self.distance, self.offset = want_pitch, want_distance, offset

@@ -576,9 +576,17 @@ function M.review(state, week)
   local lines = {
     "Study done " .. hm(sum.worked) .. ". Planned " .. hm(sum.planned) .. ", worked in its slot " .. hm(sum.kept) ..
       ", outside the timetable " .. hm(sum.unplanned_work) .. ".",
-    "Slots not needed because work was done sooner " .. hm(sum.freed) .. ", left unused " .. hm(sum.missed) .. ". Contingency used " .. hm(sum.buffer_used) .. ", free time used for study " ..
-      hm(sum.free_used) .. ". Commitments " .. sum.attended .. " of " .. sum.obligations .. ".",
   }
+  -- only what happened: a list of noughts tells nobody anything
+  local parts = {}
+  local function part(label, minutes) if minutes > 0 then parts[#parts + 1] = label .. " " .. hm(minutes) end end
+  part("already done when its slot came", sum.freed)
+  part("planned but not done", sum.missed)
+  part("contingency used", sum.buffer_used)
+  part("free time given to study", sum.free_used)
+  local rest = table.concat(parts, ", ")
+  lines[2] = (rest ~= "" and (rest:sub(1, 1):upper() .. rest:sub(2) .. ". ") or "") .. "Commitments " .. sum.attended .. " of " .. sum.obligations .. "."
+
   local insights, over, due = {}, {}, false
   local function note(text) insights[#insights + 1] = text end
   for _, t in ipairs(state.tasks) do

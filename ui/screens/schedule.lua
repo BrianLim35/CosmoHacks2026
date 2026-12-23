@@ -278,7 +278,7 @@ end
 local function confirm_step(ui, ctx, story, args)
   local y = layout.TOP
   y = y - layout.label(ui, y, "Step 3. Lock the semester", { font = "head", color = theme.story }) - 8
-  y = calendar.draw(ui, story.plan, story.days, y, 96, { numbers = true }) - 2
+  y = calendar.draw(ui, story.plan, story.days, y, 130, { numbers = true }) - 2
   y = calendar.legend(ui, y) - 6
   y = y - layout.label(ui, y, "Once locked, this timetable cannot change until the semester ends.", { color = theme.red }) - 6
   y = y - layout.label(ui, y, "You still decide how to spend each day: work can run over, you can stop early, and " ..

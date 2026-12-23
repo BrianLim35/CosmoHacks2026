@@ -458,6 +458,9 @@ suite:test("a visit shows the front of the building, not its roof", function()
       local offset, pitch = occlusion.solve_view(x, z, tx, tz, yaw, view.PITCH, view.DISTANCE * 0.86, 0, { x = fx, z = fz })
       check.truthy(pitch <= occlusion.COMFORT_PITCH + 1e-9, place.id .. " pitch " .. math.deg(pitch))
       check.truthy(math.sin(yaw + offset) * fx + math.cos(yaw + offset) * fz > -0.06, place.id .. " seen from behind")
+      local turned, low = occlusion.solve_view(x, z, tx, tz, yaw, math.rad(31), view.DISTANCE, 0, { x = fx, z = fz, visit = true })
+      check.truthy(low <= occlusion.COMFORT_PITCH + 1e-9, place.id .. " visit pitch " .. math.deg(low))
+      check.truthy(math.sin(yaw + turned) * fx + math.cos(yaw + turned) * fz > 0.55, place.id .. " visit shows a side wall")
     end
   end
 end)

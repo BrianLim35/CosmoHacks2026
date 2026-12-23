@@ -168,6 +168,18 @@ function M.disc(b, cx, y, cz, radius, sides, color, radius_z)
   end
 end
 
+-- A disc whose alpha runs from `alpha` in the middle to 1 at the rim: light
+-- on the ground that fades out (campus.fp).
+function M.pool(b, cx, y, cz, radius, sides, c, alpha)
+  local r, gr, bl = M.shade(c, 0, 1, 0)
+  for i = 0, sides - 1 do
+    local a1, a2 = i / sides * math.pi * 2, (i + 1) / sides * math.pi * 2
+    push(b, cx, y, cz, r, gr, bl, alpha)
+    push(b, cx + math.cos(a2) * radius, y, cz + math.sin(a2) * radius, r, gr, bl, 0.998)
+    push(b, cx + math.cos(a1) * radius, y, cz + math.sin(a1) * radius, r, gr, bl, 0.998)
+  end
+end
+
 -- Vertical regular prism (column, dome base, fountain rim) from y0 to y1.
 function M.prism(b, cx, cz, radius, y0, y1, sides, color, top)
   for i = 0, sides - 1 do
