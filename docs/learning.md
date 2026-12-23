@@ -16,12 +16,13 @@ In batch 4.6 a scripted returning student scored 81.4 in both semesters. Either 
 ## What changed
 
 - Each score shows the points it lost, and the results name what to work on first.
-- **Compare** puts the planned and lived timetable side by side, and marks each guess on the task's usual range.
+- **Compare** puts the planned and lived timetable side by side, and marks each guess on what others needed.
 - Lessons say what happened, why, and what to do. A sound guess that met bad luck is called that. A repeated mistake is called a repeat.
 - **Since last time** compares two semesters: guessing, deadlines, plan kept, stress, unplanned work and contingency.
-- When planning, the hint gives the usual range and its middle. It never fills anything in.
+- When planning, five invented students' times are drawn as bars, with the player's guess across them. It never fills anything in. Over 3,000 simulated semesters the middle of the five was as good a guess as the middle of the exact range (off by 14.3% and 14.4%), so nothing is lost by not stating a range nobody could know.
+- The results also say what was put right since last time.
 
-Scoring weights did not change, and returning gives no bonus.
+Returning gives no bonus.
 
 ## The controlled comparison
 
@@ -29,15 +30,15 @@ Scoring weights did not change, and returning gives no bonus.
 
 | First-semester habit | Keeps to the plan: repeats | Keeps to the plan: follows advice | Only presses Follow: repeats | Only presses Follow: follows advice |
 |---|---|---|---|---|
-| Keeps the first figures | 88.3 | 91.1 | 75.1 | 88.4 |
-| Guesses 30% low | 77.4 | 91.1 | 58.5 | 88.4 |
-| Guesses 50% high | 85.1 | 91.1 | 84.2 | 88.4 |
-| No contingency | 85.0 | 91.1 | 68.2 | 88.4 |
-| Low, and no contingency | 75.6 | 91.1 | 48.6 | 88.4 |
+| Keeps the first figures | 89.4 | 94.5 | 76.9 | 91.2 |
+| Guesses 30% low | 73.0 | 94.5 | 50.4 | 91.2 |
+| Guesses 50% high | 90.1 | 94.5 | 88.6 | 91.2 |
+| No contingency | 81.4 | 94.5 | 62.1 | 91.2 |
+| Low, and no contingency | 65.1 | 94.5 | 41.2 | 91.2 |
 
-- Total estimate error falls from about 40% to 16% for a low guesser.
-- For a student who only follows the plan, missed deadlines fall from 3.2 a semester to 0.8 (low guesser).
-- Copying last semester's figures also helps, and in one case it beats the advice: low guessers who only press Follow score 91.4 by copying, against 88.4. The old advice also made them reserve about nine hours, which protects someone who never works outside the plan.
+- Total estimate error falls from about 42% to 14% for a low guesser.
+- For a student who only follows the plan, missed deadlines fall from 4.8 a semester to 1.1 (low guesser).
+- Copying last semester's figures also helps, but less than the advice for every habit (85 to 92). It is off by 18% on average, because effort changes every semester.
 
 A test in `tests/balance_test.lua` keeps this true in later versions.
 

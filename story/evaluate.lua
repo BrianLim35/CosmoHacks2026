@@ -24,8 +24,8 @@ local M = {}
 -- (adherence), did it get done (completion), did you turn up (commitments).
 -- A measure with nothing to assess has no score and is left out of the total.
 M.WEIGHTS = {
-  estimation = 0.20, coverage = 0.15, adherence = 0.10, completion = 0.30,
-  commitments = 0.10, contingency = 0.05, sustainability = 0.05, unexpected = 0.05,
+  estimation = 0.25, coverage = 0.10, adherence = 0.10, completion = 0.25,
+  commitments = 0.05, contingency = 0.10, sustainability = 0.10, unexpected = 0.05,
 }
 M.LONG_DAY = 360
 
@@ -105,18 +105,27 @@ function M.compare(state)
   return rows, summary
 end
 
+-- How good one estimate was, 0..1. Judged by proportion, so guessing half and
+-- guessing double are the same size of mistake, and nobody can foresee the last
+-- few percent: up to about a tenth either way counts as right.
+M.GUESS_FREE, M.GUESS_SLOPE = 0.1, 1.8
+function M.guess_score(estimate, need)
+  if need <= 0 then return 1 end
+  if estimate <= 0 then return 0 end
+  return clamp(1 - M.GUESS_SLOPE * math.max(0, math.abs(math.log(estimate / need)) - M.GUESS_FREE), 0, 1)
+end
+
 local function estimation(state)
   local rows, sum = M.compare(state)
-  local rel, bias, n, notes = 0, 0, 0, {}
+  local got, bias, n, notes = 0, 0, 0, {}
   for _, r in ipairs(rows) do
-    local rr = r.need > 0 and r.error / r.need or 0
     if r.status == "skipped" then
       notes[#notes + 1] = r.title .. ": never started, so your estimate (" .. hm(r.estimate) .. ") was not tested."
     else
       -- only attempted work tests an estimate; not doing it is already
       -- counted under work completed
       n = n + 1
-      rel = rel + math.min(1, rr)
+      got = got + M.guess_score(r.estimate, r.need)
       bias = bias + (r.estimate - r.need) / r.need
       local obs = r.status == "unfinished" and (" You worked " .. hm(r.worked) .. " of the " .. hm(r.need) .. " it needed.") or ""
       notes[#notes + 1] = r.title .. ": estimated " .. hm(r.estimate) .. ", needed " .. hm(r.need) .. " (" .. r.verdict .. ")." .. obs
@@ -135,7 +144,7 @@ local function estimation(state)
   local summary = "Total error across attempted tasks: " .. hm(sum.abs_error) .. " (under " .. hm(sum.under) .. ", over " ..
     hm(sum.over) .. "). " .. tendency
   if #sum.skipped > 0 then summary = summary .. " Not started: " .. table.concat(sum.skipped, ", ") .. "." end
-  return { score = pct(1 - (rel / n) * 1.5), bias = mean_bias, notes = notes, summary = summary, rows = rows, sum = sum }
+  return { score = pct(got / n), bias = mean_bias, notes = notes, summary = summary, rows = rows, sum = sum }
 end
 
 local function study_planned(state)
@@ -164,23 +173,42 @@ local function coverage(state)
     summary = "Your timetable reserved " .. hm(got) .. " of the " .. hm(want) .. " the work called for, before the due days." }
 end
 
+-- How much study in reserved time counts as following the plan: what the work
+-- took beyond the hours that should have been booked for it, and whatever a
+-- disruption, a clash or a missed session left to make up. The rest is study
+-- that was never planned, only parked under another name.
+local function reserve_allowed(state, t)
+  local spent, booked = {}, {}
+  for _, g in ipairs(state.exec.segments) do
+    if g.type == "work" then spent[g.key] = (spent[g.key] or 0) + g.finish - g.start end
+  end
+  for _, s in ipairs(state.baseline.slots) do booked[s.item] = true end
+  local sum = t.event_unavoidable + t.event_voluntary + t.displaced + t.missed
+  for _, item in ipairs(state.baseline.items) do
+    if item.kind == "task" and booked[item.key] then
+      sum = sum + math.max(0, (spent[item.key] or 0) - math.max(item.estimate, item.typical and item.typical.lo or 0))
+    end
+  end
+  for _, task in ipairs(state.tasks) do
+    if task.unplanned then sum = sum + (spent[task.key] or 0) end -- work that arrived after the plan was locked
+  end
+  return sum
+end
+
 local function adherence(state)
   local t = totals(state)
   if study_planned(state) == 0 then
-    -- with no study planned there is only something to judge if work was
-    -- done: work in reserved time counts as following the plan, work in
-    -- unplanned time does not
-    local reserve = t.buffer_used + t.free_used
-    if reserve + t.unplanned_work <= 0 then
-      return { score = nil, totals = t, summary = "Not assessed: no study time was planned and no work was done." }
-    end
-    return { score = pct(reserve / (reserve + t.unplanned_work)), totals = t,
-      summary = "No study time was planned, so " .. hm(t.unplanned_work) .. " of study happened outside any timetable" ..
-        (reserve > 0 and ("; " .. hm(reserve) .. " used reserved contingency or free time") or "") .. "." }
+    local all = t.buffer_used + t.free_used + t.unplanned_work
+    if all <= 0 then return { score = nil, totals = t, summary = "Not assessed: no study time was planned and no work was done." } end
+    return { score = 0, totals = t, summary = "No study was planned, so there was no plan to follow: all " .. hm(all) .. " of it was improvised." }
   end
   local target = math.max(0, t.planned - t.freed - t.event_unavoidable - t.breaks)
-  local reserve = t.buffer_used + t.free_used
-  local followed = t.kept + 0.5 * t.displaced + 0.5 * t.event_voluntary + reserve
+  local used = t.buffer_used + t.free_used
+  local reserve = math.min(used, reserve_allowed(state, t))
+  t.unplanned_work = t.unplanned_work + used - reserve
+  -- booked work done ahead of its slot was moved, not improvised
+  local ahead = math.min(t.freed, t.unplanned_work)
+  local followed = t.kept + 0.5 * (t.displaced + t.event_voluntary) + 0.4 * ahead + reserve
   -- time an unavoidable disruption took has to be made up somewhere: doing so
   -- outside the timetable is not held against the plan
   local whole = target + reserve + math.max(0, t.unplanned_work - t.event_unavoidable)
@@ -232,41 +260,66 @@ local function commitments(state)
   return { score = pct(t.attended / total), summary = t.attended .. " of " .. total .. " fixed commitments attended." }
 end
 
--- Contingency is only useful where it can absorb overrun: on or before the
--- due day of work that already had time scheduled by then. Blocks after the
--- last deadline, or before any work on an assignment is scheduled, cannot help.
-local function usable_contingency(baseline)
-  local first_work, total, usable = {}, 0, 0
-  for _, s in ipairs(baseline.slots) do
-    local item = timetable.find(baseline, s.item)
-    if item and item.kind == "task" then
-      first_work[item.key] = math.min(first_work[item.key] or math.huge, s.day * clock.MIDNIGHT + s.start)
+-- What a reserve is worth is a question about the plan, so it is answered from
+-- the plan: two students who lock the same timetable get the same answer,
+-- whether or not anything happened to run over. Each assignment is owed a
+-- share (half of what the top of its range adds to the estimate, or to the
+-- middle where the estimate is lower: hours a better estimate would have caught
+-- are not asked for twice). A block can cover a share only after work on that
+-- assignment has started and before it is due, and each hour only once.
+M.RESERVE_MIN = 60 -- a little for surprises, even when every estimate is generous
+function M.reserve(baseline)
+  local tasks, sum, last_due = {}, 0, 0
+  for _, item in ipairs(baseline.items) do
+    if item.kind == "task" then
+      local mid, share = M.middle(item), nil
+      if mid then share = math.max(0, item.typical.hi - math.max(mid, item.estimate)) / 2
+      else share = item.estimate * 0.1 end
+      sum, last_due = sum + share, math.max(last_due, item.due)
+      tasks[#tasks + 1] = { key = item.key, due = item.due, share = share }
     end
   end
+  table.sort(tasks, function(x, y) if x.due ~= y.due then return x.due < y.due end return x.key < y.key end)
+  local first, any = {}, math.huge
+  local blocks = {}
   for _, s in ipairs(baseline.slots) do
-    local item = timetable.find(baseline, s.item)
-    if item and item.kind == "buffer" then
-      local len = s.finish - s.start
-      total = total + len
-      for _, task in ipairs(baseline.items) do
-        local first = task.kind == "task" and first_work[task.key]
-        if first and first < s.day * clock.MIDNIGHT + s.start and s.day <= task.due then
-          usable = usable + len
-          break
-        end
+    local item, at = timetable.find(baseline, s.item), s.day * clock.MIDNIGHT + s.start
+    if item and item.kind == "task" then first[item.key] = math.min(first[item.key] or math.huge, at); any = math.min(any, at)
+    elseif item and item.kind == "buffer" then blocks[#blocks + 1] = { at = at, day = s.day, len = s.finish - s.start } end
+  end
+  table.sort(blocks, function(x, y) return x.at < y.at end)
+  if sum < M.RESERVE_MIN and #tasks > 0 then
+    tasks[#tasks + 1] = { key = "", due = last_due, share = M.RESERVE_MIN - sum }
+    first[""], sum = any, M.RESERVE_MIN
+  end
+  local covered, placed, planned = 0, 0, 0
+  for _, b in ipairs(blocks) do
+    planned = planned + b.len
+    local left, helps = b.len, false
+    for _, t in ipairs(tasks) do
+      if (first[t.key] or math.huge) < b.at and b.day <= t.due then
+        helps = true
+        local use = math.min(left, t.share)
+        t.share, left, covered = t.share - use, left - use, covered + use
       end
     end
+    if helps then placed = placed + b.len end
   end
-  return usable, total
+  return { fair = sum, covered = covered, usable = placed, planned = planned }
 end
-M.usable_contingency = usable_contingency
+-- Minutes of contingency that sit where they can help, and all of it.
+function M.usable_contingency(baseline)
+  local r = M.reserve(baseline)
+  return r.usable, r.planned
+end
 
--- Beyond this multiple of the real overrun, more reserve stops looking like
--- caution and starts costing free time; the score eases down to a floor.
-M.EXCESS_FROM, M.EXCESS_TO, M.EXCESS_FLOOR = 3, 6, 0.7
+-- Up to this multiple of a fair reserve is caution. Beyond it the hours are
+-- taken from rest, friends and other plans for nothing, and the score eases
+-- down to a floor. Real overruns and disruptions raise the limit, never lower it.
+M.EXCESS_FROM, M.EXCESS_TO, M.EXCESS_FLOOR = 2, 7, 0.4
 
 local function contingency(state)
-  local usable, planned = usable_contingency(state.baseline)
+  local r = M.reserve(state.baseline)
   local overrun, helped = 0, 0
   for _, item in ipairs(state.baseline.items) do
     if item.kind == "task" then
@@ -274,33 +327,26 @@ local function contingency(state)
       if t then overrun = overrun + math.max(0, t.need - item.estimate); helped = helped + (t.helped or 0) end
     end
   end
-  local after_help = helped > 0 and ", after the help you got" or ""
-  local used = totals(state).buffer_used
-  local score, summary
-  local where = ""
-  if planned > usable then
-    where = " " .. hm(planned - usable) .. " of it fell where it could not help (after the deadlines, or before the work began)."
+  local t = totals(state)
+  local out = { planned = r.planned, usable = r.usable, needed = overrun, used = t.buffer_used, fair = r.fair, covered = r.covered }
+  if r.fair <= 0 then out.summary = "Not assessed: there was nothing to plan for."; return out end
+  local value = r.covered / r.fair
+  local ratio = r.planned / math.max(r.fair, overrun + t.event_unavoidable)
+  if ratio > M.EXCESS_FROM then
+    value = value * (1 - math.min(1, (ratio - M.EXCESS_FROM) / (M.EXCESS_TO - M.EXCESS_FROM)) * (1 - M.EXCESS_FLOOR))
   end
-  if overrun <= 0 and study_planned(state) == 0 and planned == 0 then
-    score, summary = nil, "Not assessed: nothing was planned and no work ran over."
-  elseif overrun <= 0 then
-    score = usable > 0 and 100 or 70
-    summary = "No task needed more than its estimate" .. after_help .. "; " .. hm(planned) .. " of contingency was reserved." .. where
-  else
-    local ratio = usable / overrun
-    local value = math.min(1, ratio)
-    if ratio > M.EXCESS_FROM then
-      local over = math.min(1, (ratio - M.EXCESS_FROM) / (M.EXCESS_TO - M.EXCESS_FROM))
-      value = 1 - over * (1 - M.EXCESS_FLOOR)
-    end
-    score = pct(value)
-    summary = "Work needed " .. hm(overrun) .. " more than estimated" .. after_help .. "; " .. hm(planned) .. " of contingency was reserved and " ..
-      hm(used) .. " was used." .. where
-    if ratio > M.EXCESS_FROM then
-      summary = summary .. " Little ran over this time, so most of it went unused."
-    end
+  out.score = pct(value)
+  local text = hm(r.planned) .. " reserved; about " .. hm(quarter(r.fair)) .. " in the right places was sensible for this plan."
+  if r.planned > r.usable then
+    text = text .. " " .. hm(r.planned - r.usable) .. " of it fell where it could not help (after the deadlines, or before the work began)."
+  elseif r.planned >= r.fair and r.covered < r.fair * 0.9 then
+    text = text .. " Some of it sat too far from the work that needed it."
   end
-  return { score = score, summary = summary, planned = planned, usable = usable, needed = overrun, used = used }
+  if ratio > M.EXCESS_FROM then text = text .. " So much more than that cost you time you could have used." end
+  text = text .. (overrun > 0 and (" Work ran " .. hm(overrun) .. " over") or " Nothing ran over") .. (helped > 0 and ", after the help you got" or "") ..
+    "; " .. hm(t.buffer_used) .. " was used." .. (out.score >= 90 and t.buffer_used < r.fair / 2 and " Unused reserve costs nothing: it was there if needed." or "")
+  out.summary = text
+  return out
 end
 
 local function workload(state)
@@ -320,8 +366,8 @@ local function sustainability(state)
   if worked == 0 then
     return { score = nil, long = long, pushed = pushed, summary = "Not assessed: no work was done, so there was no workload." }
   end
-  local score = 100 - 12 * s.late_nights - 10 * math.max(0, s.peak_stress - 6.5) - 12 * long - 8 * pushed
-  if s.rest_days < state.days / 4 then score = score - 15 end
+  local run = s.no_rest or 0 -- busy days in a row without a rest or a light day
+  local score = 100 - 10 * s.late_nights - 8 * math.max(0, s.peak_stress - 5) - 8 * long - 6 * pushed - math.min(20, 5 * math.max(0, run - 3))
   -- a calm pace only counts for the share of the semester's work that was
   -- actually done: leaving most of it undone is not a sustainable workload
   local required, done = 0, 0
@@ -333,7 +379,8 @@ local function sustainability(state)
   end
   local share = required > 0 and done / required or 1
   local summary = long .. " very long study day(s), " .. pushed .. " skipped break(s), " .. s.late_nights ..
-    " late night(s), rest or recreation on " .. s.rest_days .. " day(s)."
+    " late night(s). Highest stress " .. string.format("%.1f", s.peak_stress) .. " of 10; rest or recreation on " .. s.rest_days .. " day(s)." ..
+    ((state.exec.lost or 0) >= 10 and (" Being tired cost you " .. hm(math.floor(state.exec.lost + 0.5)) .. " of work.") or "")
   if share < 0.95 then
     summary = summary .. " Only " .. math.floor(share * 100 + 0.5) .. "% of the semester's coursework was done, " ..
       "so the pace counts for that share."
@@ -393,7 +440,7 @@ local function lessons(state, parts, cost)
           -- a fair guess that lost: more hours on every estimate is the wrong lesson
           add(weight - 22, "luck", "Unlucky with " .. facts .. "Your guess was fair. Contingency is for this.")
         else
-          add(weight, "low", "You underestimated " .. facts .. (mid and "Start nearer the middle of the usual range." or ("Allow about " .. hm(r.need) .. " for work like it.")))
+          add(weight, "low", "You underestimated " .. facts .. (mid and "Start from what others needed, and take the one in the middle." or ("Allow about " .. hm(r.need) .. " for work like it.")))
         end
       else
         add(weight - 20, "high", "You overestimated " .. r.title .. " by " .. hm(r.error) .. " (needed " .. hm(r.need) .. ").")
@@ -469,6 +516,20 @@ local function lessons(state, parts, cost)
   return out, ids
 end
 
+-- What last semester's lessons asked for and this one put right, in words.
+local FIXED = { coverage = "all of the work is in your timetable", low = "no big underestimates", high = "no big overestimates",
+  unfinished = "everything got finished", unplanned = "study happened where you planned it", commitments = "you kept your commitments",
+  stretch = "a steadier pace", reserve = "enough contingency", placement = "contingency where it helps", displaced = "nothing had to be given up" }
+local function put_right(state, ids, metrics)
+  local now, out, assessed = {}, {}, {}
+  for _, id in ipairs(ids) do now[id] = true end
+  for _, m in ipairs(metrics) do assessed[m.id] = (m.score or 0) >= 75 end
+  for _, id in ipairs(state.previous and state.previous.lesson_ids or {}) do
+    if FIXED[id] and not now[id] and assessed[LESSON_METRIC[id]] and #out < 2 then out[#out + 1] = FIXED[id] end
+  end
+  return #out > 0 and out or nil
+end
+
 function M.evaluate(state)
   local parts = {
     estimation = estimation(state), coverage = coverage(state), adherence = adherence(state),
@@ -489,7 +550,7 @@ function M.evaluate(state)
   local t = totals(state)
   local told, told_ids = lessons(state, parts, cost)
   return {
-    overall = weight > 0 and math.floor(total / weight + 0.5) or 0, metrics = metrics, lessons = told, lesson_ids = told_ids,
+    overall = weight > 0 and math.floor(total / weight + 0.5) or 0, metrics = metrics, lessons = told, lesson_ids = told_ids, put_right = put_right(state, told_ids, metrics),
     rows = parts.estimation.rows, estimation = parts.estimation.sum,
     pools = { buffer_planned = parts.contingency.planned, buffer_used = t.buffer_used, free_used = t.free_used,
       displaced = t.displaced, freed = t.freed, unplanned = t.unplanned_work },

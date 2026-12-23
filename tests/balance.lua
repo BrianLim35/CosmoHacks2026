@@ -22,7 +22,7 @@ local function set_estimates(s, factor)
     if item.kind == "task" then
       local typical
       for _, c in ipairs(content.COURSEWORK) do if c.key == item.key then typical = c.typical end end
-      sim.plan_set_estimate(s, item.key, snap(typical * factor))
+      sim.plan_set_estimate(s, item.key, snap((typical or item.estimate) * factor))
     end
   end
 end
@@ -92,7 +92,7 @@ end
 local function event_option(state, info, style)
   local ev = require("story.events").get(state.decision.event)
   local options = {}
-  for i, o in ipairs(info.options) do options[i] = { id = o.id, disabled = o.disabled, q = ev.options[i].q } end
+  for i, o in ipairs(info.options) do options[i] = { id = o.id, disabled = o.disabled, q = sim.judge and (sim.judge(state, ev, ev.options[i])) or ev.options[i].q } end
   if style.accept_all and not info.unavoidable then
     for _, o in ipairs(options) do if not o.disabled then return o.id end end
   end

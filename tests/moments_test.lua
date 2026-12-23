@@ -250,7 +250,7 @@ suite:test("every situation really happens in some semester", function()
     p.focus, p.job, p.load = focuses[seed % 3 + 1], jobs[math.floor(seed / 3) % 3 + 1], seed % 2 == 0 and "heavy" or "standard"
     p.commute = seed % 4 == 0 and "long" or p.commute
     p.care = seed % 5 == 0 and "some" or "none"
-    local s = assert(sim.new(p, seed * 131))
+    local s = assert(sim.new(p, seed * 131, { semester = seed % 7 == 0 and 2 or 1 }))
     sim.plan_autoplan(s)
     assert(sim.confirm_plan(s))
     for _ = 1, 400 do

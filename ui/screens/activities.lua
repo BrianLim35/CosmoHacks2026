@@ -20,6 +20,7 @@ local function decision_view(ui, ctx, story, args)
   local y = layout.TOP
   y = y - layout.label(ui, y, info.title, { font = "head", color = info.unavoidable and theme.red or theme.story }) - 6
   y = y - layout.label(ui, y, info.text, { font = "small" }) - 6
+  if info.room then y = y - layout.label(ui, y, info.room, { font = "small", color = theme.story }) - 6 end
   if info.note then y = y - layout.label(ui, y, info.note, { font = "small", color = theme.muted }) - 6 end
   local COSTS = { contingency = "Uses your contingency time.", ["free time"] = "Uses your reserved free time.",
     sacrifice = "You give up that planned activity.", ["unplanned time"] = "Uses time you had not planned." }
@@ -109,6 +110,9 @@ local function other_options(ui, ctx, story, view, y)
   return campus_options(ui, ctx, story, view, y - 2, math.min(3, math.floor((y - layout.BOTTOM - 58) / 32)))
 end
 
+local TIRED = { stretch = "Half an hour's break puts that right.", long_day = "Enough study for one day: tomorrow is fresher.",
+  overloaded = "Bring the stress down first." }
+
 -- The one primary button sits here on every day and in every state.
 M.START_Y = layout.TOP - 76
 
@@ -138,6 +142,7 @@ function M.build(ui, ctx, args)
     ctx.story_start_action(args)
   end
   local label = act.label
+  if act.id == "work" and #label > 24 then label = label:gsub("^Work on ", "") end -- the whole title matters more
   if act.until_minute and act.id ~= "skip" then label = label .. " until " .. clock.fmt(act.until_minute) end
   ui:button(theme.PANEL_X, M.START_Y, layout.WIDTH, 52, "Start: " .. label, start,
     { id = "act:start", style = "story", hint = view.up_next and ("Up next: " .. view.up_next) or nil })
@@ -162,6 +167,10 @@ function M.build(ui, ctx, args)
     ["Free time"] = " - yours to rest, or to catch up on work below." }
   if RESERVED[view.objective] and #sim.open_tasks(story) > 0 then objective = objective .. RESERVED[view.objective] end
   y = y - layout.label(ui, y, objective, { color = theme.story }) - 2
+  local pace, why = sim.pace(story)
+  if pace < 100 and act.id ~= "sleep" then
+    y = y - layout.label(ui, y, "Tired: work goes " .. (100 - pace) .. "% slower. " .. TIRED[why[1]], { font = "small", color = theme.red }) - 2
+  end
   if view.next_commitment then
     local n = view.next_commitment
     local inside = n.start <= story.minute

@@ -10,7 +10,7 @@ local timetable = require "story.timetable"
 local content = require "story.content"
 local tips = require "ui.tips"
 local calendar = require "ui.calendar"
-local evaluate = require "story.evaluate"
+local examples = require "story.examples"
 
 local M = {}
 
@@ -32,7 +32,7 @@ end
 local function step_row(ui, y, id, value_text, on_change, big, small)
   ui:text(theme.PANEL_X, y, value_text, { font = "body", color = theme.ink })
   layout.row(ui, y, 28, {
-    { label = "-" .. big.label, id = id .. ":-b", style = "secondary", font = "small", weight = 0.7, run = function() on_change(-big.step) end },
+    { label = "-" .. big.label, id = id .. ":-b", style = "secondary", font = "small", weight = 0.65, run = function() on_change(-big.step) end },
     { label = "-" .. small.label, id = id .. ":-s", style = "secondary", font = "small", weight = 0.7, run = function() on_change(-small.step) end },
     { gap = true, weight = 2.0 },
     { label = "+" .. small.label, id = id .. ":+s", style = "secondary", font = "small", weight = 0.7, run = function() on_change(small.step) end },
@@ -43,11 +43,32 @@ end
 ---------------------------------------------------------------------------
 -- Step 1: estimates
 ---------------------------------------------------------------------------
+-- What the same work took other people, as bars, with the guess drawn across
+-- them. Returns the next y.
+local function others(ui, y, item, times, color)
+  local most = item.estimate
+  for _, e in ipairs(times) do most = math.max(most, e.minutes) end
+  local left, room, step = layout.LEFT + 62, layout.WIDTH - 62 - 96, 16
+  local function at(m) return room * m / most end
+  local top = y
+  for _, e in ipairs(times) do
+    ui:text(layout.LEFT, y - 8, e.name, { pivot = gui.PIVOT_W, font = "small", color = theme.muted })
+    ui:card(left + at(e.minutes) / 2, y - 8, at(e.minutes), 11, color)
+    ui:text(left + at(e.minutes) + 8, y - 8, clock.hm(e.minutes), { pivot = gui.PIVOT_W, font = "small" })
+    y = y - step
+  end
+  ui:box(left + at(item.estimate), (top + y) / 2, 3, top - y + 6, theme.ink)
+  return y - 6
+end
+
 local function estimates_step(ui, ctx, story, args)
   local plan = story.plan
   local y = layout.TOP
   y = y - layout.label(ui, y, story.profile.name .. "'s semester. How many hours of focused work will each task take?",
     { font = "small", color = theme.story }) - 4
+  if story.news and (story.semester or 1) > 1 then
+    y = y - layout.label(ui, y + 2, "New this time: " .. table.concat(story.news, "; ") .. ".", { font = "small" }) - 2
+  end
   local tasks = {}
   for _, item in ipairs(plan.items) do if item.kind == "task" then tasks[#tasks + 1] = item end end
   args.sel = args.sel or tasks[1].key
@@ -55,15 +76,16 @@ local function estimates_step(ui, ctx, story, args)
   args.looked = args.looked or {}
   args.looked[args.sel] = true
   local unseen
+  local tall = #tasks > 5 and 22 or (story.previous and 25 or 30) -- later semesters have more to show below
   for _, item in ipairs(tasks) do unseen = unseen or (not args.looked[item.key] and item) or nil end
   for _, item in ipairs(tasks) do
     local selected = args.sel == item.key
-    ui:button(theme.PANEL_X, y - 15, layout.WIDTH, 30,
+    ui:button(theme.PANEL_X, y - tall / 2, layout.WIDTH, tall,
       item.title .. "  " .. clock.hm(item.estimate) .. "  " ..
         ((item.opens or 1) > 1 and ("opens " .. item.opens .. ", due " .. item.due) or ("due day " .. item.due)),
       function() args.sel = item.key; ctx.render() end,
       { id = "est:" .. item.key, style = selected and "selected" or "secondary", font = "small" })
-    y = y - 34
+    y = y - tall - 4
   end
   local item = timetable.find(plan, args.sel)
   if item then
@@ -72,8 +94,11 @@ local function estimates_step(ui, ctx, story, args)
     if not story.previous then
       y = y - layout.label(ui, y, item.clue or "", { font = "small", color = theme.muted }) - 2
     end
-    y = y - layout.label(ui, y, "Similar work usually takes " .. clock.hm(item.typical.lo) .. " to " .. clock.hm(item.typical.hi) .. ".",
-      { font = "small" }) - 2
+    local times = examples.times(story.seed, item)
+    if times then
+      y = y - layout.label(ui, y, "What it took five made-up students last year:", { font = "small" }) - 2
+      y = others(ui, y, item, times, calendar.color(plan, item.key))
+    end
     local prev = story.previous and story.previous.estimates[item.key]
     if prev then
       local ratio = prev.estimate > 0 and prev.need / prev.estimate or 1
@@ -86,24 +111,27 @@ local function estimates_step(ui, ctx, story, args)
         { font = "small", color = theme.story }) - 2
     end
     -- one result is one roll of the dice: the range is the better guide
-    local mid = prev and evaluate.middle(item)
-    if mid and item.estimate < mid - 15 then
-      y = y - layout.label(ui, y, "The middle of that range is " .. clock.hm(mid) .. ". You are below it.", { font = "small" }) - 2
+    if prev and times then
+      local more = 0
+      for _, e in ipairs(times) do if e.minutes > item.estimate then more = more + 1 end end
+      if more >= 4 and y > layout.BOTTOM + 85 then y = y - layout.label(ui, y, (more == 5 and "All" or "Four of the") .. " five needed longer than your guess.", { font = "small" }) - 2 end
     end
     y = y - 6
-    step_row(ui, y - 14, "estimate", clock.hm(item.estimate), function(delta)
+    step_row(ui, y - 14, "estimate", "You: " .. clock.hm(item.estimate), function(delta)
       ctx.story_plan_estimate(item.key, item.estimate + delta)
     end, { label = "1h", step = 60 }, { label = "15m", step = 15 })
     y = y - 38
   end
   if story.previous then
+    if y < layout.BOTTOM + 90 then y = nil else
     y = y - layout.label(ui, y, "To work on, from last semester:", { font = "small", color = theme.story }) - 2
     for i = 1, math.min(2, #story.previous.lessons) do
       local text = "- " .. story.previous.lessons[i]
       -- the second only where it fits above the button
       local rows = math.ceil(#text * theme.char_width.small / layout.WIDTH) + 1
-      if i > 1 and y - rows * theme.line_height.small < layout.BOTTOM + 30 then break end
+      if y - rows * theme.line_height.small < layout.BOTTOM + 30 then break end
       y = y - layout.label(ui, y, text, { font = "small", color = theme.story }) - 2
+    end
     end
   else
     tips.show(ui, ctx, "plan_estimates", "Step 1. Your estimates will be compared with what really happens. " ..

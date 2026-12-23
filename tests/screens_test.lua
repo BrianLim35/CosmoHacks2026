@@ -249,7 +249,9 @@ end)
 
 local function idle(s)
   while s.phase == "locked" do
-    if s.decision then assert(sim.decide(s, sim.decision_info(s).options[1].id)) else assert(sim.end_day(s, true)) end
+    if s.decision then
+      for _, o in ipairs(sim.decision_info(s).options) do if not o.disabled then assert(sim.decide(s, o.id)); break end end
+    else assert(sim.end_day(s, true)) end
   end
 end
 

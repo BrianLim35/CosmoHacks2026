@@ -118,6 +118,9 @@ local function results_view(ui, ctx, story, args)
   for i = 1, math.min(2, #r.lessons) do
     y = y - layout.label(ui, y, (i == 1 and "Work on first: " or "Also: ") .. r.lessons[i], { font = "small" }) - 3
   end
+  if r.put_right and y > layout.BOTTOM + 75 then
+    y = y - layout.label(ui, y, "Better than last time: " .. table.concat(r.put_right, "; ") .. ".", { font = "small", color = theme.green }) - 3
+  end
   local since, how = compare.headline(story.previous and story.previous.measures, compare.measures(story))
   if since and y > layout.BOTTOM + 75 then
     y = y - layout.label(ui, y, since, { font = "small", color = how == "better" and theme.green or theme.story }) - 3
@@ -164,7 +167,7 @@ local function tasks_view(ui, ctx, story, args)
   local r = story.result
   local y = layout.TOP + 6
   y = y - layout.label(ui, y, "What you planned", { font = "small", color = theme.story }) - 3
-  local tall = #r.rows > 4 and 46 or 58
+  local tall = #r.rows > 5 and 26 or (#r.rows > 4 and 46 or 58)
   y = calendar.draw(ui, story.baseline, story.days, y, tall)
   y = y - layout.label(ui, y, "What happened", { font = "small", color = theme.story }) - 3
   y = calendar.lived(ui, story, y, tall)
