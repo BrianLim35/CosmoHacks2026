@@ -8,7 +8,7 @@ Short sounds mark a finished task, a surprise and the results. **Sound** in Prof
 
 ## 1. Plan (Schedule, key 2)
 
-**Estimates.** Choose each task and set how many hours of focused work you think it needs. The game shows a typical range. The middle of that range is a sound first guess. The real effort is hidden, is different for each new student, and is only revealed in the results. Your estimate is your guess; it is never changed afterwards.
+**Estimates.** Choose each task and set how many hours of focused work you think it needs. The game shows how long the same task took five other (made-up) students, as bars, with your guess drawn across them. The one in the middle is a sound first guess. How long it will take *you* is hidden, changes every semester, and is only revealed in the results. Your estimate is your guess; it is never changed afterwards.
 
 **Timetable.** Pick a day (the row of numbers), then use **<** and **>** until the button between them shows what you want to schedule. Set the start time and length, then **Add to day N**, **Weekly** (the same day each week) or **Mon-Fri**. Press **x** to remove a block. Lectures, shifts, pickups and commutes come from the student's circumstances and cannot be moved. **Quick plan** fills in a starting timetable you can change.
 
@@ -49,7 +49,9 @@ Each answer covers exactly the time it names. "Use contingency time until 15:00"
 
 **Contingency** only exists at the time you put it in the timetable, and unused contingency does not carry over. If you are in a contingency or free block, use a **Work on** button, or skip it.
 
-**Events** are not scheduled by you. From day 2 the game may roll one on any day (never two days in a row, at most five a semester, and many days are quiet). Invitations can be declined. Disruptions cannot, and the time they take is not counted against your plan. Under each option you see what it costs now and what it adds: a shift tomorrow, new work and its due day, a moved deadline, more or less stress.
+**Events** are not scheduled by you. From day 2 the game may roll one on any day (never two days in a row, at most five a semester, and many days are quiet). Invitations can be declined. Disruptions cannot, and the time they take is not counted against your plan. Under each option you see what it costs now and what it adds: a shift tomorrow, new work and its due day, a moved deadline, more or less stress. Above them, one line says how much time you have to spare before your deadlines. The same offer can be a good idea in a quiet week and a bad one in a full week.
+
+**Tiredness.** Work goes at full speed until you have worked three hours without a break, six hours in a day, or your stress is above 6.5. Then the same work takes a little longer (15% for one of these, 30% at most), and the panel says so. Any break, a lighter day or an evening off brings the speed back. What you lose to tiredness is never counted as a bad estimate.
 
 **Campus activities.** In free time, buildings offer something small to do: friends at the Student Centre or the Recreation Centre, feedback and polishing at the Library, a question for the lecturer, a CV check or mock interview at the Career Centre, coffee, or cooking. Open **On campus now** in Activities, or walk in. They take real time on the clock, lower stress or help a task, and people remember earlier visits. They are never scored. Each student also has a **hope** for the semester (grades, career or balance), and the results say how it went under **Moments**.
 
@@ -59,19 +61,19 @@ Reviews appear after days 7 and 14. The results compare your **original** plan w
 
 | Score | Question |
 |---|---|
-| Estimation accuracy | How close were your estimates, for the work you attempted? |
-| Study time booked | Did the timetable hold the time each task called for before its deadline? A guess below the usual range is counted as the bottom of the range. |
-| Following the plan | Did the work happen in its planned time? With no study planned, work done anyway scores 0 here. |
-| Work completed | Was the work finished on time? Priority work counts double. |
-| Commitments attended | Did you turn up to classes and shifts? |
-| Contingency time | Did you reserve enough for the overruns, where it could help (before deadlines, after the work began)? Far more than needed eases the score down. |
-| Sustainable workload | Late nights, very long days, skipped breaks, rest, for the share of work you did |
-| Handling surprises | How well did you respond? |
+| Estimation accuracy (25%) | How close were your estimates, for the work you attempted? Too high and too low count the same. |
+| Study time booked (10%) | Did the timetable hold the time each task called for before its deadline? A guess below what anybody needed is counted as the lowest anybody needed. |
+| Following the plan (10%) | Did the work happen in its planned time? Planned work done early counts for part. With no study planned, work done anyway scores 0 here. |
+| Work completed (25%) | Was the work finished on time? Priority work counts double. |
+| Commitments attended (5%) | Did you turn up to classes and shifts? |
+| Contingency time (10%) | Did you reserve sensibly for what could go wrong, where it could help (before deadlines, after the work began)? This looks at the plan, not at your luck: a sound reserve that you never needed still counts in full. Far more than was sensible eases the score down. |
+| Sustainable workload (10%) | Late nights, very long days, skipped breaks, high stress, too many full days in a row, for the share of work you did |
+| Handling surprises (5%) | How well did you respond, given the time you had to spare? |
 
 A score with nothing to judge shows "n/a" and is left out of the total. The right-hand column says how many points each score cost, and **Work on first** names the most useful change. **Compare** draws the plan next to what happened, with your guess marked on each task. **Lessons** lists the mistakes that mattered most; they appear again when you plan the next semester. From the second semester, **Lessons > Since last time** compares the two.
 
 ## 4. Again (Next semester, Profile, key 5)
 
-**Next semester** keeps the same student. From the second semester the assignments change (a statistics worksheet instead of a problem set, a team pitch instead of slides...) and the deadlines move by up to a day, so a copied plan does not fit. The planner shows how far off your estimate for similar work was last time.
+**Next semester** keeps the same student. From the second semester the assignments change (a statistics worksheet instead of a problem set, a team pitch instead of slides...) and the deadlines move by up to a day, so a copied plan does not fit. There is one more small assignment, and lectures or shifts can be at other times; the planner lists what is new. It also shows how far off your estimate for similar work was last time.
 
 **Restart semester** starts the same student over with a new seed; **New student** goes back to student creation. If a semester is in progress, the game asks first. A semester you leave is kept in Performance as "not finished", with no score, and cannot be resumed. Finished semesters are never removed by a restart.

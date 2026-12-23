@@ -14,8 +14,8 @@ Everything is fiction. Nothing measures the player's real life or mental health.
    load, part-time job, commute, family duties, goal. The setup screen lists the
    concrete effects (fixed lectures, shifts, pickups, commute blocks).
 2. **Plan the semester** (Schedule, three steps).
-   1. *Estimates*: one per task, in 15-minute steps, with a clue, a typical
-      range and (in a later semester) last time's estimate and what it needed.
+   1. *Estimates*: one per task, in 15-minute steps, with a clue, the
+      times five invented students needed and (in a later semester) last time's estimate and what it needed.
    2. *Timetable*: 14 days, start and end times on a 15-minute grid, free time
       and contingency as explicit blocks, recurring blocks (weekly, Mon-Fri).
       Fixed commitments are shown and cannot be moved. Invalid times, overlaps
@@ -39,7 +39,7 @@ Everything is fiction. Nothing measures the player's real life or mental health.
   Simultaneous boundaries resolve in that order; none is skipped.
 * **Work limits**: one press also stops when the player's own estimate is used
   up and the task is unfinished, and after 3 unbroken hours (break, push on at a
-  stress cost, or stop). More than 6 study hours in a day adds stress.
+  stress cost, or stop). Tiredness is described under *Stress and speed*.
 * **Unplanned work** (outside the timetable) is allowed, totalled and reported.
 * **Ending the day** lists unfinished commitments before any event can fire.
 * **Menus, reading, exploring** cost no time. There is no travel model: starting
@@ -62,6 +62,29 @@ Everything is fiction. Nothing measures the player's real life or mental health.
   never day 1), filtered by context (an extra shift needs a job; a teammate
   problem needs the active group project). Optional events can be declined;
   unavoidable ones must be answered and their lost time is forgiven once.
+
+## Stress and speed
+
+`story/sim.lua`. Stress runs from 0 to 10 and changes once, at the end of a day:
+
+* A day's fixed commitments and study above 4 hours add 0.6 for each hour, at most 2.5.
+* A late night adds 1, and there is no overnight recovery.
+* An ordinary night takes 0.5 off, down to 2; after a day with under 2 hours of load
+  it takes 1 off. Recreation and time with people lower it during the day.
+* After three busy days in a row with no rest, each further one adds 0.5.
+
+`pace` is 100% unless the student has worked 3 hours without a break, worked 6 hours
+today, or has stress above 6.5. Each takes 15% off, and never more than two count. The
+minutes lost are recorded apart (`exec.lost`), so a tired student's estimate is judged by
+the effort the work needed. A student who plans normal days never meets any of this.
+
+`room` is the time to spare: free hours before each deadline, less the estimated work left.
+Events are judged by it, so the sensible answer to the same event can differ from week to week.
+
+## Later semesters
+
+`story/content.lua` `fixed_for` and `EXTRAS`: from the second semester one more small
+assignment is due, and lectures, weekday shifts and weekend shifts can be at other times.
 
 ## Time transition and lighting
 
@@ -87,19 +110,23 @@ simulation completes first; the animation is cosmetic.
 
 * Effort spreads per task (`story/content.lua` `COURSEWORK`), e.g. essay
   1.0 to 1.7 times the typical hour.
-* Score weights (`story/evaluate.lua`): completion .30, estimation .20, planning
-  coverage .15, following the plan .10, commitments .10, contingency .05,
-  sustainability .05, surprises .05. A measure with nothing to assess (for
+* Score weights (`story/evaluate.lua`): estimation .25, completion .25, planning
+  coverage .10, following the plan .10, contingency .10, sustainability .10,
+  commitments .05, surprises .05. A measure with nothing to assess (for
   example following an empty plan) has no score and is left out. Sustainable
   workload is multiplied by the share of the semester's coursework done.
-  Contingency is scored 0 when work ran over and none was reserved. Only
-  usable contingency counts: a block on or before the due day of work that
-  already had time scheduled earlier. Above 3x the real overrun the score eases
-  to 70% at 6x. With no study planned, work done outside the timetable scores
-  "following the plan" 0 (contingency and free time used count as followed).
-* `python tests/run_balance.py 1 100` compares fifteen strategies over the same
-  seeds; `tests/balance_test.lua` checks the intended ordering on a few seeds.
-* Break point (3 h), long day (6 h) and their stress costs.
+  Contingency is judged from the plan alone, never from luck: for each task, half
+  the distance from the estimate (or the middle of what others needed, if that is
+  higher) to the most anybody needed, at least one hour in all. Only usable
+  contingency counts: a block on or before the due day of work that already had
+  time scheduled earlier. Above 2x that amount the score eases down to 40% at 7x,
+  unless real overruns or disruption used it. With no study planned, work done outside the timetable scores
+  "following the plan" 0 (contingency and free time used count as followed, up to the
+  size of a sensible reserve).
+* `python tests/run_strategies.py 1000` plays 32 strategies over the same seeds and
+  profiles (`--csv FILE` keeps every semester); `python tests/run_balance.py 1 100` is
+  the smaller, older comparison; `tests/balance_test.lua` checks the intended ordering on a few seeds.
+* Break point (3 h), long day (6 h), the stress steps and the 15% loss of speed.
 * Event chance and spacing.
 * The 16-25 minute playthrough target has not been measured by a human.
 
@@ -113,7 +140,7 @@ deleted from the interface.
 ## Manual playtest checklist (Guo Hao and Brian)
 
 1. Fresh browser profile: Activities -> Create a student -> Plan the semester.
-2. Estimates: adjust one; read the clue and typical range.
+2. Estimates: adjust one; read the clue and the five students' times.
 3. Timetable: add a block, try an overlap, try a block past 24:00 (refused), use
    *Weekly*, remove a block, use *Quick plan*.
 4. Review and lock: the lock warning is clear; nothing is editable afterwards
