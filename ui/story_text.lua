@@ -31,7 +31,9 @@ function M.describe_last(state)
   elseif r == "event" then
     return span .. ": something came up." .. active
   elseif r == "event_done" then
-    return (l.outcome or "Dealt with it.") .. " It took until " .. clock.fmt(l.to) .. "."
+    local spent = (l.to or 0) - (l.from or 0)
+    return (l.outcome or "Dealt with it.") .. (spent > 0 and (" (" .. clock.hm(spent) .. ", now " .. clock.fmt(l.to) .. ".)")
+      or "")
   elseif r == "midnight" then
     return span .. ": it is midnight. Time to sleep." .. active
   elseif r == "next_block" then
