@@ -268,15 +268,36 @@ local function future_sessions(state, key, minute)
   return false
 end
 
+-- Unscheduled time has no slot id; it is named by the minute it starts so a
+-- player's "keep going in unplanned time" covers exactly that stretch.
+local function gap_id(minute) return "gap:" .. minute end
+
 local function describe_block(b, kind, minute)
-  if not b then return { kind = "gap", title = "unscheduled time", start = minute } end
+  if not b then return { kind = "gap", title = "unscheduled time", start = minute, id = gap_id(minute) } end
   return { kind = kind, title = b.title, start = b.start, finish = b.finish, id = b.id, key = b.key }
 end
 
-local function make_decision(state, act, b, kind, at)
+-- Contingency or free blocks that follow each other without a gap are one
+-- stretch of reserved time: one answer covers all of them.
+local function chain_end(state, b, kind)
+  local finish = b.finish
+  for _ = 1, 50 do
+    local nb = finish < clock.MIDNIGHT and block_at(state, finish)
+    if not (nb and nb.start == finish and effective_kind(state, nb) == kind) then break end
+    finish = nb.finish
+  end
+  return finish
+end
+
+-- from: the kind of time the activity was using when it reached this boundary
+-- ("own", "buffer", "free", "displaced", "open"); session: a planned session
+-- ended and more are planned, so this is an offer rather than an overrun.
+local function make_decision(state, act, b, kind, at, from, session)
+  local nxt = describe_block(b, kind, at)
+  if not nxt.finish then nxt.finish = next_edge(state, at) end
+  if b and (kind == "buffer" or kind == "free") then nxt.finish = chain_end(state, b, kind) end
   state.decision = { kind = "continue", at = at, type = act.type, key = act.key, rest_until = act.until_minute,
-    next = describe_block(b, kind, at), overrun = act.overrun or false }
-  if not state.decision.next.finish then state.decision.next.finish = next_edge(state, at) end
+    next = nxt, overrun = act.overrun or false, from = from, session = session or nil }
 end
 
 -- Focused work ending right now without a real pause. Gaps and non-work
@@ -353,6 +374,7 @@ local function run(state, act)
     res.reason, res.to = "decision", state.minute
     return res
   end
+  local last_pool
   for _ = 1, 400 do
     local t = state.minute
     if t >= clock.MIDNIGHT then res.reason = "midnight"; break end
@@ -363,22 +385,28 @@ local function run(state, act)
       pool = "fixed"
     else
       if kind == "fixed" then res.reason = "commitment"; res.block = describe_block(b, kind, t); break end
-      local needs_grant = false
+      local needs_grant, grant = false, b and b.id
       if act.is_break then pool = "break"
       elseif kind == "task" and act.type == "work" and b.key == act.key then pool = "own"
       elseif kind == "optional" and act.type == "rest" and b.key == act.key then pool = "own"
       elseif kind == "buffer" or kind == "free" then pool, needs_grant = kind, true
-      elseif kind == "task" or kind == "optional" then pool, needs_grant = "displaced", true end
-      if needs_grant and not act.grants[b.id] then
+      elseif kind == "task" or kind == "optional" then pool, needs_grant = "displaced", true
+      elseif act.type == "work" and not started and last_pool ~= "open" then
+        -- work only flows on into unplanned time when the player says so:
+        -- every authorised stretch ends exactly where it was promised to
+        needs_grant, grant = true, gap_id(t)
+      end
+      if needs_grant and not act.grants[grant] then
         if started and (kind == "buffer" or kind == "free") then
-          act.grants[b.id] = true -- explicitly starting inside reserved time is the choice
+          act.grants[grant] = true -- explicitly starting inside reserved time is the choice
         else
-          make_decision(state, act, b, kind, t)
+          make_decision(state, act, b, kind, t, last_pool)
           res.reason = "decision"
           break
         end
       end
     end
+    last_pool = pool
     started = false
     local e = next_edge(state, t)
     if act.type == "fixed" then e = math.min(e, act.finish) end
@@ -418,13 +446,26 @@ local function run(state, act)
     if act.type ~= "fixed" and nkind == "fixed" then res.reason = "commitment"; res.block = describe_block(nb, nkind, e); break end
     local own_ended = pool == "own" and not (nb and nb.key == act.key and nkind == "task")
     if own_ended and act.type == "work" then
-      if future_sessions(state, act.key, e) then res.reason = "session_end"; break end
-      act.overrun = true
-      make_decision(state, act, nb, nkind, e)
+      -- a planned partial session simply ends, unless contingency follows it
+      -- straight away: then using it is offered, since that is what it is for
+      local later = future_sessions(state, act.key, e)
+      if later and nkind ~= "buffer" then res.reason = "session_end"; break end
+      act.overrun = not later
+      make_decision(state, act, nb, nkind, e, pool, later)
       res.reason = "decision"
       break
     end
+    -- reserved time that runs straight on into more of the same is one stretch
+    if (pool == "buffer" or pool == "free") and nb and nb.start == e and nkind == pool then act.grants[nb.id] = true end
     local why = task and check_reason(state, task)
+    -- when the estimate runs out exactly where reserved or unplanned time
+    -- begins, one question covers both: the next block's question follows
+    if why == "estimate" and act.type == "work" then
+      local id = nb and nb.id or gap_id(e)
+      local asks = nkind == "buffer" or nkind == "free" or nkind == "optional" or (nkind == "gap" and pool ~= "open")
+        or (nkind == "task" and nb.key ~= act.key)
+      if asks and not act.grants[id] then why = nil end
+    end
     if why then
       make_check(state, task, why)
       res.reason = "decision"
@@ -538,15 +579,20 @@ end
 function M.work_until(state, key)
   local task = M.find_task(state, key)
   if not task or state.phase ~= "locked" then return nil end
+  -- one press goes on only through the task's own slots and through more of
+  -- the same reserved time it started in; any other boundary asks or stops
   local limit = clock.MIDNIGHT
+  local prev = effective_kind(state, block_at(state, state.minute))
   local t = next_edge(state, state.minute)
   while t < clock.MIDNIGHT do
     local b = block_at(state, t)
     local kind = effective_kind(state, b)
-    if kind == "fixed" or kind == "buffer" or kind == "free" or kind == "optional" or (kind == "task" and b.key ~= key) then
+    local own = kind == "task" and b.key == key
+    if not own and not ((kind == "buffer" or kind == "free") and kind == prev) then
       limit = t
       break
     end
+    prev = kind
     t = next_edge(state, t)
   end
   local estimate = original_estimate(state, key) or task.estimate
@@ -611,6 +657,46 @@ local function commitment_clash(state, from, minutes)
   return nil
 end
 
+-- Minutes of contingency (or free time) still ahead today, from `at` on.
+local function reserved_left(state, kind, at)
+  local left = 0
+  for _, s in ipairs(timetable.slots_on(state.baseline, state.day)) do
+    local item = timetable.find(state.baseline, s.item)
+    if item.kind == kind and s.finish > at then left = left + s.finish - math.max(s.start, at) end
+  end
+  return left
+end
+
+-- The next planned session of a task after `at` today, or nil.
+local function next_session(state, key, at)
+  local best
+  for _, s in ipairs(state.baseline.slots) do
+    if s.item == key and (s.day > state.day or (s.day == state.day and s.start >= at)) then
+      if not best or s.day < best.day or (s.day == best.day and s.start < best.start) then best = s end
+    end
+  end
+  return best
+end
+
+-- Plain facts about a task that is not finished: what you estimated, what you
+-- scheduled, what you have worked, and what is still planned. Never the
+-- hidden effort.
+local function task_facts(state, task, at)
+  local estimate = original_estimate(state, task.key) or task.estimate
+  local scheduled = timetable.scheduled(state.baseline, task.key)
+  local line = task.title .. ": " .. clock.hm(task.done) .. " worked so far. You estimated " .. clock.hm(estimate) ..
+    (scheduled > 0 and (" and scheduled " .. clock.hm(scheduled) .. ".") or " and scheduled no time for it.")
+  local s = next_session(state, task.key, at)
+  local later
+  if s then
+    later = "Next planned session: " .. (s.day == state.day and "today" or ("day " .. s.day)) .. " at " .. clock.fmt(s.start) .. "."
+  else
+    later = "No more time is planned for it" .. (task.status == "overdue" and "; it is already overdue." or
+      ("; it is due on day " .. task.due .. "."))
+  end
+  return line, later, s
+end
+
 -- Describes the pending decision for the interface: text, progress and the
 -- available options with their costs. It never reveals the hidden effort.
 function M.decision_info(state)
@@ -638,21 +724,23 @@ function M.decision_info(state)
       clock.hm(task.done) .. " on " .. task.title .. " (you estimated " .. clock.hm(task.estimate) .. ").",
       options = { { id = "resume", label = "Carry on with " .. task.title }, { id = "stop", label = "Not now" } } }
   end
+  local STOP_NOTE = "No more time is spent. You can pick it up again from Activities whenever you have time."
   if d.kind == "check" then
     local task = M.find_task(state, d.key)
-    local estimate = original_estimate(state, d.key) or task.estimate
-    local worked = task.title .. ": " .. clock.hm(task.done) .. " worked, you estimated " .. clock.hm(estimate) .. "."
+    local facts, later = task_facts(state, task, d.at)
     if d.reason == "estimate" then
       return { kind = "check", reason = "estimate", title = "Past your estimate",
-        text = worked .. " It is not finished. Carry on only if you can spare the time; " .. "due day " .. task.due .. ".",
-        options = { { id = "go", label = "Keep working on it" }, { id = "stop", label = "Stop here" } } }
+        text = "You have now worked as long as you estimated for " .. task.title .. ", and it is not finished. " .. facts ..
+          " " .. later,
+        options = { { id = "go", label = "Keep working on it", note = "You decide again at the next boundary." },
+          { id = "stop", label = "Stop here", note = STOP_NOTE } } }
     end
     return { kind = "check", reason = "break", title = "Time for a break?",
-      text = "You have worked " .. clock.hm(stretch(state)) .. " without a pause. " .. worked,
+      text = "You have worked " .. clock.hm(stretch(state)) .. " without a real pause. " .. facts,
       options = {
-        { id = "rest", label = "Take a " .. M.BREAK_MINUTES .. "-minute break", note = "Lowers stress." },
-        { id = "go", label = "Push on without a break", note = "Raises stress." },
-        { id = "stop", label = "Stop here" },
+        { id = "rest", label = "Take a " .. M.BREAK_MINUTES .. "-minute break", note = "Lowers stress. Then carry on if you like." },
+        { id = "go", label = "Push on without a break", note = "Raises stress, and counts against a sustainable workload." },
+        { id = "stop", label = "Stop here", note = STOP_NOTE },
       } }
   end
   local task = d.key and d.type == "work" and M.find_task(state, d.key) or nil
@@ -667,21 +755,37 @@ function M.decision_info(state)
   else
     go_label, go_cost = "Keep going in unplanned time until " .. clock.fmt(n.finish), "unplanned time"
   end
-  local lines = {}
-  if task then
-    lines[#lines + 1] = task.title .. ": " .. clock.hm(task.done) .. " worked, estimated " .. clock.hm(task.estimate) ..
-      ", due day " .. task.due .. "."
-    if d.overrun then lines[#lines + 1] = "Your planned time for it is used up and it is not finished." end
+  local title, intro
+  local borrowed = d.from == "buffer" or d.from == "free" or d.from == "displaced"
+  if d.session then
+    title, intro = "Session over", "This planned session is over and contingency follows it."
+  elseif borrowed then
+    title = d.from == "buffer" and "Contingency used up" or (d.from == "free" and "Free time over" or "Borrowed time over")
+    intro = "The time you chose to use ends here."
+  elseif d.overrun and d.from ~= "open" then
+    title, intro = "Scheduled time used up", "The time you scheduled for this is over, and it is not finished."
+  else
+    title = "Reserved time ahead"
   end
+  local lines = { intro }
+  if task then
+    local facts, later = task_facts(state, task, d.at)
+    lines[#lines + 1] = facts
+    lines[#lines + 1] = later
+  end
+  local spare = {}
+  local buffer, free = reserved_left(state, "buffer", d.at), reserved_left(state, "free", d.at)
+  if buffer > 0 then spare[#spare + 1] = clock.hm(buffer) .. " of contingency" end
+  if free > 0 then spare[#spare + 1] = clock.hm(free) .. " of free time" end
+  if #spare > 0 then lines[#lines + 1] = "Left today: " .. table.concat(spare, " and ") .. "." end
   local ahead = {}
   for _, a in ipairs(M.ahead_today(state)) do
     if a.kind == "fixed" and a.start >= d.at then ahead[#ahead + 1] = a.title .. " " .. clock.fmt(a.start) end
   end
-  if #ahead > 0 then lines[#lines + 1] = "Still ahead today: " .. table.concat(ahead, ", ") .. "." end
-  return { kind = "continue", title = d.overrun and "Out of planned time" or "Reserved time ahead",
-    text = table.concat(lines, " "), cost = go_cost,
+  if #ahead > 0 then lines[#lines + 1] = "Commitments still ahead today: " .. table.concat(ahead, ", ") .. "." end
+  return { kind = "continue", title = title, text = table.concat(lines, " "), cost = go_cost,
     options = { { id = "go", label = go_label, cost = go_cost, minutes = n.finish - d.at },
-      { id = "stop", label = "Stop here" } } }
+      { id = "stop", label = "Stop here", note = task and STOP_NOTE or nil } } }
 end
 
 local function apply_effects(state, option)
