@@ -3,6 +3,8 @@ varying mediump float var_depth;
 varying highp vec3 var_pos;
 uniform mediump vec4 tint;
 uniform mediump vec4 haze;
+uniform highp vec4 eye;
+uniform highp vec4 student;
 
 // Lighting is baked into vertex colours; `tint` shifts them with the time of
 // day and distant scenery fades into the `haze` (sky) colour. Vertex alpha
@@ -61,7 +63,22 @@ mediump float surface(mediump float kind) {
     return 1.0 + 0.05 * sin(var_pos.z * 1.1 + sin(var_pos.x * 0.35) * 1.8) + 0.04 * sin(var_pos.x * 0.7 + var_pos.z * 0.45);
 }
 
+// What stands between the camera and the student is thinned out in a soft round
+// opening, so no roof or tree can hide them. eye.w is 0 for everything but the
+// scenery, and when the student is in plain sight.
+void see_through() {
+    highp vec3 line = student.xyz - eye.xyz;
+    highp vec3 v = var_pos - eye.xyz;
+    highp float t = dot(v, line) / dot(line, line);
+    if (t < 0.0 || t > student.w) return;
+    mediump float off = length(v - line * t);
+    mediump vec2 cell = mod(gl_FragCoord.xy, 2.0);
+    mediump float grain = (cell.x < 1.0 ? 0.2 : 0.7) + (cell.y < 1.0 ? 0.0 : (cell.x < 1.0 ? 0.6 : -0.3));
+    if (smoothstep(1.9, 1.2, off) * eye.w > grain) discard;
+}
+
 void main() {
+    if (eye.w > 0.0) see_through();
     mediump float fog = clamp((var_depth - 70.0) / 90.0, 0.0, 0.8);
     mediump vec3 lit = var_color.rgb * tint.rgb;
     mediump float glow = 0.0;

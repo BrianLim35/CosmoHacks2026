@@ -55,5 +55,5 @@ These are one machine's numbers. A weak laptop has not been tried by anybody.
 
 ## Known limits
 
-- From some angles a building can hide the student; standing at a door the view turns by itself, elsewhere Q and E turn it.
+- The camera moves to keep the student in view. When it cannot, a round opening is cut in the roof or tree that hides them (`campus.fp`, `see_through`).
 - The campus is one level: people do not climb stairs or enter buildings.

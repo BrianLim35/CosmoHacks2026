@@ -134,6 +134,12 @@ function update(self, dt)
   local yaw = self.yaw + self.offset
   view.yaw = yaw
   local ex, ey, ez = view.eye(tx, view.TARGET_HEIGHT, tz, yaw, pitch, distance)
+  -- the opening in whatever still hides the student (campus.fp, world.script)
+  local eye = shared.camera.eye or {}
+  shared.camera.eye = eye
+  eye.x, eye.y, eye.z = ex, ey, ez
+  local hidden = occlusion.blocked(p.x, p.z, ex, ey, ez)
+  eye.open = math.max(0, math.min(1, (eye.open or 0) + (hidden and 4 or -4) * dt))
   local w, h = window.get_size()
   local aspect = (h > 0) and (w / h) or (16 / 9)
   local view_matrix = vmath.matrix4_look_at(vmath.vector3(ex, ey, ez), vmath.vector3(tx, view.TARGET_HEIGHT, tz), UP)
