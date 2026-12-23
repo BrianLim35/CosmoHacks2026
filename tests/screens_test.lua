@@ -247,4 +247,31 @@ suite:test("the practice semester teaches every step and always ends in results"
   end
 end)
 
+local function idle(s)
+  while s.phase == "locked" do
+    if s.decision then assert(sim.decide(s, sim.decision_info(s).options[1].id)) else assert(sim.end_day(s, true)) end
+  end
+end
+
+suite:test("the comparison fits even when a heavy semester was left undone", function()
+  for seed = 1, 8 do
+    local prof = profile.default()
+    prof.load, prof.job, prof.care = "heavy", "weekday", "some"
+    local s = assert(sim.new(prof, seed))
+    if seed > 4 then assert(sim.plan_autoplan(s)) end
+    assert(sim.confirm_plan(s))
+    idle(s)
+    for round = 1, 2 do
+      local ui = fake_ui()
+      performance.build(ui, ctx_for(s), { view = "tasks" })
+      tidy(ui, "seed " .. seed .. " semester " .. round)
+      if round == 1 then
+        s = assert(sim.next_semester(s, seed + 50))
+        assert(sim.confirm_plan(s))
+        idle(s)
+      end
+    end
+  end
+end)
+
 return suite:run()

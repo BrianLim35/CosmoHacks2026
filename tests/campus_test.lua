@@ -377,6 +377,23 @@ suite:test("a walk to any door goes round what is in the way", function()
   end
 end)
 
+suite:test("a click on a building walks to its side, without searching the whole campus", function()
+  local route = require "campus.route"
+  local world = collision.world()
+  local cells = 0
+  local resolve = collision.resolve
+  collision.resolve = function(...) cells = cells + 1; return resolve(...) end
+  for _, place in ipairs(locations.list) do
+    cells = 0
+    local way = route.find(world, locations.PLAYER_START.x, locations.PLAYER_START.z, place.x, place.z)
+    local last = way[#way]
+    local _, _, hit = resolve(world, last.x, last.z, 0.5)
+    check.truthy(not hit, place.id .. ": the goal is somewhere to stand")
+    check.truthy(cells < 9000, place.id .. " looked at " .. cells)
+  end
+  collision.resolve = resolve
+end)
+
 suite:test("a visit shows the front of the building, not its roof", function()
   for _, place in ipairs(locations.list) do
     local x, z = locations.door_point(place)

@@ -55,6 +55,9 @@ end
 -- Waypoints from (x, z) to (tx, tz), the last being the goal itself. Falls
 -- back to the straight line when no way is found (the goal is inside a wall).
 function M.find(world, x, z, tx, tz)
+  -- a click on a building or past the edge means the nearest place to stand;
+  -- without this every cell of the campus is searched in vain
+  tx, tz = collision.resolve(world, tx, tz, CLEAR + 0.01)
   local goal = { x = tx, z = tz }
   if M.clear(world, x, z, tx, tz) then return { goal } end
   local gx, gz = math.floor(tx / CELL + 0.5), math.floor(tz / CELL + 0.5)

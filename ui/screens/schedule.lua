@@ -161,7 +161,7 @@ local function slot_list(ui, ctx, story, args, plan, y, editable)
     ui:text(layout.LEFT + 18, y - 11, ui.fit(slot_label(plan, s) .. (s.fixed and "  (fixed)" or ""), layout.WIDTH - 58, "small"),
       { pivot = gui.PIVOT_W, font = "small", color = color })
     if editable and not s.fixed then
-      ui:button(layout.RIGHT - 14, y - 11, 28, 20, "x", function() ctx.story_plan_remove(s.id) end,
+      ui:button(layout.RIGHT - 14, y - 11, 28, 20, "x", function() args.problem = nil; ctx.story_plan_remove(s.id) end,
         { id = "rm:" .. s.id, style = "secondary", font = "small" })
     end
     y = y - 24
@@ -199,11 +199,11 @@ local function timetable_step(ui, ctx, story, args)
   }, { gap = 4 })
   y = y - 36
   step_row(ui, y - 12, "start", "starts " .. clock.fmt(args.start), function(d)
-    args.start = math.max(clock.PLAN_FROM, math.min(1425, args.start + d)); ctx.render() end,
+    args.start = math.max(clock.PLAN_FROM, math.min(1425, args.start + d)); args.problem = nil; ctx.render() end,
     { label = "1h", step = 60 }, { label = "15m", step = 15 })
   y = y - 32
   step_row(ui, y - 12, "dur", clock.hm(args.dur) .. " to " .. clock.fmt(args.start + args.dur), function(d)
-    args.dur = math.max(15, math.min(timetable.SLOT_MAX, args.dur + d)); ctx.render() end,
+    args.dur = math.max(15, math.min(timetable.SLOT_MAX, args.dur + d)); args.problem = nil; ctx.render() end,
     { label = "1h", step = 60 }, { label = "15m", step = 15 })
   y = y - 34
   local function add(days)

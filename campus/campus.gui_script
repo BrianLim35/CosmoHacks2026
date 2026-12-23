@@ -107,6 +107,8 @@ end
 
 local function toast(self, text, bad)
   if not text or text == "" then return end
+  -- news about the save is not pushed aside by what just happened in the game
+  if self.save_note_until and not bad and socket.gettime() < self.save_note_until then return end
   self.toast, self.toast_bad = text, bad
   self.toast_h = self.toast_h or 36
   self.toast_until = socket.gettime() + TOAST_SECONDS
@@ -238,6 +240,7 @@ local function save(self)
   if where ~= "ok" and self.save_trouble ~= where then
     self.save_trouble = where
     toast(self, tab_guard.NOTICE[where], true)
+    self.save_note_until = self.toast_until
   end
   if where == "other" then return end -- an older tab must not undo the newer one's progress
   local shown = self.data.story
@@ -516,8 +519,10 @@ local function top_bar(self)
   ui:text(20, theme.H - 25, "THE OPPORTUNITY ATLAS", { pivot = gui.PIVOT_W, font = "head", color = theme.white })
   ui:card(470, theme.H - 25, 190, 32, self.practice and theme.blue or theme.story)
   ui:text(470, theme.H - 25, self.practice and "PRACTICE" or "STORY (FICTIONAL)", { font = "small", color = theme.white })
-  ui:text(theme.W - 20, theme.H - 25, "F enter | Esc menu",
-    { pivot = gui.PIVOT_E, font = "small", color = theme.white })
+  -- stays for as long as it is true, unlike the message that explains it
+  local trouble = self.save_trouble and tab_guard.SHORT[self.save_trouble]
+  ui:text(theme.W - 20, theme.H - 25, trouble or "F enter | Esc menu",
+    { pivot = gui.PIVOT_E, font = "small", color = trouble and theme.amber or theme.white })
   if self.toast then
     local width = self.screen and 700 or 1000
     local x = self.screen and 380 or theme.W / 2
