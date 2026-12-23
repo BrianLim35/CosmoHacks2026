@@ -43,7 +43,10 @@ function M.describe_last(state)
         news[#news + 1] = t:sub(1, 1):upper() .. t:sub(2)
       end
     end
-    return "Followed the plan " .. clock.fmt(f.from) .. "-" .. clock.fmt(l.to) .. " (" .. done .. "). " ..
+    -- several quiet days at once read as days, not as a span of one clock
+    local span = (f.from_day and f.from_day < state.day) and ("from day " .. f.from_day .. " to day " .. state.day) or
+      (clock.fmt(f.from) .. "-" .. clock.fmt(l.to))
+    return "Followed the plan " .. span .. " (" .. done .. "). " ..
       (#news > 0 and (table.concat(news, " ") .. " ") or "") .. (text or "")
   end
   return text
@@ -65,7 +68,7 @@ describe = function(state, l)
   elseif r == "decision" then
     return span .. ": a decision is needed before any more time is spent." .. active
   elseif r == "event" then
-    return span .. ": something came up." .. active
+    return (l.outcome and (l.outcome .. " Then something came up.") or (span .. ": something came up.")) .. active
   elseif r == "event_done" then
     local spent = (l.to or 0) - (l.from or 0)
     return (l.outcome or "Dealt with it.") .. (spent > 0 and (" (" .. clock.hm(spent) .. ", now " .. clock.fmt(l.to) .. ".)")
@@ -75,7 +78,7 @@ describe = function(state, l)
   elseif r == "next_block" then
     return "Skipped ahead to " .. clock.fmt(l.to) .. "."
   elseif r == "done" then
-    return span .. ": done."
+    return l.outcome and (l.outcome .. " (Now " .. clock.fmt(l.to) .. ".)") or (span .. ": done.")
   elseif r == "stopped" then
     return "You stopped at " .. clock.fmt(l.to or state.minute) .. "."
   elseif r == "new_day" then

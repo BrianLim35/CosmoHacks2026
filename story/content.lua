@@ -97,8 +97,10 @@ function M.effects(profile)
   elseif profile.job == "weekday" then lines[#lines + 1] = "Weekday cafe shifts, 17:00-21:00, are fixed." end
   if profile.care == "some" then lines[#lines + 1] = "School pickup at 15:30 on weekdays is fixed." end
   if profile.commute == "long" then lines[#lines + 1] = "Long commute: travel around lectures, more delays." end
-  if profile.focus == "career" then lines[#lines + 1] = "Career focus: expect career invitations." end
-  if profile.focus == "balance" then lines[#lines + 1] = "Balance focus: rest and friends matter." end
+  local hopes = { grades = "Hopes to finish everything on time, with extra care on two pieces of work.",
+    career = "Hopes to take three career steps: clinics, talks, applications.",
+    balance = "Hopes to see friends three times and rest on five days." }
+  lines[#lines + 1] = hopes[profile.focus]
   return lines
 end
 

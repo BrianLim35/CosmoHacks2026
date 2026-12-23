@@ -17,7 +17,18 @@
 -- fixed commitment on a later day).
 --
 -- The timetable is locked: events change what happens, never the original plan.
+local clock = require "story.clock"
+
 local M = {}
+
+-- Did the player answer an earlier situation this way?
+local function chose(state, id, option)
+  for _, e in ipairs(state.exec.events) do if e.id == id and e.option == option then return true end end
+  return false
+end
+
+-- Times the student has seen friends so far.
+local function friends(state) return require("story.moments").thread(state, "friends") end
 
 local function open_task(state, key)
   for _, t in ipairs(state.tasks) do
@@ -160,6 +171,80 @@ M.list = {
         task = { key = "internship", title = "Internship application", place = "career", minutes = 180, due_in = 4 } },
       { id = "later", label = "Wait for the next round", minutes = 0, q = 0.8, insight = 1,
         outcome = "You note the next round in March." },
+    },
+  },
+  {
+    id = "chris_returns", kind = "optional", target = "any", weight = 5, cooldown = 14, max = 1,
+    when = function(p, state) return open_task(state, "group") ~= nil and (chose(state, "teammate", "help") or chose(state, "teammate", "message")) end,
+    title = "Chris returns the favour",
+    text = "Chris: \"You were decent about the {group}. I finished my part early. Want me to take some of yours?\"",
+    options = {
+      { id = "accept", label = "Hand over the last section", minutes = 10, q = 0.9, stress = -0.5, insight = 1,
+        outcome = "Ten minutes to explain it, and it is off your list. Sorting things out early paid off.",
+        need_delta = { key = "group", minutes = -45 } },
+      { id = "review", label = "Swap sections and check each other's", minutes = 45, q = 0.9, stress = -0.5, insight = 2,
+        outcome = "You each catch something the other missed. The {group} is in better shape.",
+        need_delta = { key = "group", minutes = -60 } },
+      { id = "decline", label = "Thank Chris, but finish it yourself", minutes = 0, q = 0.7,
+        outcome = "Chris shrugs, smiling. \"Offer stands.\"" },
+    },
+  },
+  {
+    id = "mei", kind = "optional", target = "free", weight = 4, cooldown = 14, max = 1,
+    when = function(p, state) return state.day >= 7 and friends(state) == 0 end,
+    title = "Mei drops by",
+    text = "Mei is at your door: \"I haven't seen you since the start of term. Are you all right?\"",
+    options = {
+      { id = "walk", label = "Go for a walk together", minutes = 45, q = 0.9, stress = -1.5, insight = 1,
+        outcome = "Once round the campus, slowly. You had not noticed how quiet the last week was." },
+      { id = "study", label = "Invite Mei to work alongside you", minutes = 15, q = 0.8, stress = -0.5,
+        outcome = "You make tea and clear half the desk. Work feels less lonely with someone else sighing at theirs." },
+      { id = "busy", label = "Say you are busy", minutes = 0, q = 0.5, stress = 0.5,
+        outcome = "Mei nods. \"Text me, then.\" The room is very quiet afterwards." },
+    },
+  },
+  {
+    id = "speaker", kind = "optional", target = "free", weight = 2, cooldown = 14, max = 1,
+    when = function(p, state) return p.focus ~= "balance" and state.day >= 3 end,
+    title = "Visiting speaker",
+    text = "Dr Rahman: \"Someone who does this for a living is speaking tonight. An hour and a half, and there are seats.\"",
+    options = {
+      { id = "go", label = "Go, and stay for questions", minutes = 90, q = 0.8, insight = 2,
+        outcome = "Half of it is over your head. The other half is why you chose this course." },
+      { id = "slides", label = "Ask for the slides", minutes = 10, q = 0.8, insight = 1,
+        outcome = "Dr Rahman forwards them, with one slide marked \"this one\"." },
+      { id = "decline", label = "Keep the evening free", minutes = 0, q = 0.7, outcome = "You keep your evening." },
+    },
+  },
+  {
+    id = "interview", kind = "optional", target = "any", weight = 6, cooldown = 14, max = 1,
+    when = function(p, state)
+      local applied = false
+      for _, t in ipairs(state.tasks) do if t.key == "internship" and t.status == "done" then applied = true end end
+      return applied and state.day < state.days and clock.weekday(state.day + 1) <= 5
+    end,
+    title = "Your application worked",
+    text = "Mr Okafor: \"They liked your application. Could you do a short call tomorrow at two?\"",
+    options = {
+      { id = "accept", label = "Take the call tomorrow", minutes = 10, q = 0.9, stress = 0.5, insight = 2,
+        outcome = "It is in the diary: tomorrow, 14:00-15:00, on top of your timetable. The hours you spent applying led somewhere.",
+        overlay = { day_offset = 1, start = 840, finish = 900, title = "Interview call" } },
+      { id = "later", label = "Ask for a date after term", minutes = 10, q = 0.8, insight = 1,
+        outcome = "They agree without fuss. One thing fewer this week." },
+    },
+  },
+  {
+    id = "laptop", kind = "unavoidable", target = "any_task", weight = 2, cooldown = 14, max = 1,
+    when = function(p, state) return state.day >= 3 end,
+    title = "Laptop trouble",
+    text = "Your laptop restarts in the middle of a sentence and begins installing something. It cannot be stopped.",
+    options = {
+      { id = "library", label = "Borrow a library computer", minutes = 25, q = 0.9, insight = 1,
+        outcome = "Twenty-five minutes to walk over, sign in and find your place again." },
+      { id = "wait", label = "Wait it out and stretch your legs", minutes = 50, q = 0.7, stress = -0.5,
+        outcome = "It takes fifty minutes. You come back with better posture and a biscuit." },
+      { id = "stare", label = "Stare at the progress bar", minutes = 50, q = 0.4, stress = 0.5,
+        outcome = "It sat at 99% for half an hour. So did you." },
     },
   },
 }

@@ -28,7 +28,7 @@ M.colors = {
 M.list = {
   {
     id = "home", name = "Dorm", style = "dorm",
-    purpose = "Home: calls, commutes and school pickups.",
+    purpose = "Home: call family, cook with Sam.",
     x = -27, z = 8, w = 10, d = 12, h = 7, door = "+x",
     wall = { 0.96, 0.88, 0.78, 1 }, roof = { 0.93, 0.59, 0.39, 1 },
     categories = { "personal", "family" },
@@ -36,7 +36,7 @@ M.list = {
   },
   {
     id = "library", name = "Library", style = "library",
-    purpose = "Essays, lab reports and revision.",
+    purpose = "Essays, lab reports and revision. Get feedback on a draft.",
     x = -24, z = -15, w = 14, d = 10, h = 7, door = "+x",
     wall = { 0.93, 0.90, 0.82, 1 }, roof = { 0.38, 0.65, 0.86, 1 },
     categories = { "assignment", "study" },
@@ -44,7 +44,7 @@ M.list = {
   },
   {
     id = "lecture", name = "Lecture Hall", style = "hall",
-    purpose = "Lectures and problem sets.",
+    purpose = "Lectures, problem sets and office hours.",
     x = 0, z = -26, w = 16, d = 10, h = 9, door = "+z",
     wall = { 0.90, 0.86, 0.80, 1 }, roof = { 0.77, 0.60, 0.77, 1 },
     categories = { "class", "deadline" },
@@ -52,7 +52,7 @@ M.list = {
   },
   {
     id = "student", name = "Student Centre", style = "centre",
-    purpose = "Group project work and time with friends.",
+    purpose = "Group projects, societies and friends.",
     x = 24, z = -15, w = 14, d = 11, h = 6, door = "-x",
     wall = { 0.97, 0.91, 0.78, 1 }, roof = { 0.93, 0.74, 0.36, 1 },
     categories = { "club", "event" },
@@ -60,7 +60,7 @@ M.list = {
   },
   {
     id = "career", name = "Career Centre", style = "tower",
-    purpose = "Careers advice. Invitations reach you on their own.",
+    purpose = "CV clinic, practice interviews, meeting employers.",
     x = 28, z = 9, w = 9, d = 9, h = 12, door = "-x",
     wall = { 0.82, 0.90, 0.92, 1 }, roof = { 0.44, 0.70, 0.72, 1 },
     categories = { "career" },
@@ -68,7 +68,7 @@ M.list = {
   },
   {
     id = "work", name = "Campus Cafe", style = "cafe",
-    purpose = "Cafe shifts.",
+    purpose = "Coffee, company and cafe shifts.",
     x = 14, z = 27, w = 9, d = 8, h = 5, door = "-z",
     wall = { 0.98, 0.93, 0.84, 1 }, roof = { 0.33, 0.68, 0.52, 1 },
     categories = { "work" },
@@ -76,7 +76,7 @@ M.list = {
   },
   {
     id = "rec", name = "Recreation Centre", style = "dome",
-    purpose = "Exercise and rest.",
+    purpose = "Exercise and weekend five-a-side.",
     x = -14, z = 27, w = 11, d = 11, h = 5, door = "-z",
     wall = { 0.90, 0.95, 0.92, 1 }, roof = { 0.49, 0.75, 0.80, 1 },
     categories = { "rest", "exercise" },

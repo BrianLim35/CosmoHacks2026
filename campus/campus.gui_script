@@ -13,6 +13,7 @@ local labels = require "campus.labels"
 local storage = require "save.storage"
 local story_sim = require "story.sim"
 local clock = require "story.clock"
+local moments = require "story.moments"
 local story_text = require "ui.story_text"
 require "campus.story_activities"
 
@@ -148,7 +149,7 @@ end
 
 -- What the building tags and the bottom line say about the semester.
 local function refresh_campus(self)
-  self.badges, self.goal_place, self.guide = {}, nil, nil
+  self.badges, self.goal_place, self.guide, self.offers = {}, nil, nil, {}
   local story = self.data.story
   if not story then
     self.badges.board, self.goal_place = "Start here", "board"
@@ -176,6 +177,12 @@ local function refresh_campus(self)
       if nxt and nxt.start > story.minute then
         self.guide = "Next: " .. nxt.title .. " at " .. clock.fmt(nxt.start) .. ". Press 3."
       end
+      -- free to move: mark the places with something to do there now
+      local any
+      for _, m in ipairs(moments.list) do
+        if moments.available(story, m) then self.offers[m.place], any = (self.offers[m.place] or 0) + 1, true end
+      end
+      if any then self.guide = "Free time. Numbers on the signs count things to do there now." end
     end
   end
 end
@@ -351,9 +358,9 @@ local function context(self)
       end
       after(self, res, err, args)
     end,
-    story_follow = function(args)
+    story_follow = function(args, nights)
       local st = story()
-      local res, err = story_sim.follow(st)
+      local res, err = story_sim.follow(st, nights)
       go_to(story_sim.view(st).place)
       after(self, res, err, args)
     end,
@@ -536,12 +543,14 @@ local function update_labels(self)
     local label = names[id]
     gui.set_position(label.node, vmath.vector3(tag.x, tag.y, 0))
     local text = tag.side and string.format(SIDE_MARK[tag.side], label.name) or label.name
-    if self.badges[id] then text = self.badges[id] .. ": " .. label.name end
+    if self.badges[id] then text = self.badges[id] .. ": " .. label.name
+    elseif self.offers[id] then text = text:gsub(label.name, label.name .. " (" .. self.offers[id] .. ")", 1) end
     if label.shown ~= text then
       label.shown = text
       gui.set_text(label.text, text)
     end
-    gui.set_color(label.node, id == self.goal_place and vmath.vector4(1, 0.80, 0.30, 0.97) or vmath.vector4(1, 0.97, 0.90, 0.92))
+    gui.set_color(label.node, id == self.goal_place and vmath.vector4(1, 0.80, 0.30, 0.97) or
+      (self.offers[id] and vmath.vector4(0.80, 0.94, 0.86, 0.95) or vmath.vector4(1, 0.97, 0.90, 0.92)))
     gui.set_enabled(label.node, true)
   end
 end
@@ -574,7 +583,7 @@ function init(self)
   shared.settings.reduced_motion = self.data.settings.reduced_motion
   self.ctx = context(self)
   self.held = {}
-  self.badges = {}
+  self.badges, self.offers = {}, {}
   self.doors = interactables()
   create_labels(self)
   refresh_campus(self)
