@@ -19,6 +19,8 @@ local KIND = {
   free = vmath.vector4(0.62, 0.82, 0.62, 1), optional = vmath.vector4(0.36, 0.70, 0.46, 1),
 }
 local PAPER = vmath.vector4(1, 1, 1, 0.75)
+local SURPRISE = vmath.vector4(0.93, 0.50, 0.20, 1)
+local EXTRA = vmath.vector4(0.20, 0.30, 0.55, 1) -- work that turned up after the plan was locked
 local CHOSEN = vmath.vector4(1.0, 0.91, 0.70, 1)
 
 function M.color(plan, key)
@@ -30,7 +32,14 @@ function M.color(plan, key)
   return KIND.fixed
 end
 
--- Whole timetable. opts: day (chosen), today. Returns the next y.
+local LINE = vmath.vector4(0.09, 0.18, 0.29, 0.16)
+-- Faint lines at noon and 18:00 on a tall timetable.
+local function hours(ui, y, h)
+  if h < 90 then return end
+  for _, m in ipairs({ 720, 1080 }) do ui:box(layout.LEFT + layout.WIDTH / 2, y - (m - FROM) / (TO - FROM) * h, layout.WIDTH, 1, LINE) end
+end
+
+-- Whole timetable. opts: day (chosen), today, numbers. Returns the next y.
 function M.draw(ui, plan, days, y, h, opts)
   opts = opts or {}
   local gap = 2
@@ -55,6 +64,7 @@ function M.draw(ui, plan, days, y, h, opts)
     end
     if day == opts.today then ui:box(x, y + 2, w, 3, theme.story) end
   end
+  hours(ui, y, h)
   return y - h - 8
 end
 
@@ -65,10 +75,11 @@ function M.lived(ui, story, y, h)
   local w = (layout.WIDTH - gap * (days - 1)) / days
   for day = 1, days do ui:box(layout.LEFT + (day - 1) * (w + gap) + w / 2, y - h / 2, w, h, PAPER) end
   for _, s in ipairs(story.exec.segments) do
-    if s.day <= days and (s.type == "work" or s.type == "fixed" or s.type == "rest") then
+    if s.day <= days and (s.type == "work" or s.type == "fixed" or s.type == "rest" or s.type == "event") then
       local top, bottom = (math.max(FROM, s.start) - FROM) / (TO - FROM), (math.min(TO, s.finish) - FROM) / (TO - FROM)
       if bottom > top then
-        local color = s.type == "work" and M.color(plan, s.key) or (s.type == "rest" and KIND.free or KIND.fixed)
+        local color = s.type == "work" and (timetable.find(plan, s.key) and M.color(plan, s.key) or EXTRA)
+          or (s.type == "event" and SURPRISE or (s.type == "rest" and KIND.free or KIND.fixed))
         ui:box(layout.LEFT + (s.day - 1) * (w + gap) + w / 2, y - (top + bottom) / 2 * h, w - 4, math.max(2, (bottom - top) * h - 1), color)
       end
     end
@@ -76,16 +87,20 @@ function M.lived(ui, story, y, h)
   for _, item in ipairs(plan.items) do
     if item.kind == "task" then ui:box(layout.LEFT + (item.due - 1) * (w + gap) + w / 2, y - h - 2, w, 3, theme.red) end
   end
+  hours(ui, y, h)
   return y - h - 8
 end
 
 -- One line explaining the colours.
-function M.legend(ui, y)
+function M.legend(ui, y, lived)
   local x = layout.LEFT
-  for _, e in ipairs({ { KIND.fixed, "Fixed" }, { TASKS[1], "Work" }, { KIND.buffer, "Contingency" }, { KIND.free, "Free" }, { theme.red, "Due" } }) do
-    ui:box(x + 5, y - 9, 10, 10, e[1])
+  local entries = { { KIND.fixed, "Fixed" }, { TASKS, "Work" }, { KIND.buffer, "Contingency" }, { KIND.free, "Free" }, { theme.red, "Due" } }
+  if lived then table.insert(entries, 5, { SURPRISE, "Surprise" }) end
+  for _, e in ipairs(entries) do
+    if e[1] == TASKS then for i = 1, 3 do ui:box(x - 1 + i * 4, y - 9, 4, 10, TASKS[i]) end -- a colour for each piece of work
+    else ui:box(x + 5, y - 9, 10, 10, e[1]) end
     ui:text(x + 15, y - 9, e[2], { pivot = gui.PIVOT_W, font = "small", color = theme.muted })
-    x = x + 15 + #e[2] * theme.char_width.small + 18
+    x = x + 15 + #e[2] * theme.char_width.small + (lived and 8 or 18)
   end
   return y - 22
 end

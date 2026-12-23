@@ -2,6 +2,7 @@
 -- (pure text, no engine calls). Used by the Activities panel and toasts.
 local clock = require "story.clock"
 local sim = require "story.sim"
+local moments = require "story.moments"
 
 local M = {}
 
@@ -21,7 +22,7 @@ local function finished_text(state, key)
   elseif diff > 0 then verdict = clock.hm(diff) .. " more than you estimated"
   else verdict = clock.hm(-diff) .. " less than you estimated" end
   local due = require("story.compare").on_time(t) and "on time" or "late"
-  return "finished " .. t.title .. " (" .. due .. "): " .. clock.hm(t.done) .. " in all, " .. verdict .. "."
+  return "finished " .. t.title .. " (" .. due .. "): " .. clock.hm(t.done) .. " in all" .. ((t.helped or 0) > 0 and ", with help," or ",") .. " " .. verdict .. "."
 end
 
 local describe
@@ -45,7 +46,7 @@ function M.describe_last(state)
     end
     -- several quiet days at once read as days, not as a span of one clock
     local span = (f.from_day and f.from_day < state.day) and ("from day " .. f.from_day .. " to day " .. state.day) or
-      (clock.fmt(f.from) .. "-" .. clock.fmt(l.to))
+      (f.from == l.to and "at " .. clock.fmt(l.to) or clock.fmt(f.from) .. "-" .. clock.fmt(l.to))
     return "Followed the plan " .. span .. " (" .. done .. "). " ..
       (#news > 0 and (table.concat(news, " ") .. " ") or "") .. (text or "")
   end
@@ -64,7 +65,7 @@ local function verdict(state)
 end
 
 describe = function(state, l)
-  local span = l.from and l.to and (clock.fmt(l.from) .. "-" .. clock.fmt(l.to)) or ""
+  local span = l.from and l.to and (l.from == l.to and clock.fmt(l.to) or clock.fmt(l.from) .. "-" .. clock.fmt(l.to)) or ""
   local active = (l.active or 0) > 0 and (" " .. clock.hm(l.active) .. " of active work.") or ""
   if (l.tired or 0) >= 5 then
     active = " " .. clock.hm(l.active) .. " at the desk, but tired: it moved the work on by " .. clock.hm(math.floor(l.active - l.tired + 0.5)) .. "."
@@ -73,7 +74,7 @@ describe = function(state, l)
   if r == "complete" then
     return span .. ": " .. finished_text(state, l.key)
   elseif r == "scheduled_end" and l.type == "fixed" then
-    return span .. ": you were there."
+    return l.outcome or (span .. ": you were there.")
   elseif r == "scheduled_end" then
     return span .. ": reached the end of the planned time." .. active
   elseif r == "session_end" then
@@ -91,6 +92,17 @@ describe = function(state, l)
       or "")
   elseif r == "midnight" then
     return span .. ": it is midnight. Time to sleep." .. active
+  elseif r == "behind" then
+    local t = sim.find_task(state, l.key)
+    if not t then return nil end
+    local left = t.estimate - t.done
+    return t.title .. (t.due == state.day and " is due today" or " is due on day " .. t.due) .. " and is not finished" ..
+      (left > 0 and (": " .. clock.hm(left) .. " to go by your estimate") or ", past your estimate") ..
+      ". Work on it now, or press Follow again to leave it."
+  elseif r == "offer" then
+    local m = moments.get(l.moment)
+    if not m then return nil end
+    return "Free until " .. clock.fmt(sim.free_until(state)) .. ". Open now: " .. m.label .. ", which counts towards what " .. state.profile.name .. " hopes for."
   elseif r == "next_block" then
     return "Skipped ahead to " .. clock.fmt(l.to) .. "."
   elseif r == "done" then

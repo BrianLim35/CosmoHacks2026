@@ -27,16 +27,20 @@ Write the minute, what they did, and their own words. Tick what happens without 
 | Finds how to begin (minutes: ___) | |
 | Takes the practice semester, or skips it | |
 | Changes at least one estimate from the first figure, and says why | |
-| Reads the usual range | |
+| Uses the chart of five other students | |
 | Adds or moves contingency on purpose | |
 | Reads the warnings before locking | |
 | Understands the first "time used up" question before answering | |
 | Tells an invitation from a disruption | |
 | Finds Follow the plan, and reads what it reports | |
 | Does something on campus by choice | |
-| Reads "Work on first" in the results | |
+| Reads "Work on first" in the results, and says whether it fits what happened | |
 | Opens Compare or Lessons | |
 | Starts a second semester without being asked | |
+
+| Presses Follow again after it warns about a deadline, or works on it | |
+| Notices when something the student hopes for is open on campus | |
+| Doubts a number, or finds two that disagree (which?) | |
 
 Also note every place where they sigh, misread, press the wrong thing, or press without reading.
 
@@ -49,7 +53,7 @@ Ask these before showing or explaining anything.
 1. In your own words, what was the game about?
 2. Why did you get that score? What cost you the most?
 3. What is contingency time for? When does it not help?
-4. An essay usually takes 4 to 8 hours. Your last one took 7. What would you guess for the next one, and why? *(Listen for "about the middle, 6" or a reason that uses the range; "7, because it took 7" is the mistake the game tries to correct.)*
+4. Five students needed 5, 5 and a half, 6, 7 and 8 hours for an essay. Your last one took 8. What would you guess for the next one, and why? *(Listen for "about the middle, 6" or a reason that uses all five; "8, because it took 8" is the mistake the game tries to correct.)*
 5. What would you do differently in a second semester?
 
 **Was it any good?** From 1 (not at all) to 5 (very):

@@ -9,6 +9,15 @@ local M = {}
 local LIGHT_X, LIGHT_Y, LIGHT_Z = -0.36, 0.84, 0.41 -- normalised sun direction
 local AMBIENT, DIFFUSE = 0.58, 0.42
 
+-- Surfaces whose pattern the shader draws (campus.fp), carried in the alpha of
+-- a colour. Alpha of 1 or less still means how much a colour glows after dark.
+M.SURFACE = { brick = 2, stone = 3, paving = 4, grass = 5, tiles_x = 6, tiles_z = 7, boards = 8, water = 9 }
+
+-- The same colour as that surface.
+function M.surface(color, kind)
+  return { color[1], color[2], color[3], M.SURFACE[kind] or error("unknown surface " .. tostring(kind)) }
+end
+
 function M.builder()
   return { positions = {}, colors = {}, count = 0 }
 end
@@ -159,6 +168,18 @@ function M.disc(b, cx, y, cz, radius, sides, color, radius_z)
   end
 end
 
+-- A disc whose alpha runs from `alpha` in the middle to 1 at the rim: light
+-- on the ground that fades out (campus.fp).
+function M.pool(b, cx, y, cz, radius, sides, c, alpha)
+  local r, gr, bl = M.shade(c, 0, 1, 0)
+  for i = 0, sides - 1 do
+    local a1, a2 = i / sides * math.pi * 2, (i + 1) / sides * math.pi * 2
+    push(b, cx, y, cz, r, gr, bl, alpha)
+    push(b, cx + math.cos(a2) * radius, y, cz + math.sin(a2) * radius, r, gr, bl, 0.998)
+    push(b, cx + math.cos(a1) * radius, y, cz + math.sin(a1) * radius, r, gr, bl, 0.998)
+  end
+end
+
 -- Vertical regular prism (column, dome base, fountain rim) from y0 to y1.
 function M.prism(b, cx, cz, radius, y0, y1, sides, color, top)
   for i = 0, sides - 1 do
@@ -211,7 +232,8 @@ end
 -- a large roof does not read as one flat plane.
 function M.tiled_gable(b, cx, cz, sx, sz, y0, height, color, axis, end_color, courses)
   local along, across = axis == "z" and sz / 2 or sx / 2, axis == "z" and sx / 2 or sz / 2
-  local dark = { color[1] * 0.92, color[2] * 0.92, color[3] * 0.92, 1 }
+  color = M.surface(color, axis == "z" and "tiles_z" or "tiles_x")
+  local dark = { color[1] * 0.95, color[2] * 0.95, color[3] * 0.95, color[4] }
   courses = courses or 7
   local len = math.sqrt(across * across + height * height)
   local ny, na = across / len, height / len
@@ -236,7 +258,8 @@ end
 -- Four walls whose colour deepens towards the ground, where less light reaches.
 function M.walls(b, cx, cz, sx, sz, y0, y1, color, foot)
   local hx, hz = sx / 2, sz / 2
-  local low = { color[1] * foot, color[2] * foot, color[3] * (foot + 0.04), 1 }
+  local kind = color[4] or 1
+  local low = { color[1] * foot, color[2] * foot, color[3] * (foot + 0.04), kind }
   local mid = y0 + math.min(2.4, (y1 - y0) * 0.5)
   for _, f in ipairs({ { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } }) do
     local nx, nz = f[1], f[2]
@@ -249,8 +272,8 @@ function M.walls(b, cx, cz, sx, sz, y0, y1, color, foot)
     local a, c, d, e = at(-1, y0), at(1, y0), at(1, mid), at(-1, mid)
     -- winding: counter-clockwise from outside
     if (nx > 0) or (nz < 0) then a, c, d, e = c, a, e, d end
-    push(b, a[1], a[2], a[3], r0, g0, b0, 1); push(b, c[1], c[2], c[3], r0, g0, b0, 1); push(b, d[1], d[2], d[3], r1, g1, b1, 1)
-    push(b, a[1], a[2], a[3], r0, g0, b0, 1); push(b, d[1], d[2], d[3], r1, g1, b1, 1); push(b, e[1], e[2], e[3], r1, g1, b1, 1)
+    push(b, a[1], a[2], a[3], r0, g0, b0, kind); push(b, c[1], c[2], c[3], r0, g0, b0, kind); push(b, d[1], d[2], d[3], r1, g1, b1, kind)
+    push(b, a[1], a[2], a[3], r0, g0, b0, kind); push(b, d[1], d[2], d[3], r1, g1, b1, kind); push(b, e[1], e[2], e[3], r1, g1, b1, kind)
     M.quad(b, at(-1, mid), at(1, mid), at(1, y1), at(-1, y1), nx, 0, nz, color)
   end
 end

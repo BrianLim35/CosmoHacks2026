@@ -25,16 +25,16 @@ M.STEPS = {
   { id = "live", title = "Live the plan", text = "Start does the next thing. Follow keeps going until it needs you. " ..
       "Hours pass in a second, and nothing happens while you think.", target = { "act:follow", "act:start" },
     done = function(s) return s.story and (s.story.decision ~= nil or s.story.day > 1 or s.story.phase == "finished") end },
-  { id = "decide", title = "Not to plan", text = "Work runs over and surprises arrive. There is no trick answer: " ..
-      "each choice says what it costs. Compare them, then pick one.",
+  { id = "decide", title = "Not to plan", text = "Work runs over and surprises arrive. No answer is always right: " ..
+      "it depends on the time and energy left. Each choice says what it costs.",
     when = function(s) return s.story and s.story.decision ~= nil end,
     done = function(s) return s.story and s.story.decision == nil end },
   { id = "visit", early = true, title = "Free time on campus", text = "Press 1 for the campus. A number on a sign counts things to do there now: " ..
       "help with work, friends, career steps. Look inside one building.", target = { "nav:campus" },
     when = function(s) return s.story and s.story.phase == "locked" and s.story.decision == nil end,
     done = function(s) return s.visited or (s.story and s.story.phase == "finished") end },
-  { id = "finish", title = "See it through", text = "Press 3 and carry on to the end of day 3. Finishing work early or spending " ..
-      "an evening with friends are both fine choices.", target = { "act:follow", "act:start", "nav:activities" },
+  { id = "finish", title = "See it through", text = "Press 3 and carry on to the end of day 3. Friends and rest are good uses of time " ..
+      "you have to spare; each choice tells you how much that is.", target = { "act:follow", "act:start", "nav:activities" },
     done = function(s) return s.story and s.story.phase == "finished" end },
   { id = "results", title = "How the plan held up", text = "Each bar compares the plan with what really happened. It scores the " ..
       "planning, not the student. A real semester is 14 days, and its lessons follow you into the next.",
@@ -62,7 +62,9 @@ function M.current(progress, s)
       end
       if not progress.seen[step.id] and applies then
         progress.shown = step.id
-        return step, i
+        -- a surprise may come after a later step: the count never runs back
+        progress.count = math.max(progress.count or 0, i)
+        return step, progress.count
       end
     end
   end

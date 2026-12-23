@@ -89,7 +89,26 @@ function M.solve_fixed_yaw(px, pz, tx, tz, yaw, pitch, distance)
   return M.MAX_PITCH, distance * M.MIN_DISTANCE_FACTOR, false
 end
 
+-- How much of the open ground round the student the picture shows, 0..1. A clear
+-- line to the student alone can still squeeze past a roof that fills the rest.
+M.OPEN_VIEW = 0.7
+function M.openness(px, pz, ex, ey, ez, yaw)
+  local c, s = math.cos(yaw), math.sin(yaw)
+  local n, seen = 0, 0
+  for i = -2, 2 do
+    for j = -1, 1 do
+      local x, z = px + c * i * 2.6 + s * j * 3, pz - s * i * 2.6 + c * j * 3
+      if not M.solid_at(x, 0.5, z) then
+        n = n + 1
+        if not M.blocked(x, z, ex, ey, ez) then seen = seen + 1 end
+      end
+    end
+  end
+  return n > 0 and seen / n or 0
+end
+
 local YAW_STEP = math.rad(20)
+local BESIDE, FACING = -0.05, 0.6 -- how far round to the door's side the view must be
 M.COMFORT_PITCH = math.rad(60) -- steeper than this the picture is mostly roof
 
 -- Like solve, but when no pitch or distance helps (the student stands hard
@@ -101,12 +120,30 @@ M.COMFORT_PITCH = math.rad(60) -- steeper than this the picture is mostly roof
 -- rather swing round than look straight down on a roof, and it stays on the
 -- door's side of the building. `settled` is that door's outward { x, z }, or true.
 function M.solve_view(px, pz, tx, tz, yaw, pitch, distance, previous, settled)
+  -- on a visit the front is shown, not a side wall, unless something is in the way
+  if type(settled) == "table" and settled.visit then
+    local offset, p, d = M.solve_side(px, pz, tx, tz, yaw, pitch, distance, previous, settled, FACING)
+    if p <= M.COMFORT_PITCH then return offset, p, d end
+  end
+  return M.solve_side(px, pz, tx, tz, yaw, pitch, distance, previous, settled, BESIDE)
+end
+
+function M.solve_side(px, pz, tx, tz, yaw, pitch, distance, previous, settled, front)
   local function in_front(offset)
     if type(settled) ~= "table" then return true end
-    return math.sin(yaw + offset) * settled.x + math.cos(yaw + offset) * settled.z > -0.05
+    return math.sin(yaw + offset) * settled.x + math.cos(yaw + offset) * settled.z > front
+  end
+  local function open(ax, az, offset, q, e)
+    local ex, ey, ez = view.eye(ax, view.TARGET_HEIGHT, az, yaw + offset, q, e)
+    return M.openness(px, pz, ex, ey, ez, yaw + offset)
   end
   local p, d, ok = M.solve(px, pz, tx, tz, yaw, pitch, distance)
-  if ok and not (settled and (p > M.COMFORT_PITCH or not in_front(0))) then return 0, p, d end
+  local best, best_open
+  if ok and not (settled and (p > M.COMFORT_PITCH or not in_front(0))) then
+    if not settled then return 0, p, d end
+    best, best_open = { 0, p, d }, open(tx, tz, 0, p, d)
+    if best_open >= M.OPEN_VIEW then return 0, p, d end
+  end
   if settled then
     local function try(offset)
       if not in_front(offset) then return nil end
@@ -115,7 +152,10 @@ function M.solve_view(px, pz, tx, tz, yaw, pitch, distance, previous, settled)
       local c, s = math.cos(offset), math.sin(offset)
       local ax, az = px + sx * c + sz * s, pz - sx * s + sz * c
       local q, e, clear = M.solve(px, pz, ax, az, yaw + offset, pitch, distance)
-      if clear and q <= M.COMFORT_PITCH then return offset, q, e end
+      if not clear or q > M.COMFORT_PITCH then return nil end
+      local much = open(ax, az, offset, q, e)
+      if not best or much > best_open + 0.01 then best, best_open = { offset, q, e }, much end
+      if much >= M.OPEN_VIEW then return offset, q, e end
     end
     if previous and previous ~= 0 then
       local a, b, c = try(previous)
@@ -127,6 +167,7 @@ function M.solve_view(px, pz, tx, tz, yaw, pitch, distance, previous, settled)
         if a then return a, b, c end
       end
     end
+    if best then return best[1], best[2], best[3] end
   end
   if ok then return 0, p, d end
   if previous and previous ~= 0 then

@@ -39,7 +39,7 @@ local function fake_ui()
     return v, h
   end
   function ui:box() self.nodes[#self.nodes + 1] = true end
-  function ui:card() self.nodes[#self.nodes + 1] = true end
+  function ui:card() self.nodes[#self.nodes + 1] = true; return true end
   function ui:field() end
   function ui:button(x, y, w, h, label, _, opts)
     local room = math.floor((w - 12) / theme.char_width[opts.font or "body"])
@@ -194,7 +194,7 @@ suite:test("no panel lets text or controls collide, all through several semester
       end
       check.equal(s.phase, "finished")
       for _, v in ipairs({ "results", "scores", "tasks", "moments", "lessons", "since", "final", "progress" }) do
-        for page = 0, v == "scores" and 2 or 0 do show(performance, { view = v, page = page }, v .. page) end
+        for page = 0, v == "scores" and 2 or (v == "tasks" and 1 or 0) do show(performance, { view = v, page = page }, v .. page) end
       end
       show(performance, { view = "review", week = 1 }, "review")
       show(activities, {}, "over")
@@ -255,6 +255,14 @@ local function idle(s)
   end
 end
 
+suite:test("help and the pause menu fit their panel", function()
+  for _, name in ipairs({ "help", "pause" }) do
+    local ui = fake_ui()
+    require("ui.screens." .. name).build(ui, ctx_for(assert(sim.new(profile.default(), 5))), {})
+    tidy(ui, name)
+  end
+end)
+
 suite:test("the comparison fits even when a heavy semester was left undone", function()
   for seed = 1, 8 do
     local prof = profile.default()
@@ -264,9 +272,11 @@ suite:test("the comparison fits even when a heavy semester was left undone", fun
     assert(sim.confirm_plan(s))
     idle(s)
     for round = 1, 2 do
-      local ui = fake_ui()
-      performance.build(ui, ctx_for(s), { view = "tasks" })
-      tidy(ui, "seed " .. seed .. " semester " .. round)
+      for page = 0, 1 do
+        local ui = fake_ui()
+        performance.build(ui, ctx_for(s), { view = "tasks", page = page })
+        tidy(ui, "seed " .. seed .. " semester " .. round .. " page " .. page)
+      end
       if round == 1 then
         s = assert(sim.next_semester(s, seed + 50))
         assert(sim.confirm_plan(s))
@@ -274,6 +284,17 @@ suite:test("the comparison fits even when a heavy semester was left undone", fun
       end
     end
   end
+end)
+
+suite:test("the page script for quick presses is whole and needs a browser to run", function()
+  local quick = require "ui.quick_input"
+  quick.start() -- outside a browser it does nothing
+  local depth = { ["("] = 0, ["{"] = 0 }
+  for c in quick.SETUP:gmatch("[(){}]") do
+    if c == "(" or c == "{" then depth[c] = depth[c] + 1 else depth[c == ")" and "(" or "{"] = depth[c == ")" and "(" or "{"] - 1 end
+  end
+  check.equal(depth["("], 0)
+  check.equal(depth["{"], 0)
 end)
 
 return suite:run()

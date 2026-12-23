@@ -18,7 +18,7 @@ What you can schedule:
 |---|---|
 | A task (Problem set, Essay draft...) | Planned work on that task |
 | Contingency | Spare time for work that runs longer than you estimated |
-| Free time | Time that is yours; you may also use it to catch up |
+| Free time | Time that is yours. An hour of it left free counts as a rest that day; you may also use it to catch up |
 | Exercise, Time with friends | Recreation, which lowers stress |
 
 **Review and lock.** The warnings (time not scheduled, work after a deadline, very long days, little contingency) never stop you. **Lock it and start** freezes the timetable until the semester ends.
@@ -27,7 +27,7 @@ What you can schedule:
 
 The big **Start** button does the next thing on the timetable and moves the clock to the next point that needs you: the task is finished, a commitment starts, your planned time ends, a break is due, or something happens. Reading and deciding cost no time. The smaller **Work on ...** buttons start any open task now.
 
-**Follow the plan until something needs you** presses Start for you, step after step, and stops at the first question, event, the end of the day, or a gap in the timetable while a task is due within a day. The summary says what ran ("Followed the plan 07:00-19:30 (Lecture, Essay draft...)") and reports any task that was finished on the way, with its real time against your estimate.
+**Follow the plan until something needs you** presses Start for you, step after step, and stops at the first question, event, the end of the day, or time that could still save a task: work due within a day, or contingency while work has overrun. It says which task, once a day; press again to leave it. On every third day at most it also pauses when something the student hopes for is open on campus. The summary says what ran ("Followed the plan 07:00-19:30 (Lecture, Essay draft...)") and reports any task that was finished on the way, with its real time against your estimate.
 
 **Enter** presses the panel's main (purple) button when nothing is selected, so a semester can be played with Enter, Tab and the number keys alone.
 

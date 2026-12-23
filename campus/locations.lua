@@ -30,7 +30,8 @@ M.list = {
     id = "home", name = "Dorm", style = "dorm",
     purpose = "Home: call family, cook with Sam.",
     x = -27, z = 8, w = 10, d = 12, h = 7, door = "+x",
-    wall = { 0.96, 0.88, 0.78, 1 }, roof = { 0.93, 0.59, 0.39, 1 },
+    surface = "brick",
+    wall = { 0.95, 0.75, 0.60, 1 }, roof = { 0.93, 0.59, 0.39, 1 },
     categories = { "personal", "family" },
     npc = { name = "Sam", prop = "mug", role = "Your flatmate", greeting = "Morning! A call home or an early night counts too.", shirt = { 0.55, 0.40, 0.78, 1 } },
   },
@@ -38,7 +39,8 @@ M.list = {
     id = "library", name = "Library", style = "library",
     purpose = "Essays, lab reports and revision. Get feedback on a draft.",
     x = -24, z = -15, w = 14, d = 10, h = 7, door = "+x",
-    wall = { 0.93, 0.90, 0.82, 1 }, roof = { 0.38, 0.65, 0.86, 1 },
+    surface = "stone",
+    wall = { 0.92, 0.92, 0.88, 1 }, roof = { 0.38, 0.65, 0.86, 1 },
     categories = { "assignment", "study" },
     npc = { name = "Ms Ortega", prop = "book", role = "Librarian", greeting = "Quiet desks are free. Break a big assignment into sessions you can actually finish.", shirt = { 0.25, 0.47, 0.70, 1 } },
   },
@@ -46,7 +48,8 @@ M.list = {
     id = "lecture", name = "Lecture Hall", style = "hall",
     purpose = "Lectures, problem sets and office hours.",
     x = 0, z = -26, w = 16, d = 10, h = 9, door = "+z",
-    wall = { 0.90, 0.86, 0.80, 1 }, roof = { 0.77, 0.60, 0.77, 1 },
+    surface = "brick",
+    wall = { 0.80, 0.49, 0.42, 1 }, roof = { 0.70, 0.56, 0.76, 1 },
     categories = { "class", "deadline" },
     npc = { name = "Dr Rahman", prop = "folder", role = "Course tutor", greeting = "Lectures are fixed. Plan your problem sets around them.", shirt = { 0.45, 0.32, 0.55, 1 } },
   },
@@ -54,7 +57,8 @@ M.list = {
     id = "student", name = "Student Centre", style = "centre",
     purpose = "Group projects, societies and friends.",
     x = 24, z = -15, w = 14, d = 11, h = 6, door = "-x",
-    wall = { 0.97, 0.91, 0.78, 1 }, roof = { 0.93, 0.74, 0.36, 1 },
+    surface = "boards",
+    wall = { 0.90, 0.72, 0.50, 1 }, roof = { 0.93, 0.74, 0.36, 1 },
     categories = { "club", "event" },
     npc = { name = "Priya", prop = "phone", role = "Club organiser", greeting = "Clubs and events are great. Keep them in the plan so they don't crowd out rest.", shirt = { 0.93, 0.55, 0.30, 1 } },
   },
@@ -62,7 +66,8 @@ M.list = {
     id = "career", name = "Career Centre", style = "tower",
     purpose = "CV clinic, practice interviews, meeting employers.",
     x = 28, z = 9, w = 9, d = 9, h = 12, door = "-x",
-    wall = { 0.82, 0.90, 0.92, 1 }, roof = { 0.44, 0.70, 0.72, 1 },
+    surface = "stone",
+    wall = { 0.80, 0.89, 0.93, 1 }, roof = { 0.36, 0.66, 0.70, 1 },
     categories = { "career" },
     npc = { name = "Mr Okafor", prop = "folder", role = "Careers adviser", greeting = "One small application step this week beats a perfect plan next month.", shirt = { 0.20, 0.55, 0.55, 1 } },
   },
@@ -70,15 +75,17 @@ M.list = {
     id = "work", name = "Campus Cafe", style = "cafe",
     purpose = "Coffee, company and cafe shifts.",
     x = 14, z = 27, w = 9, d = 8, h = 5, door = "-z",
-    wall = { 0.98, 0.93, 0.84, 1 }, roof = { 0.33, 0.68, 0.52, 1 },
+    surface = "boards",
+    wall = { 0.97, 0.94, 0.85, 1 }, roof = { 0.33, 0.68, 0.52, 1 },
     categories = { "work" },
-    npc = { name = "Jordan", prop = "mug", role = "Shift manager", greeting = "Shifts are fixed commitments. Swap them through me rather than just skipping.", shirt = { 0.30, 0.62, 0.40, 1 } },
+    npc = { name = "Jordan", prop = "mug", role = "Shift manager", greeting = "Shifts are fixed commitments. Plan round them: I notice who turns up.", shirt = { 0.30, 0.62, 0.40, 1 } },
   },
   {
     id = "rec", name = "Recreation Centre", style = "dome",
     purpose = "Exercise and weekend five-a-side.",
     x = -14, z = 27, w = 11, d = 11, h = 5, door = "-z",
-    wall = { 0.90, 0.95, 0.92, 1 }, roof = { 0.49, 0.75, 0.80, 1 },
+    surface = "stone",
+    wall = { 0.90, 0.96, 0.95, 1 }, roof = { 0.42, 0.72, 0.80, 1 },
     categories = { "rest", "exercise" },
     npc = { name = "Coach Lee", prop = "ball", role = "Recreation staff", greeting = "Protected rest isn't time lost. Book it like any other commitment.", shirt = { 0.85, 0.30, 0.30, 1 } },
   },
@@ -155,6 +162,19 @@ M.benches = {}
 for _, p in ipairs({ { -14.5, 1.4 }, { 14.5, 1.4 }, { -7.5, -13.5 }, { 7.5, -13.5 }, { -2.8, 13.8 }, { 2.8, 13.8 } }) do
   M.benches[#M.benches + 1] = { x = p[1], z = p[2], yaw = math.atan2(-p[1], -p[2]) }
 end
+
+-- Things that stand about on the lawns: each belongs to the building it is near
+-- and helps to tell it from the others. `r` is the room it takes on the ground.
+M.props = {
+  { kind = "bikes", x = -20.2, z = 12.9, yaw = 0, r = 1.3, colors = { { 0.90, 0.40, 0.32, 1 }, { 0.30, 0.55, 0.80, 1 }, { 0.95, 0.76, 0.32, 1 } } },
+  { kind = "bikes", x = -6.4, z = -19.2, yaw = math.pi / 2, r = 1.3, colors = { { 0.36, 0.66, 0.50, 1 }, { 0.88, 0.50, 0.62, 1 }, { 0.30, 0.38, 0.55, 1 } } },
+  { kind = "book", x = -13.2, z = -20.6, yaw = 0.7, r = 1.5 },
+  { kind = "parasol", x = 21.6, z = 24.6, r = 0.9 },
+  { kind = "parasol", x = 22.0, z = 28.8, r = 0.9 },
+  { kind = "parasol", x = 9.0, z = 20.4, r = 0.9 },
+  { kind = "notices", x = 13.6, z = -20.4, yaw = -math.pi / 2, r = 0.9 },
+  { kind = "arrow", x = 19.4, z = 14.4, yaw = -0.9, r = 0.7 },
+}
 
 -- Planters ring the plaza in the gaps between the paths. They are scenery that
 -- also blocks movement (campus/collision.lua), placed by angle so the layout of

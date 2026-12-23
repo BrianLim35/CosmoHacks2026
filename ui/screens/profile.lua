@@ -31,12 +31,14 @@ function M.build(ui, ctx, args)
     if ctx.practice() then
       layout.label(ui, y, "This is a practice student. Nothing here is saved.", { font = "small", color = theme.muted })
       layout.row(ui, y - 48, 36, { { label = "Leave practice", id = "prof:practice", style = "secondary", font = "small", run = ctx.practice_end } })
+      y = y - 76
       confirm = nil
     else
     if confirm then
       -- abandoning work in progress always asks first, in the game itself
       y = y - layout.label(ui, y, confirm.text, { font = "small", color = theme.red }) - 6
-      layout.row(ui, y - 18, 36, {
+      y = y - 44
+      layout.row(ui, y + 26, 36, {
         { label = confirm.yes, id = "prof:confirm", style = "danger", run = function() args.confirm = nil; confirm.run() end },
         { label = "Keep playing", id = "prof:cancel", style = "secondary", run = function() args.confirm = nil; ctx.render() end },
       })
@@ -59,6 +61,7 @@ function M.build(ui, ctx, args)
       entries[#entries + 1] = { label = "New student", id = "prof:new", style = "secondary", font = "small",
         run = guarded("Create a new student", function() ctx.open("story_setup") end) }
       layout.row(ui, y - 18, 36, entries)
+      y = y - 44
     end
     end
   else
@@ -66,16 +69,15 @@ function M.build(ui, ctx, args)
     layout.row(ui, y - 18, 36, { { label = "Create a student", id = "prof:new", style = "story", run = function() ctx.open("story_setup") end } })
     y = y - 50
   end
-  y = y - 8
-  layout.row(ui, layout.BOTTOM + 52, 34, {
+  layout.footer(ui, y, 34, {
     { label = ctx.settings.reduced_motion and "Motion: reduced" or "Motion: full", id = "rm", style = "secondary",
       font = "small", run = ctx.toggle_reduced_motion },
     { label = ctx.data.settings.tips_off and "Tips: OFF" or "Tips: ON", id = "tips", style = "secondary", font = "small",
       run = ctx.toggle_tips },
     { label = ctx.data.settings.sound_off and "Sound: OFF" or "Sound: ON", id = "sound", style = "secondary", font = "small",
       run = ctx.toggle_sound },
-  })
-  layout.label(ui, layout.BOTTOM + 8, "Saved only in this browser. No account, nothing is sent anywhere.",
+  }, { drop = 44 })
+  layout.label(ui, math.max(layout.BOTTOM + 8, y - 56), "Saved only in this browser. No account, nothing is sent anywhere.",
     { font = "small", color = theme.muted })
 end
 

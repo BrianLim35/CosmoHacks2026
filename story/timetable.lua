@@ -277,8 +277,8 @@ function M.warnings(plan, days, capacity, reserve)
   local buffer = M.total_of_kind(plan, "buffer")
   if buffer <= 0 then
     out[#out + 1] = "No contingency time is reserved. Estimates are often wrong and surprises happen."
-  elseif buffer < (reserve or estimates * 0.1) * 0.6 then
-    out[#out + 1] = "Contingency is only " .. clock.hm(buffer) .. (reserve and ("; about " .. clock.hm(reserve) .. " covers ordinary overruns.") or
+  elseif buffer < (reserve and reserve * 0.85 or estimates * 0.06) then
+    out[#out + 1] = "Contingency is only " .. clock.hm(buffer) .. (reserve and ("; about " .. clock.hm(math.ceil(reserve / 15) * 15) .. " covers ordinary overruns.") or
       ", under a tenth of your estimates.")
   end
   return out

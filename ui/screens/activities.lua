@@ -11,6 +11,7 @@ local text = require "ui.story_text"
 local moments = require "story.moments"
 local tips = require "ui.tips"
 local calendar = require "ui.calendar"
+local charts = require "ui.charts"
 
 local locations = require "campus.locations"
 local M = { title = "Activities" }
@@ -19,7 +20,12 @@ local function decision_view(ui, ctx, story, args)
   local info = sim.decision_info(story)
   local y = layout.TOP
   y = y - layout.label(ui, y, info.title, { font = "head", color = info.unavoidable and theme.red or theme.story }) - 6
-  y = y - layout.label(ui, y, info.text, { font = "small" }) - 6
+  -- what somebody says stands on its own card, as it does at their door
+  if info.kind == "event" then
+    local node, h = ui:text(layout.LEFT + 12, y - 8, info.text, { pivot = gui.PIVOT_NW, width = layout.WIDTH - 24, font = "small" })
+    gui.move_below(ui:card(theme.PANEL_X, y - 8 - h / 2, layout.WIDTH, h + 18, theme.panel_alt), node)
+    y = y - h - 24
+  else y = y - layout.label(ui, y, info.text, { font = "small" }) - 6 end
   if info.room then y = y - layout.label(ui, y, info.room, { font = "small", color = theme.story }) - 6 end
   if info.note then y = y - layout.label(ui, y, info.note, { font = "small", color = theme.muted }) - 6 end
   local COSTS = { contingency = "Uses your contingency time.", ["free time"] = "Uses your reserved free time.",
@@ -61,7 +67,7 @@ local function setup_prompt(ui, ctx, story)
   -- finished
   y = y - layout.label(ui, y, "The semester is over. Your plan scored " .. story.result.overall .. " / 100.", { font = "head" }) - 8
   for _, line in ipairs(sim.summary(story)) do y = y - layout.label(ui, y, line, { font = "small" }) - 4 end
-  layout.row(ui, layout.BOTTOM + 10, 40, {
+  layout.footer(ui, y - 4, 40, {
     { label = "See the results", id = "act:results", style = "story", run = function() ctx.open_root("performance", { view = "results" }) end },
     { label = ctx.practice() and "Finish practice" or "Next semester", id = "act:next", style = "secondary",
       run = ctx.story_next_semester },
@@ -80,10 +86,17 @@ local function campus_options(ui, ctx, story, view, y, room)
   end
   if #open == 0 or room < 1 then return y end
   y = y - layout.label(ui, y, "On campus now:", { font = "small", color = theme.muted }) - 2
-  for i = 1, math.min(room, #open) do
+  -- what the plan was just paused for comes first and stands out
+  local offer = story.last and story.last.reason == "offer" and story.last.moment
+  local order = {}
+  for i = 1, #open do
     local m = open[(story.day + i - 2) % #open + 1]
-    ui:button(theme.PANEL_X, y - 14, layout.WIDTH, 28, m.label .. " (" .. clock.hm(m.minutes) .. ")", function() ctx.open_place(m.place) end,
-      { id = "moment:" .. m.id, style = "secondary", font = "small" })
+    table.insert(order, m.id == offer and 1 or #order + 1, m)
+  end
+  for i = 1, math.min(room, #order) do
+    local m = order[i]
+    ui:button(theme.PANEL_X, y - 14, layout.WIDTH, 28, m.label .. " (" .. clock.hm(m.minutes) .. ") >", function() ctx.open_place(m.place) end,
+      { id = "moment:" .. m.id, style = m.id == offer and "selected" or "secondary", font = "small" })
     y = y - 32
   end
   return y
@@ -91,7 +104,8 @@ end
 
 local function other_options(ui, ctx, story, view, y)
   local tasks = sim.open_tasks(story)
-  if y < layout.BOTTOM + 86 then return y end -- a full panel: no room for extras
+  if y < layout.BOTTOM + 86 or view.action.id == "attend" then return y end -- a full panel, or somewhere else to be
+  if story.last and story.last.reason == "offer" then y = campus_options(ui, ctx, story, view, y, 1); tasks = { tasks[1] } end
   if #tasks > 0 then y = y - layout.label(ui, y, "Or work on something else now:", { font = "small", color = theme.muted }) - 2 end
   local count = 0
   for _, t in ipairs(tasks) do
@@ -105,13 +119,13 @@ local function other_options(ui, ctx, story, view, y)
     y = y - 32
   end
   -- not offered while the timetable has something for the student to do
-  local busy = view.action.id == "attend" or view.action.id == "work" or view.action.id == "recreation"
+  local busy = (story.last and story.last.reason == "offer") or view.action.id == "attend" or view.action.id == "work" or view.action.id == "recreation"
   if busy then return y end
   return campus_options(ui, ctx, story, view, y - 2, math.min(3, math.floor((y - layout.BOTTOM - 58) / 32)))
 end
 
 local TIRED = { stretch = "Half an hour's break puts that right.", long_day = "Enough study for one day: tomorrow is fresher.",
-  overloaded = "Bring the stress down first." }
+  overloaded = "A light day, an early night or good company brings stress down." }
 
 -- The one primary button sits here on every day and in every state.
 M.START_Y = layout.TOP - 76
@@ -124,6 +138,7 @@ function M.build(ui, ctx, args)
   local y = layout.TOP
   layout.label(ui, y, "Day " .. story.day .. " of " .. story.days .. ", " .. view.weekday .. "  " .. view.clock,
     { font = "head" })
+  charts.stress(ui, layout.RIGHT, y - 14, story.stress)
   layout.label(ui, y - 28, story.profile.name .. ": " .. sim.band(story).label .. ", stress " ..
     string.format("%.1f", story.stress) .. "/10", { font = "small", color = theme.muted })
   local early = sim.all_work_done(story)
@@ -185,16 +200,16 @@ function M.build(ui, ctx, args)
   y = tips.show(ui, ctx, "activities", "Start does the next thing on your timetable. Follow the plan keeps going " ..
     "until a decision, a surprise or the end of the day. Menus and exploring cost no time.", y - 4)
   if story.minute >= clock.MIDNIGHT then return end -- only sleep is left
-  other_options(ui, ctx, story, view, y)
+  y = other_options(ui, ctx, story, view, y)
   local rest = content.REST.breather
-  local row = { { label = rest.label .. " (" .. rest.minutes .. " min)", id = "rest:breather", style = "secondary",
+  local row = act.id == "attend" and {} or { { label = rest.label .. " (" .. rest.minutes .. " min)", id = "rest:breather", style = "secondary",
     font = "small", run = function() ctx.story_rest("breather", nil) end } }
   -- when the main button already finishes the day there is no second one
   if act.id ~= "sleep" then
     row[#row + 1] = { label = "End the day early", id = "act:end_day", style = "secondary", font = "small",
       run = function() ctx.story_end_day_request(args) end }
   end
-  layout.row(ui, layout.BOTTOM + 8, 36, row, { gap = 6 })
+  layout.footer(ui, y - 2, 36, row, { gap = 6, drop = -2 })
 end
 
 return M

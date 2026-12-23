@@ -26,6 +26,7 @@ local function planning(overrides, seed, timed)
   for k, v in pairs(overrides or {}) do p[k] = v end
   local s = assert(sim.new(p, seed or 42, { exact_need = true, no_events = true, all_open = not timed }))
   assert(sim.plan_clear(s))
+  s.exec.offered = { day = 99 } -- no pauses for what is on campus, except where that is tested
   return s
 end
 
@@ -1196,7 +1197,7 @@ end)
 suite:test("unplanned time stops at the next reserved block, never using it silently", function()
   local s = overrun_day({ { "buffer", t(16), t(16, 30) } })
   assert(sim.work(s, "essay"))
-  check.equal(sim.decision_info(s).options[1].label, "Keep going in unplanned time until 16:00")
+  check.equal(sim.decision_info(s).options[1].label, "Go on in unplanned time until 16:00 (1 h 30 min)")
   assert(sim.decide(s, "go"))
   check.equal(s.minute, t(16))
   check.equal(sim.decision_info(s).title, "Contingency ahead")
@@ -1385,7 +1386,7 @@ suite:test("contingency far beyond a sensible reserve eases down, and the summar
   local c = metric(r, "contingency")
   check.truthy(c.score < 40, "13 h for one small assignment: " .. c.score)
   check.contains(c.summary, "could not help")
-  check.contains(c.summary, "cost you time")
+  check.contains(c.summary, "More than twice")
 end)
 
 suite:test("contingency is judged by the plan: the same timetable scores the same whatever ran over", function()
@@ -1598,6 +1599,138 @@ suite:test("follow the plan runs the timetable until a decision, and never past 
   check.equal(s.exec.rested and true, true)
 end)
 
+suite:test("follow the plan pauses once when something the student hopes for is open", function()
+  local s = planning({ focus = "career" })
+  s.exec.offered = nil
+  slot(s, "problem_set", 2, t(18), t(21))
+  slot(s, "essay", 5, t(18), t(21))
+  lock(s, 1)
+  assert(sim.follow(s))
+  check.equal(s.last.reason, "offer")
+  check.equal(s.last.moment, "cv")
+  check.equal(s.minute, t(9), "waits for the door to open")
+  check.contains(text.describe_last(s), "CV clinic")
+  assert(sim.follow(s))
+  check.truthy(s.last.reason ~= "offer", "said once, then the plan goes on")
+  local raw = sim.sanitize(s, {})
+  check.equal(raw.exec.offered.cv, 1, "remembered in the save")
+end)
+
+suite:test("a rest needs something to rest from, and free time left free is one", function()
+  local s = planning()
+  slot(s, "free", 1, t(19), t(21))
+  slot(s, "free", 2, t(19), t(21))
+  slot(s, "problem_set", 1, t(9), t(10))
+  lock(s, 1)
+  s.stress = 5
+  assert(sim.rest(s, "breather"))
+  check.equal(s.stress, 5, "a break before any work changes nothing")
+  check.equal(s.exec.rested[1], nil)
+  assert(sim.end_day(s, true))
+  check.equal(s.stats.rest_days, 1, "the free evening was left free")
+  while s.minute < t(19) do assert(sim.skip(s, true)) end
+  assert(sim.work(s, "problem_set"))
+  if s.decision then assert(sim.decide(s, "go")) end
+  while s.decision do assert(sim.decide(s, "stop")) end
+  local worked_through = s.minute >= t(20, 1)
+  assert(sim.end_day(s, true))
+  if worked_through then check.equal(s.stats.rest_days, 1, "an evening given to work is not a rest") end
+end)
+
+suite:test("a very long history stays small and its checksum survives a reload", function()
+  local checksum = require "save.checksum"
+  local s = planning()
+  slot(s, "problem_set", 1, t(13), t(16))
+  lock(s, 1)
+  while s.phase == "locked" do
+    if s.decision then assert(sim.decide(s, "stop")) else assert(sim.end_day(s, true)) end
+  end
+  local history = {}
+  for _ = 1, 120 do sim.remember(history, s); checksum.of_list(history) end
+  check.equal(#history, 120, "no semester is dropped")
+  check.truthy(history[1].overall and history[1].lesson and not history[1].scores and not history[1].record)
+  check.truthy(history[110].scores and history[118].record)
+  local function size(v)
+    if type(v) == "string" then return #v + 2 elseif type(v) ~= "table" then return 9 end
+    local n = 5
+    for k, x in pairs(v) do n = n + size(k) + size(x) end
+    return n
+  end
+  check.truthy(size(history) < 400 * 1024, "history " .. math.floor(size(history) / 1024) .. " KB")
+  local function again(v)
+    if type(v) ~= "table" then return v end
+    local out = {}
+    for k, x in pairs(v) do out[k] = again(x) end
+    return out
+  end
+  check.equal(checksum.of_list(again(history)), checksum.of_list(history), "read again after a reload")
+end)
+
+suite:test("points lost add up to what is missing from 100", function()
+  for seed = 1, 12 do
+    local s = assert(sim.new(profile.default(), seed))
+    assert(sim.plan_autoplan(s))
+    assert(sim.confirm_plan(s))
+    while s.phase == "locked" do
+      if s.decision then
+        for _, o in ipairs(sim.decision_info(s).options) do if not o.disabled then assert(sim.decide(s, o.id)); break end end
+      elseif not sim.follow(s) then assert(sim.end_day(s, true)) end
+    end
+    local lost = 0
+    for _, m in ipairs(s.result.metrics) do lost = lost + (m.lost or 0) end
+    check.equal(lost, 100 - s.result.overall, "seed " .. seed)
+    for _, line in ipairs(s.result.lessons) do check.falsy(line:find("{", 1, true), line) end
+  end
+end)
+
+suite:test("a guess in the middle of what others needed is never called a mistake", function()
+  local examples, evaluate = require "story.examples", require "story.evaluate"
+  for seed = 1, 30 do
+    for _, off in ipairs({ 150, -120 }) do
+      local s = assert(sim.new(profile.default(), seed, { exact_need = true, no_events = true }))
+      local item = timetable.find(s.plan, "essay")
+      assert(sim.plan_set_estimate(s, "essay", examples.middle(examples.times(s.seed, item))))
+      assert(sim.plan_autoplan(s))
+      assert(sim.confirm_plan(s))
+      for _, task in ipairs(s.tasks) do
+        if task.key == "essay" then task.need = item.estimate + off; task.done, task.status, task.finished_day, task.finished_minute = task.need, "done", 4, 900 end
+      end
+      for _, line in ipairs(evaluate.evaluate(s).lessons) do
+        check.falsy(line:find("estimated " .. item.title, 1, true), "seed " .. seed .. ": " .. line)
+      end
+    end
+  end
+end)
+
+suite:test("a work button says exactly where the press will stop", function()
+  local balance = require "tests.balance"
+  local tried = 0
+  for seed = 1, 6 do
+    local s = assert(sim.new(balance.PROFILES.standard, seed, { no_events = true }))
+    assert(sim.plan_autoplan(s))
+    assert(sim.confirm_plan(s))
+    for _, t in ipairs(s.tasks) do t.need = 100000 end -- it never finishes first
+    s.exec.offered = { day = 99 }
+    local n = 0
+    while s.phase == "locked" and n < 400 do
+      n = n + 1
+      if s.decision then
+        local o = sim.decision_info(s).options
+        assert(sim.decide(s, (n % 3 == 0) and "stop" or o[1].id))
+      else
+        local t = sim.open_tasks(s)[1]
+        local said = t and sim.work_until(s, t.key)
+        local before = s.minute
+        if n % 2 == 0 and t and sim.view(s).action.id ~= "attend" and s.minute < clock.MIDNIGHT then
+          assert(sim.work(s, t.key))
+          if s.minute > before then tried = tried + 1; check.equal(s.minute, said, "seed " .. seed .. " day " .. s.day) end
+        elseif not sim.follow(s) then assert(sim.end_day(s, true)) end
+      end
+    end
+  end
+  check.truthy(tried > 60, "tried " .. tried)
+end)
+
 suite:test("follow the plan stops at reserved time when work is falling behind", function()
   local s = planning({ load = "standard" })
   slot(s, "problem_set", 3, t(13), t(14))
@@ -1605,6 +1738,9 @@ suite:test("follow the plan stops at reserved time when work is falling behind",
   lock(s, 3)
   for _, task in ipairs(s.tasks) do if task.key == "problem_set" then task.need = 600 end end
   s.need.problem_set = 600
+  assert(sim.follow(s))
+  check.equal(s.minute, t(7), "due today with hours missing: said before the morning is gone")
+  check.contains(text.describe_last(s), "is due today and is not finished")
   assert(sim.follow(s))
   check.equal(s.minute, t(11, 30), "due today: the open time after the lecture is worth a look too")
   assert(sim.follow(s))

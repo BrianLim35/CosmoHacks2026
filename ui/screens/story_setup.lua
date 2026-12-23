@@ -35,7 +35,7 @@ function M.build(ui, ctx, args)
     y = y - layout.label(ui, y, line, { font = "small", color = theme.muted }) - 1
   end
   if d.error then y = y - layout.label(ui, y, d.error, { font = "small", color = theme.red }) end
-  layout.row(ui, layout.BOTTOM + 10, 40, {
+  layout.footer(ui, y, 40, {
     { label = "Plan the semester", id = "story:start", style = "story", run = function()
       d.name = d.model.value
       local ok, reason = ctx.story_start(d)

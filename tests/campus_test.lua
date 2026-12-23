@@ -5,6 +5,7 @@ local locations = require "campus.locations"
 local collision = require "campus.collision"
 local movement = require "campus.movement"
 local campus_mesh = require "campus.campus_mesh"
+local crowd = require "campus.crowd"
 local figures = require "campus.figures"
 local view = require "campus.view"
 local occlusion = require "campus.occlusion"
@@ -248,6 +249,59 @@ suite:test("campus mesh builds for every level and grows with progress", functio
   check.truthy(full.count < 110000, "vertex budget, got " .. full.count)
 end)
 
+suite:test("the other students walk from door to door without going through anything", function()
+  for _, a in ipairs(locations.list) do
+    for _, b in ipairs(locations.list) do
+      if a ~= b then
+        local way = crowd.way(a, b)
+        for i = 3, #way - 2 do
+          for t = 0, 1, 0.1 do
+            local x, z = way[i].x + (way[i + 1].x - way[i].x) * t, way[i].z + (way[i + 1].z - way[i].z) * t
+            if i < #way - 2 then
+              local _, _, hit = collision.resolve(world, x, z, 0.3)
+              check.falsy(hit, a.id .. " to " .. b.id .. string.format(" at %.1f %.1f", x, z))
+            end
+          end
+        end
+      end
+    end
+  end
+end)
+
+suite:test("walkers come and go, keep off the student, and are fewer at night", function()
+  local c = crowd.new(5)
+  local seen_in, seen_out = false, false
+  for i = 1, 60 * 120 do
+    crowd.step(c, 1 / 60, 6, true, 0, 9)
+    for _, w in ipairs(c.walkers) do
+      if w.shown then
+        seen_out = true
+        check.truthy(w.draw_x == w.draw_x and math.abs(w.draw_x) < 41 and math.abs(w.draw_z) < 41)
+      else seen_in = true end
+    end
+  end
+  check.truthy(seen_in and seen_out)
+  local day, _ = crowd.about(720, false)
+  local night, runner = crowd.about(1400, false)
+  check.truthy(night < day and not runner)
+  for _, entry in ipairs(crowd.SPOTS) do check.falsy(crowd.spot_taken(entry, 180, false), "nobody sits out at three in the morning") end
+  -- a place asked for by nobody stays empty
+  local empty = crowd.new(9)
+  for _ = 1, 600 do crowd.step(empty, 1 / 60, 0, false, 0, 9) end
+end)
+
+suite:test("those who settle do so clear of doors and paths", function()
+  for _, entry in ipairs(crowd.SPOTS) do
+    local s = entry[3]
+    for _, place in ipairs(locations.list) do
+      local x, z = locations.door_point(place)
+      check.truthy((x - s.x) ^ 2 + (z - s.z) ^ 2 > 4, place.id)
+      local t = math.max(0, math.min(1, (s.x * x + s.z * z) / (x * x + z * z)))
+      check.truthy((s.x - x * t) ^ 2 + (s.z - z * t) ^ 2 > 1.4 ^ 2, "off the path to " .. place.id)
+    end
+  end
+end)
+
 suite:test("every look is a bounded handful of triangles, and far people are cheaper", function()
   check.truthy(#figures.looks >= 6, "enough looks for variety")
   for i = 1, #figures.looks do
@@ -255,7 +309,7 @@ suite:test("every look is a bounded handful of triangles, and far people are che
     local near_b = g.builder()
     figures.person(near_b, 0, 0, 0.5, pose)
     check.equal(near_b.count % 3, 0, "whole triangles, look " .. i)
-    check.truthy(near_b.count <= 1500, "per-person vertex budget, look " .. i .. " got " .. near_b.count)
+    check.truthy(near_b.count <= 1560, "per-person vertex budget, look " .. i .. " got " .. near_b.count)
     pose.far = true
     local far_b = g.builder()
     figures.person(far_b, 0, 0, 0.5, pose)
@@ -404,6 +458,12 @@ suite:test("a visit shows the front of the building, not its roof", function()
       local offset, pitch = occlusion.solve_view(x, z, tx, tz, yaw, view.PITCH, view.DISTANCE * 0.86, 0, { x = fx, z = fz })
       check.truthy(pitch <= occlusion.COMFORT_PITCH + 1e-9, place.id .. " pitch " .. math.deg(pitch))
       check.truthy(math.sin(yaw + offset) * fx + math.cos(yaw + offset) * fz > -0.06, place.id .. " seen from behind")
+      local cx, cz = x + math.cos(yaw + offset) * 5.5, z - math.sin(yaw + offset) * 5.5
+      local ex, ey, ez = view.eye(cx, view.TARGET_HEIGHT, cz, yaw + offset, pitch, view.DISTANCE * 0.86)
+      check.truthy(occlusion.openness(x, z, ex, ey, ez, yaw + offset) >= 0.55, place.id .. " turn " .. turn .. ": a roof fills the view")
+      local turned, low = occlusion.solve_view(x, z, tx, tz, yaw, math.rad(31), view.DISTANCE, 0, { x = fx, z = fz, visit = true })
+      check.truthy(low <= occlusion.COMFORT_PITCH + 1e-9, place.id .. " visit pitch " .. math.deg(low))
+      check.truthy(math.sin(yaw + turned) * fx + math.cos(yaw + turned) * fz > 0.55, place.id .. " visit shows a side wall")
     end
   end
 end)

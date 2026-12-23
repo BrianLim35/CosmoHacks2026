@@ -29,6 +29,12 @@ function M.row(ui, y, h, entries, opts)
   end
 end
 
+-- The row of buttons that ends a panel: right after content that stops at `y`,
+-- and never lower than the foot of a full panel.
+function M.footer(ui, y, h, entries, opts)
+  M.row(ui, math.max(M.BOTTOM + 28 - h / 2 + (opts and opts.drop or 0), y - h / 2 - 12), h, entries, opts)
+end
+
 function M.minutes(n)
   local h, m = math.floor(n / 60), n % 60
   if h == 0 then return m .. " min" end

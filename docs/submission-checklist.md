@@ -31,9 +31,9 @@ Nothing here has been submitted, published or deployed. Every box is for the ent
 |---|---|---|
 | Creativity / originality | Plan-then-live loop; the locked plan is scored against reality; hidden true effort; contingency placement matters; a student's hope and remembered visits | Theme of planning is familiar; the hook must be shown quickly in the video |
 | Functionality | Full 14-day semester, events, reviews, results, next semester, restart; saves; keyboard and mouse; a guided practice semester | No human playtest recorded yet |
-| Technical implementation | Pure-Lua deterministic simulation on a minute clock, checksummed locked timetable, almost 200 headless tests, each run on Lua 5.1 and LuaJIT, a 27-strategy balance simulator over 1000 seeds; procedural campus with day and night, measured at about 150 fps on one Windows laptop; panel text mirrored for screen readers; damaged saves recover | Tested in Chrome and Edge on one machine; not in Firefox or Safari |
+| Technical implementation | Pure-Lua deterministic simulation on a minute clock, checksummed locked timetable, over 200 headless tests, each run on Lua 5.1 and LuaJIT, a balance simulator that plays many strategies over 1000 seeds; procedural campus with materials drawn in the shader, day and night, and a crowd, measured at about 165 fps on one Windows laptop; panel text mirrored for screen readers; a save with even one wrong bit is noticed and recovered | Tested in Chrome and Edge on one machine; not in Firefox or Safari |
 | Impact / theme fit | Teaches estimation, contingency and sustainable pacing, and compares semesters; in simulation the advice helps every kind of planner tried ([learning](learning.md)); no personal data | No evidence yet that it changes real habits; say so honestly |
-| Presentation | Readable panels, consistent wording, day-night lighting, a drawn timetable, clear results | Campus is still low-poly by design; little sound; the video carries most of the presentation |
+| Presentation | Readable panels, consistent wording, distinct buildings, people on the campus, day-night lighting, a drawn timetable, charts of the semester | Low-poly by design; little sound, and nobody has judged it by ear; the video carries most of the presentation |
 
 ## AI-use disclosure (draft for the entrants to edit)
 

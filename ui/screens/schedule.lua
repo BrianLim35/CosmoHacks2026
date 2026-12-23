@@ -16,7 +16,9 @@ local M = {}
 
 function M.title(args, ctx)
   local story = ctx.data.story
-  return (story and story.phase ~= "planning") and "Locked timetable" or "Plan the semester"
+  if story and story.phase ~= "planning" then return "Locked timetable" end
+  local at = args and args.step or "estimates"
+  return at == "confirm" and "Plan, 3 of 3: lock" or (at == "timetable" and "Plan, 2 of 3: book it" or "Plan, 1 of 3: guess")
 end
 
 local PAGE = 4
@@ -45,16 +47,16 @@ end
 ---------------------------------------------------------------------------
 -- What the same work took other people, as bars, with the guess drawn across
 -- them. Returns the next y.
-local function others(ui, y, item, times, color)
+local function others(ui, y, item, times, color, step)
   local most = item.estimate
   for _, e in ipairs(times) do most = math.max(most, e.minutes) end
-  local left, room, step = layout.LEFT + 62, layout.WIDTH - 62 - 96, 16
+  local left, room = layout.LEFT + 62, layout.WIDTH - 62 - 108
   local function at(m) return room * m / most end
   local top = y
   for _, e in ipairs(times) do
     ui:text(layout.LEFT, y - 8, e.name, { pivot = gui.PIVOT_W, font = "small", color = theme.muted })
-    ui:card(left + at(e.minutes) / 2, y - 8, at(e.minutes), 11, color)
-    ui:text(left + at(e.minutes) + 8, y - 8, clock.hm(e.minutes), { pivot = gui.PIVOT_W, font = "small" })
+    ui:card(left + at(e.minutes) / 2, y - 8, at(e.minutes), step - 5, color)
+    ui:text(layout.RIGHT, y - 8, clock.hm(e.minutes), { pivot = gui.PIVOT_E, font = "small" })
     y = y - step
   end
   ui:box(left + at(item.estimate), (top + y) / 2, 3, top - y + 6, theme.ink)
@@ -97,7 +99,7 @@ local function estimates_step(ui, ctx, story, args)
     local times = examples.times(story.seed, item)
     if times then
       y = y - layout.label(ui, y, "What it took five made-up students last year:", { font = "small" }) - 2
-      y = others(ui, y, item, times, calendar.color(plan, item.key))
+      y = others(ui, y, item, times, calendar.color(plan, item.key), (story.previous or not ctx.data.settings.tips_off) and 16 or 22)
     end
     local prev = story.previous and story.previous.estimates[item.key]
     if prev then
@@ -124,10 +126,9 @@ local function estimates_step(ui, ctx, story, args)
   end
   if story.previous then
     if y < layout.BOTTOM + 90 then y = nil else
-    y = y - layout.label(ui, y, "To work on, from last semester:", { font = "small", color = theme.story }) - 2
     for i = 1, math.min(2, #story.previous.lessons) do
-      local text = "- " .. story.previous.lessons[i]
-      -- the second only where it fits above the button
+      local text = (i == 1 and "To work on: " or "- ") .. story.previous.lessons[i]
+      -- only what fits above the button
       local rows = math.ceil(#text * theme.char_width.small / layout.WIDTH) + 1
       if y - rows * theme.line_height.small < layout.BOTTOM + 30 then break end
       y = y - layout.label(ui, y, text, { font = "small", color = theme.story }) - 2
@@ -217,8 +218,8 @@ local function timetable_step(ui, ctx, story, args)
   y = y - layout.label(ui, y, due_line(story, plan, args.day), { font = "small", color = theme.story }) - 4
   local item = items[args.item]
   local sched = timetable.scheduled(plan, item.key)
-  local info = item.kind == "task" and string.format("%g of %g h", sched / 60, item.estimate / 60) or
-    (clock.hm(sched) .. " scheduled in total")
+  local info = item.kind == "task" and (clock.hm(sched) .. " of " .. clock.hm(item.estimate)):gsub("(h %d+) min", "%1") or
+    (clock.hm(sched) .. " booked")
   local function turn(by) return function() args.item = (args.item - 1 + by) % #items + 1; args.problem = nil; ctx.render() end end
   layout.row(ui, y - 15, 30, {
     { label = "<", id = "item:prev", style = "secondary", weight = 0.1, run = turn(-1) },
@@ -277,8 +278,8 @@ end
 ---------------------------------------------------------------------------
 local function confirm_step(ui, ctx, story, args)
   local y = layout.TOP
-  y = y - layout.label(ui, y, "Step 3. Lock the semester", { font = "head", color = theme.story }) - 8
-  y = calendar.draw(ui, story.plan, story.days, y, 96, { numbers = true }) - 2
+  y = y - layout.label(ui, y, "Lock the semester", { font = "head", color = theme.story }) - 8
+  y = calendar.draw(ui, story.plan, story.days, y, 130, { numbers = true }) - 2
   y = calendar.legend(ui, y) - 6
   y = y - layout.label(ui, y, "Once locked, this timetable cannot change until the semester ends.", { color = theme.red }) - 6
   y = y - layout.label(ui, y, "You still decide how to spend each day: work can run over, you can stop early, and " ..
@@ -286,14 +287,17 @@ local function confirm_step(ui, ctx, story, args)
   local warnings = sim.plan_warnings(story)
   if #warnings > 0 then
     y = y - layout.label(ui, y, "Before you lock it (" .. #warnings .. "):", { font = "small", color = theme.muted }) - 2
+    local shown = 0
     for i = 1, math.min(5, #warnings) do
+      if y < layout.BOTTOM + 105 then break end
+      shown = i
       y = y - layout.label(ui, y, warnings[i], { font = "small", color = theme.red }) - 1
     end
-    if #warnings > 5 then y = y - layout.label(ui, y, "+" .. (#warnings - 5) .. " more", { font = "small", color = theme.muted }) end
+    if #warnings > shown then y = y - layout.label(ui, y, "and " .. (#warnings - shown) .. " more like these", { font = "small", color = theme.muted }) end
   else
     y = y - layout.label(ui, y, "Your plan has no warnings.", { font = "small", color = theme.green }) - 2
   end
-  layout.row(ui, layout.BOTTOM + 10, 40, {
+  layout.footer(ui, y - 4, 40, {
     { label = "Keep editing", id = "plan:edit", style = "secondary", run = function() args.step = "timetable"; ctx.render() end },
     { label = "Lock it and start", id = "plan:lock", style = "story", run = ctx.story_plan_confirm },
   })

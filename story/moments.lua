@@ -45,8 +45,8 @@ M.list = {
       "\"Better than last time.\" She points out one gap, and how to close it, in the {task}." } },
   { id = "polish", place = "library", thread = "study", label = "Polish finished work", minutes = 60, stress = 0.3, max = 3, gap = 0,
     from = H(8), to = H(22), hint = "Only before its deadline",
-    needs = to_polish, missing = "Finish an assignment before its deadline first", polish = true, texts = {
-      "You read the {task} aloud, fix three clumsy sentences and hand in something you are proud of.",
+    needs = to_polish, missing = "Needs work that is finished and not yet due", polish = true, texts = {
+      "You go through the {task} once more, slowly, fix three clumsy places and hand in something you are proud of.",
       "A slow, careful pass over the {task}. It is noticeably better.",
       "By now you know what to look for. The {task} goes in clean." } },
   { id = "office_hour", place = "lecture", thread = "study", label = "Dr Rahman's office hour", minutes = 30, stress = -0.5, max = 2, gap = 2,
@@ -80,7 +80,8 @@ M.list = {
       "Sam has bought a second pan. This is getting serious.",
       "Half the corridor turns up for the smell and stays for the meal." } },
   { id = "match", place = "rec", thread = "friends", label = "Five-a-side with Coach Lee", minutes = 90, stress = -2, max = 2, gap = 1, rest = true,
-    from = H(9), to = H(19), weekend = true, hint = "Weekends only",
+    from = H(9), to = H(19), weekend = true, hint = "Weekends only", missing = "Not on that ankle",
+    needs = function(state) local a = state.seen and state.seen.ankle; return not a or state.day - a.last >= 7 end,
     texts = { "You are not good. You are, however, loud, and the team wins by one.",
       "Coach Lee puts you in from the start this time. You sleep like a stone." } },
 }
@@ -204,6 +205,7 @@ function M.hope(state)
     parts = { { label = "friends", have = M.thread(state, "friends"), want = 3 },
       { label = "rest breaks", have = rest_days(state), want = 5 } }
   end
+  if state.practice then for _, p in ipairs(parts) do p.want = math.min(p.want, 1) end end -- three days hold no more
   local reached = true
   for _, p in ipairs(parts) do
     p.have = math.min(p.have, p.want)
