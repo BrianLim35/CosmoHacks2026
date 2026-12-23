@@ -1,0 +1,401 @@
+-- Feedback on the fictional student's semester: concise weekly reviews
+-- (information only; they never unlock the plan) and the final evaluation of
+-- the ORIGINAL plan against what actually happened. All times are minutes.
+--
+-- Fairness rules:
+--  * Time lost to unavoidable disruptions is not counted against adherence, and
+--    a deadline an unavoidable event moved earlier counts as met if the work
+--    was finished by the original date. The response to an event is scored
+--    separately (its `q`) from the disruption itself.
+--  * A task that was skipped counts as a full estimation miss rather than being
+--    dropped, so skipping can never inflate accuracy. The simulated effort a
+--    task needed is shown separately from the work actually observed.
+--  * Studying the maximum is not rewarded and reasonable recreation is not
+--    penalised: adherence counts only planned study slots.
+--
+-- Weights and thresholds are PROVISIONAL tuning (docs/minute-clock-semester.md).
+local clock = require "story.clock"
+local timetable = require "story.timetable"
+
+local M = {}
+
+-- Each measure asks a different question, so one mistake is not counted many
+-- times: did you plan the work (coverage), did you follow the plan
+-- (adherence), did it get done (completion), did you turn up (commitments).
+-- A measure with nothing to assess has no score and is left out of the total.
+M.WEIGHTS = {
+  estimation = 0.20, coverage = 0.15, adherence = 0.10, completion = 0.30,
+  commitments = 0.10, contingency = 0.05, sustainability = 0.05, unexpected = 0.05,
+}
+M.LONG_DAY = 360
+
+local function clamp(v, lo, hi) return math.max(lo, math.min(hi, v)) end
+local function pct(v) return clamp(math.floor(v * 100 + 0.5), 0, 100) end
+local hm = clock.hm
+
+-- A finished task met its deadline if it was done by the effective date, or by
+-- the original date when an unavoidable event had moved it earlier.
+local function met_deadline(task)
+  if task.status ~= "done" then return false end
+  if task.finished_day <= task.due then return true end
+  return task.shifted_unavoidable == true and task.finished_day <= task.base_due
+end
+M.met_deadline = met_deadline
+
+local function find_task(state, key)
+  for _, t in ipairs(state.tasks) do
+    if t.key == key then return t end
+  end
+  return nil
+end
+
+local function totals(state)
+  local t = { planned = 0, kept = 0, missed = 0, freed = 0, event_unavoidable = 0, event_voluntary = 0, displaced = 0,
+    buffer_used = 0, free_used = 0, obligations = 0, attended = 0, missed_obligations = 0, excused_obligations = 0,
+    worked = 0, unplanned_work = 0, rec_planned = 0, rec_done = 0, breaks = 0 }
+  for _, d in pairs(state.exec.settled) do
+    for k in pairs(t) do t[k] = t[k] + (d[k] or 0) end
+  end
+  return t
+end
+M.totals = totals
+
+-- Planned coursework against the hidden effort. rows[] has one entry per
+-- planned task; the summary counts are over attempted tasks only.
+function M.compare(state)
+  local rows, summary = {}, { abs_error = 0, under = 0, over = 0, attempted = 0, skipped = {}, unfinished = {} }
+  for _, item in ipairs(state.baseline.items) do
+    if item.kind == "task" then
+      local t = find_task(state, item.key)
+      if t then
+        local status = t.status == "done" and "done" or (t.done > 0 and "unfinished" or "skipped")
+        local row = { key = item.key, title = item.title, estimate = item.estimate, need = t.need, worked = t.done,
+          status = status, error = math.abs(item.estimate - t.need) }
+        if status == "skipped" then
+          summary.skipped[#summary.skipped + 1] = item.title
+        else
+          summary.attempted = summary.attempted + 1
+          summary.abs_error = summary.abs_error + row.error
+          if item.estimate < t.need then summary.under = summary.under + (t.need - item.estimate)
+          else summary.over = summary.over + (item.estimate - t.need) end
+          if status == "unfinished" then summary.unfinished[#summary.unfinished + 1] = item.title end
+        end
+        row.verdict = row.error < 15 and "about right" or (item.estimate < t.need and "underestimated" or "overestimated")
+        rows[#rows + 1] = row
+      end
+    end
+  end
+  return rows, summary
+end
+
+local function estimation(state)
+  local rows, sum = M.compare(state)
+  local rel, bias, n, notes = 0, 0, 0, {}
+  for _, r in ipairs(rows) do
+    local rr = r.need > 0 and r.error / r.need or 0
+    if r.status == "skipped" then
+      notes[#notes + 1] = r.title .. ": never started, so your estimate (" .. hm(r.estimate) .. ") was not tested."
+    else
+      -- only attempted work tests an estimate; not doing it is already
+      -- counted under work completed
+      n = n + 1
+      rel = rel + math.min(1, rr)
+      bias = bias + (r.estimate - r.need) / r.need
+      local obs = r.status == "unfinished" and (" You worked " .. hm(r.worked) .. " of the " .. hm(r.need) .. " it needed.") or ""
+      notes[#notes + 1] = r.title .. ": estimated " .. hm(r.estimate) .. ", needed " .. hm(r.need) .. " (" .. r.verdict .. ")." .. obs
+    end
+  end
+  if n == 0 then
+    return { score = nil, bias = 0, notes = notes, rows = rows, sum = sum,
+      summary = "Not assessed: no task was started, so no estimate was tested." }
+  end
+  local mean_bias = bias / n
+  local tendency
+  if sum.abs_error < 60 then tendency = "Your estimates were close."
+  elseif sum.under > sum.over * 1.5 then tendency = "You mostly underestimated. Allow more time next time."
+  elseif sum.over > sum.under * 1.5 then tendency = "You mostly overestimated."
+  else tendency = "You were off in both directions." end
+  local summary = "Total error across attempted tasks: " .. hm(sum.abs_error) .. " (under " .. hm(sum.under) .. ", over " ..
+    hm(sum.over) .. "). " .. tendency
+  if #sum.skipped > 0 then summary = summary .. " Not started: " .. table.concat(sum.skipped, ", ") .. "." end
+  return { score = pct(1 - (rel / n) * 1.5), bias = mean_bias, notes = notes, summary = summary, rows = rows, sum = sum }
+end
+
+local function study_planned(state)
+  return timetable.total_of_kind(state.baseline, "task")
+end
+
+local function coverage(state)
+  local want, got, notes = 0, 0, {}
+  for _, item in ipairs(state.baseline.items) do
+    if item.kind == "task" then
+      local booked = 0
+      for _, slot in ipairs(state.baseline.slots) do
+        if slot.item == item.key and slot.day <= item.due then booked = booked + slot.finish - slot.start end
+      end
+      want, got = want + item.estimate, got + math.min(booked, item.estimate)
+      if booked < item.estimate then
+        notes[#notes + 1] = item.title .. ": " .. hm(booked) .. " scheduled before day " .. item.due .. " of " ..
+          hm(item.estimate) .. " estimated."
+      end
+    end
+  end
+  return { score = want == 0 and nil or pct(got / want), notes = notes, want = want, got = got,
+    summary = "Your timetable reserved " .. hm(got) .. " of the " .. hm(want) .. " you estimated, before the due days." }
+end
+
+local function adherence(state)
+  local t = totals(state)
+  if study_planned(state) == 0 then
+    return { score = nil, totals = t, summary = "Not assessed: no study time was planned, so there was no schedule to follow." }
+  end
+  local target = math.max(0, t.planned - t.freed - t.event_unavoidable - t.breaks)
+  local reserve = t.buffer_used + t.free_used
+  local followed = t.kept + 0.5 * t.displaced + 0.5 * t.event_voluntary + reserve
+  local whole = target + reserve + t.unplanned_work
+  local score = whole <= 0 and 100 or pct(followed / whole)
+  local summary = hm(t.kept) .. " of " .. hm(t.planned) .. " planned study time was worked in its planned slot"
+  if t.unplanned_work > 0 then summary = summary .. "; " .. hm(t.unplanned_work) .. " of study happened outside the timetable" end
+  if t.freed > 0 then summary = summary .. "; " .. hm(t.freed) .. " of slots were not needed" end
+  if t.event_unavoidable > 0 then
+    summary = summary .. "; " .. hm(t.event_unavoidable) .. " lost to unavoidable disruptions is not counted against you"
+  end
+  if t.displaced > 0 then summary = summary .. "; " .. hm(t.displaced) .. " was given up for other things" end
+  if t.missed > 0 then summary = summary .. "; " .. hm(t.missed) .. " went unused" end
+  return { score = score, summary = summary .. ".", totals = t }
+end
+
+local function completion(state)
+  local total, got, met, notes = 0, 0, 0, {}
+  for _, t in ipairs(state.tasks) do
+    local w = t.important and 2 or 1
+    total = total + w
+    if met_deadline(t) then got, met = got + w, met + 1
+    elseif t.status == "done" then got = got + 0.5 * w; notes[#notes + 1] = t.title .. " was finished late."
+    else notes[#notes + 1] = t.title .. " was not finished." end
+  end
+  if total == 0 then return { score = nil, summary = "Nothing was due." } end
+  return { score = pct(got / total), notes = notes,
+    summary = met .. " of " .. #state.tasks .. " pieces of work were finished on time. Priority work counts double." }
+end
+
+local function commitments(state)
+  local t = totals(state)
+  local total = t.obligations - t.excused_obligations
+  if total <= 0 then return { score = nil, summary = "No fixed commitments." } end
+  return { score = pct(t.attended / total), summary = t.attended .. " of " .. total .. " fixed commitments attended." }
+end
+
+local function contingency(state)
+  local planned = timetable.total_of_kind(state.baseline, "buffer")
+  local overrun = 0
+  for _, item in ipairs(state.baseline.items) do
+    if item.kind == "task" then
+      local t = find_task(state, item.key)
+      if t then overrun = overrun + math.max(0, t.need - item.estimate) end
+    end
+  end
+  local used = totals(state).buffer_used
+  local score, summary
+  if study_planned(state) == 0 and planned == 0 then
+    score, summary = nil, "Not assessed: nothing was planned."
+  elseif overrun <= 0 then
+    score = planned > 0 and 100 or 70
+    summary = "No task needed more than its estimate; " .. hm(planned) .. " of contingency was reserved."
+  else
+    score = pct(math.min(1, planned / overrun))
+    summary = "Work needed " .. hm(overrun) .. " more than estimated; " .. hm(planned) .. " of contingency was reserved and " ..
+      hm(used) .. " was used."
+  end
+  return { score = score, summary = summary, planned = planned, needed = overrun, used = used }
+end
+
+local function workload(state)
+  local long, pushed = 0, 0
+  for _, d in pairs(state.exec.settled) do
+    if (d.worked or 0) > M.LONG_DAY then long = long + 1 end
+  end
+  for _, n in pairs(state.exec.pushed or {}) do pushed = pushed + n end
+  return long, pushed
+end
+
+local function sustainability(state)
+  local s = state.stats
+  local long, pushed = workload(state)
+  local worked = 0
+  for _, d in pairs(state.exec.settled) do worked = worked + (d.worked or 0) end
+  if worked == 0 then
+    return { score = nil, long = long, pushed = pushed, summary = "Not assessed: no work was done, so there was no workload." }
+  end
+  local score = 100 - 12 * s.late_nights - 10 * math.max(0, s.peak_stress - 6.5) - 12 * long - 8 * pushed
+  if s.rest_days < state.days / 4 then score = score - 15 end
+  return { score = pct(score / 100), long = long, pushed = pushed,
+    summary = long .. " very long study day(s), " .. pushed .. " skipped break(s), " .. s.late_nights ..
+      " late night(s), rest or recreation on " .. s.rest_days .. " day(s)." }
+end
+
+local function unexpected(state)
+  local list = state.exec.events
+  if #list == 0 then return { score = nil, summary = "A quiet semester: nothing unexpected arrived." } end
+  local total, unavoidable, optional = 0, 0, 0
+  for _, e in ipairs(list) do
+    total = total + e.q
+    if e.unavoidable then unavoidable = unavoidable + 1 else optional = optional + 1 end
+  end
+  return { score = pct(total / #list), summary = unavoidable .. " disruption(s) and " .. optional ..
+    " invitation(s). Scored on how you responded, not on the disruption itself." }
+end
+
+local LABELS = {
+  estimation = "Estimation accuracy", coverage = "Planning coverage", adherence = "Following the plan",
+  completion = "Work completed", commitments = "Commitments attended", contingency = "Contingency time",
+  sustainability = "Sustainable workload", unexpected = "Handling surprises",
+}
+local ORDER = { "estimation", "coverage", "adherence", "completion", "commitments", "contingency", "sustainability", "unexpected" }
+
+local function quarter(v) return math.ceil(v / 15) * 15 end
+
+-- Lessons come from what was recorded and are ordered by how much the mistake
+-- mattered, so the first one shown is the one to fix first.
+local function lessons(state, parts)
+  local found = {}
+  local function add(weight, text) found[#found + 1] = { weight = weight, text = text, n = #found } end
+  local t = totals(state)
+
+  if study_planned(state) == 0 then
+    add(100, "You locked a timetable with no study time. Give every task a slot before its due day.")
+  elseif parts.coverage.score and parts.coverage.score < 85 then
+    add(72, "You scheduled only " .. hm(parts.coverage.got) .. " of the " .. hm(parts.coverage.want) ..
+      " you estimated. Put all of it in the timetable before the due days.")
+  end
+
+  local rows = {}
+  for _, r in ipairs(parts.estimation.rows or {}) do rows[#rows + 1] = r end
+  table.sort(rows, function(a, b) if a.error ~= b.error then return a.error > b.error end return a.title < b.title end)
+  local told = 0
+  for _, r in ipairs(rows) do
+    if r.status ~= "skipped" and r.error >= 60 and told < 2 then
+      told = told + 1
+      local weight = 75 + math.min(20, r.error / 15) - (told - 1) * 25
+      if r.need > r.estimate then
+        add(weight, "You underestimated " .. r.title .. ": it needed " .. hm(r.need) .. ", you estimated " .. hm(r.estimate) ..
+          " (" .. hm(r.error) .. " short). Allow about " .. hm(r.need) .. " for work like it.")
+      else
+        add(weight - 20, "You overestimated " .. r.title .. " by " .. hm(r.error) .. " (needed " .. hm(r.need) .. ").")
+      end
+    end
+  end
+
+  local unfinished = {}
+  for _, task in ipairs(state.tasks) do
+    if task.status ~= "done" then
+      unfinished[#unfinished + 1] = task.title .. " (" .. hm(task.done) .. " worked)"
+    end
+  end
+  if #unfinished > 0 then
+    local named = unfinished[1]
+    if #unfinished == 2 then named = named .. " and " .. unfinished[2]
+    elseif #unfinished > 2 then named = named .. " and " .. (#unfinished - 1) .. " others" end
+    add(88, "Not finished: " .. named .. ". Start early enough for a second session.")
+  end
+
+  if t.unplanned_work >= 120 then
+    add(74, hm(t.unplanned_work) .. " of study happened outside your timetable. Book those hours next time.")
+  end
+  if t.missed_obligations > 0 then add(70, "You missed " .. t.missed_obligations .. " fixed commitment(s). Those come first.") end
+  local long, pushed = parts.sustainability.long, parts.sustainability.pushed
+  if long > 0 or pushed > 0 or state.stats.late_nights >= 2 then
+    add(64, "You relied on long stretches (" .. long .. " very long day(s), " .. pushed ..
+      " skipped break(s)). Spread the work and keep breaks.")
+  end
+  if parts.contingency.needed and parts.contingency.needed > parts.contingency.planned then
+    add(60, "Reserve about " .. hm(quarter(parts.contingency.needed)) .. " of contingency: work needed that much more than estimated.")
+  end
+  if t.displaced > 0 then
+    add(66, "You gave up " .. hm(t.displaced) .. " of planned activities to finish overruns. Contingency would have protected them.")
+  end
+  for _, e in ipairs(state.exec.events) do
+    if e.q < 0.5 then
+      add(40, "When something unexpected arrived on day " .. e.day .. ", a different response would have cost less later.")
+      break
+    end
+  end
+
+  table.sort(found, function(a, b) if a.weight ~= b.weight then return a.weight > b.weight end return a.n < b.n end)
+  local out = {}
+  for i = 1, math.min(5, #found) do out[i] = found[i].text end
+  if #out == 0 then out[1] = "Your plan covered the work and you followed it. Keep the margin you left." end
+  return out
+end
+
+function M.evaluate(state)
+  local parts = {
+    estimation = estimation(state), coverage = coverage(state), adherence = adherence(state),
+    completion = completion(state), commitments = commitments(state), contingency = contingency(state),
+    sustainability = sustainability(state), unexpected = unexpected(state),
+  }
+  local total, weight, metrics = 0, 0, {}
+  for _, id in ipairs(ORDER) do
+    local p = parts[id]
+    if p.score then total, weight = total + p.score * M.WEIGHTS[id], weight + M.WEIGHTS[id] end
+    metrics[#metrics + 1] = { id = id, label = LABELS[id], score = p.score, summary = p.summary, notes = p.notes }
+  end
+  local t = totals(state)
+  return {
+    overall = weight > 0 and math.floor(total / weight + 0.5) or 0, metrics = metrics, lessons = lessons(state, parts),
+    rows = parts.estimation.rows, estimation = parts.estimation.sum,
+    pools = { buffer_planned = parts.contingency.planned, buffer_used = t.buffer_used, free_used = t.free_used,
+      displaced = t.displaced, freed = t.freed, unplanned = t.unplanned_work },
+    disruption = { unavoidable_minutes = t.event_unavoidable, events = #state.exec.events },
+    bias = parts.estimation.bias, final_week = M.review(state, 2),
+  }
+end
+
+-- Information for a week that just ended. It reads the record and changes nothing.
+function M.review(state, week)
+  local first, last = (week - 1) * 7 + 1, week * 7
+  local sum = { planned = 0, kept = 0, missed = 0, freed = 0, buffer_used = 0, free_used = 0, event_unavoidable = 0,
+    event_voluntary = 0, obligations = 0, attended = 0, missed_obligations = 0, unplanned_work = 0, worked = 0 }
+  local long, pushed = 0, 0
+  for day = first, last do
+    local d = state.exec.settled[day]
+    if d then
+      for k in pairs(sum) do sum[k] = sum[k] + (d[k] or 0) end
+      if (d.worked or 0) > M.LONG_DAY then long = long + 1 end
+    end
+    pushed = pushed + ((state.exec.pushed or {})[day] or 0)
+  end
+  local lines = {
+    "Study done " .. hm(sum.worked) .. ". Planned " .. hm(sum.planned) .. ", worked in its slot " .. hm(sum.kept) ..
+      ", outside the timetable " .. hm(sum.unplanned_work) .. ".",
+    "Slots unused " .. hm(sum.missed) .. ". Contingency used " .. hm(sum.buffer_used) .. ", free time used for study " ..
+      hm(sum.free_used) .. ". Commitments " .. sum.attended .. " of " .. sum.obligations .. ".",
+  }
+  local insights, due = {}, false
+  local function note(text) insights[#insights + 1] = text end
+  for _, t in ipairs(state.tasks) do
+    local item = not t.unplanned and timetable.find(state.baseline, t.key) or nil
+    local estimate = item and item.estimate or t.estimate
+    if t.due >= first and t.due <= last then due = true end
+    if t.status == "done" and t.finished_day >= first and t.finished_day <= last then
+      lines[#lines + 1] = t.title .. ": estimated " .. hm(estimate) .. ", took " .. hm(t.need) .. "."
+      if t.need >= estimate + 60 then note(t.title .. " took " .. hm(t.need - estimate) .. " longer than you estimated.") end
+    elseif t.status == "overdue" and t.due >= first and t.due <= last then
+      lines[#lines + 1] = t.title .. " missed its deadline (" .. hm(t.done) .. " worked)."
+      table.insert(insights, 1, t.title .. " was not finished by day " .. t.due .. ".")
+    elseif t.status == "open" and t.done > estimate then
+      note(t.title .. " is already past your estimate and not finished.")
+    end
+  end
+  if sum.planned == 0 and (due or sum.worked > 0) then note("No study time was planned this week.") end
+  if sum.unplanned_work >= 120 then note(hm(sum.unplanned_work) .. " of study happened outside your timetable.") end
+  if sum.missed_obligations > 0 then note("You missed " .. sum.missed_obligations .. " fixed commitment(s).") end
+  if long > 0 or pushed > 0 then note("Long stretches: " .. long .. " very long day(s), " .. pushed .. " skipped break(s).") end
+  if sum.missed > 0 then note(hm(sum.missed) .. " of planned study went unused; that work does not move by itself.") end
+  if #insights == 0 then
+    note(sum.planned > 0 and "The plan held up this week." or "Nothing was planned or due this week.")
+  end
+  return { week = week, lines = lines, insights = insights }
+end
+
+return M

@@ -1,61 +1,45 @@
--- The player's own planning settings: flexible hours and up to two
--- priorities (the rehearsal's four priorities), plus accessibility options.
+-- Profile: the fictional student, what their circumstances change, and
+-- accessibility options. Nothing here is about the player's real life.
 local theme = require "ui.theme"
 local layout = require "ui.layout"
-local content = require "main.content"
+local profile = require "story.profile"
+local content = require "story.content"
+local sim = require "story.sim"
 
 local M = { title = "Profile" }
 
-local function has_priority(profile, i)
-  for _, p in ipairs(profile.priorities) do if p == i then return true end end
-  return false
-end
-
-local function toggle_priority(profile, i)
-  for k, p in ipairs(profile.priorities) do
-    if p == i then table.remove(profile.priorities, k) return end
-  end
-  if #profile.priorities < 2 then profile.priorities[#profile.priorities + 1] = i end
-end
-
 function M.build(ui, ctx, args)
-  local profile = ctx.data.real.profile
+  local story = ctx.data.story
   local y = layout.TOP
-  y = y - layout.label(ui, y, "Your real plan", { font = "head" }) - 8
-  y = y - layout.label(ui, y, "Flexible hours per week, after classes, required study, sleep, travel, care and existing work. " ..
-    "Used to warn when a day is planned beyond your time.", { font = "small", color = theme.muted }) - 10
-  local function change(delta)
-    return function()
-      profile.weekly_hours = math.max(0, math.min(80, profile.weekly_hours + delta))
-      ctx.changed()
+  if story then
+    local p = story.profile
+    y = y - layout.label(ui, y, p.name, { font = "head" }) - 2
+    y = y - layout.label(ui, y, "A fictional student. " .. (story.phase == "locked" and ("Day " .. story.day .. ", " ..
+      sim.band(story).label .. ", stress " .. string.format("%.1f", story.stress) .. "/10.") or
+      (story.phase == "planning" and "Planning the semester." or "Semester finished.")),
+      { font = "small", color = theme.story }) - 6
+    for _, f in ipairs(profile.fields) do
+      y = y - layout.label(ui, y, f.label .. ": " .. profile.option_label(f.id, p[f.id]), { font = "small" }) - 1
     end
+    y = y - 6
+    y = y - layout.label(ui, y, "What this changes", { font = "small", color = theme.muted }) - 2
+    for _, line in ipairs(content.effects(p)) do
+      y = y - layout.label(ui, y, line, { font = "small" }) - 2
+    end
+  else
+    y = y - layout.label(ui, y, "No student yet. Create one from Activities.", { color = theme.muted }) - 8
+    layout.row(ui, y - 18, 36, { { label = "Create a student", id = "prof:new", style = "story", run = function() ctx.open("story_setup") end } })
+    y = y - 50
   end
-  layout.row(ui, y - 18, 34, {
-    { label = "-5", id = "h:-5", style = "secondary", run = change(-5) },
-    { label = "-1", id = "h:-1", style = "secondary", run = change(-1) },
-    { label = profile.weekly_hours .. " h / week", id = "h:value", style = "quiet", enabled = false, run = function() end },
-    { label = "+1", id = "h:+1", style = "secondary", run = change(1) },
-    { label = "+5", id = "h:+5", style = "secondary", run = change(5) },
-  }, { font = "small" })
-  y = y - 56
-  y = y - layout.label(ui, y, "Two priorities for this term (optional). Tasks can say which one they support.",
-    { font = "small", color = theme.muted }) - 8
-  local entries = {}
-  for i, name in ipairs(content.priorities) do
-    entries[#entries + 1] = { label = name, id = "p:" .. i, style = has_priority(profile, i) and "selected" or "secondary",
-      run = function() toggle_priority(profile, i); ctx.changed() end }
-  end
-  layout.row(ui, y - 18, 34, { entries[1], entries[2] }, { font = "small" })
-  layout.row(ui, y - 58, 34, { entries[3], entries[4] }, { font = "small" })
-  y = y - 96
-  y = y - layout.label(ui, y, "Accessibility", { font = "head" }) - 8
-  layout.row(ui, y - 18, 36, {
-    { label = ctx.settings.reduced_motion and "Reduced motion: ON" or "Reduced motion: OFF", id = "rm",
-      style = "secondary", run = ctx.toggle_reduced_motion },
+  y = y - 8
+  layout.row(ui, layout.BOTTOM + 52, 34, {
+    { label = ctx.settings.reduced_motion and "Reduced motion: ON" or "Reduced motion: OFF", id = "rm", style = "secondary",
+      font = "small", run = ctx.toggle_reduced_motion },
+    { label = ctx.data.settings.tips_off and "Tips: OFF" or "Tips: ON", id = "tips", style = "secondary", font = "small",
+      run = ctx.toggle_tips },
   })
-  y = y - 60
-  layout.label(ui, y, "Everything is saved only in this browser on this device. There is no account and nothing is " ..
-    "sent anywhere. Clearing the browser's site data deletes it.", { font = "small", color = theme.muted })
+  layout.label(ui, layout.BOTTOM + 8, "Saved only in this browser. No account, nothing is sent anywhere.",
+    { font = "small", color = theme.muted })
 end
 
 return M

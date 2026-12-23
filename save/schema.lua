@@ -14,7 +14,7 @@ M.VERSION = 1
 function M.fresh()
   local real = tasks.new_state()
   real.progress = progress.new_state()
-  return { version = M.VERSION, real = real, story = nil, settings = { reduced_motion = false } }
+  return { version = M.VERSION, real = real, story = nil, story_archive = {}, story_history = {}, settings = { reduced_motion = false, tips_off = false, tips_seen = {} } }
 end
 
 local function is_table(v) return type(v) == "table" end
@@ -116,13 +116,21 @@ function M.sanitize(raw, story_sanitizer)
   end
   local data = M.fresh()
   data.real = sanitize_real(raw.real, issues)
+  -- Stories from earlier formats are kept verbatim, read-only, never discarded.
+  data.story_archive = is_table(raw.story_archive) and raw.story_archive or {}
+  data.story_history = is_table(raw.story_history) and raw.story_history or {}
   if story_sanitizer then
-    data.story = story_sanitizer(raw.story, issues)
+    data.story = story_sanitizer(raw.story, issues, data)
   elseif raw.story ~= nil then
     data.story = raw.story -- kept untouched until a story module validates it
   end
   local settings = is_table(raw.settings) and raw.settings or {}
   data.settings.reduced_motion = settings.reduced_motion == true
+  data.settings.tips_off = settings.tips_off == true
+  data.settings.tips_seen = {}
+  for id, seen in pairs(is_table(settings.tips_seen) and settings.tips_seen or {}) do
+    if type(id) == "string" and seen == true then data.settings.tips_seen[id] = true end
+  end
   return data, issues
 end
 

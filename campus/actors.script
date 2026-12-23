@@ -11,14 +11,15 @@ local geometry = require "campus.geometry"
 local mesh_buffer = require "campus.mesh_buffer"
 
 local PROFILE = false -- true: print the average actor update cost every 300 frames (debug builds)
-local SLOT = 900 -- vertices reserved per person (a full-detail person is about 780)
+local SLOT = 1200 -- vertices reserved per person (the busiest full-detail look is about 1100)
 local WAVE_DISTANCE = 5
 local FAR_DISTANCE = 20 -- beyond this a person is drawn with the cheaper LOD
 local CULL_DISTANCE = 45
 local IDLE_BOB = 0.025
--- Rebuild cadence in frames: moving or waving people stay smooth, idle ones
--- only bob, and people off screen or far away are left as they were.
-local PLAYER_IDLE_EVERY, NPC_WAVE_EVERY, NPC_IDLE_EVERY = 3, 2, 6
+-- Rebuild cadence in seconds (not frames, so fast displays cost no more):
+-- moving or waving people stay smooth, idle ones only drift and breathe, and
+-- people off screen or far away are left as they were.
+local PLAYER_IDLE_INTERVAL, NPC_WAVE_INTERVAL, NPC_IDLE_INTERVAL = 1 / 20, 1 / 30, 1 / 8
 
 local function bounds()
   local b = locations.BOUNDS
@@ -42,14 +43,13 @@ function init(self)
   local start = locations.PLAYER_START
   self.player = movement.new(start.x, start.z)
   self.clock = 0
-  self.frame = 0
   self.builder = geometry.builder() -- reused every rebuild: no per-frame tables
   self.slots = { 0 } -- vertices currently written per slot (1 = player)
   self.npcs = {}
   for i, place in ipairs(locations.list) do
     local x, z, yaw = locations.npc_point(place)
     self.npcs[i] = { id = place.id, x = x, z = z, yaw = yaw, shirt = place.npc.shirt, phase = i * 1.7,
-      look = (i % (#figures.looks - 1)) + 2, slot = i + 1 }
+      look = (i % (#figures.looks - 1)) + 2, slot = i + 1, next = i * 0.013 }
     self.slots[i + 1] = 0
   end
 end
@@ -81,20 +81,19 @@ function update(self, dt)
   local t0 = PROFILE and socket.gettime()
   local calm = shared.settings.reduced_motion
   self.clock = self.clock + dt
-  self.frame = self.frame + 1
-  local frame = self.frame
   local dirty = false
   local p = self.player
 
   -- the player: every frame while walking, otherwise at a lower rate
-  if p.moving or frame % PLAYER_IDLE_EVERY == 0 or self.slots[1] == 0 or self.last_slump ~= pose.slump then
+  if p.moving or self.clock >= (self.player_next or 0) or self.slots[1] == 0 or self.last_slump ~= pose.slump then
+    self.player_next = self.clock + PLAYER_IDLE_INTERVAL
     local bounce = 0
     if not p.moving and not calm then
       bounce = pose.cheer and math.abs(math.sin(self.clock * 4)) * 0.08 or math.sin(self.clock * 2) * IDLE_BOB
     end
     self.last_slump = pose.slump
-    draw(self, 1, p.x, p.z, p.yaw, { shirt = figures.colors.student, phase = p.phase, moving = p.moving,
-      slump = pose.slump, bounce = bounce, marker = true })
+    draw(self, 1, p.x, p.z, p.yaw, { shirt = figures.colors.student, phase = p.moving and p.phase or self.clock * 3, moving = p.moving,
+      slump = pose.slump, bounce = bounce, marker = true, cheer = pose.cheer and not calm })
     dirty = true
   end
 
@@ -104,9 +103,10 @@ function update(self, dt)
     local near = d2 < WAVE_DISTANCE * WAVE_DISTANCE
     local alert = shared.npc.alert[npc.id]
     local waving = (near or alert) and not calm
-    local every = waving and NPC_WAVE_EVERY or NPC_IDLE_EVERY
+    local interval = waving and NPC_WAVE_INTERVAL or NPC_IDLE_INTERVAL
     local first = self.slots[npc.slot] == 0
-    if first or (d2 < CULL_DISTANCE * CULL_DISTANCE and (frame + npc.slot) % every == 0 and on_screen(npc.x, npc.z)) then
+    if first or (self.clock >= npc.next and d2 < CULL_DISTANCE * CULL_DISTANCE and on_screen(npc.x, npc.z)) then
+      npc.next = self.clock + interval
       local yaw = npc.yaw
       if near or alert then yaw = math.atan2(p.x - npc.x, p.z - npc.z) end
       draw(self, npc.slot, npc.x, npc.z, yaw, { shirt = npc.shirt, look = npc.look, phase = npc.phase, moving = false,
@@ -132,5 +132,8 @@ function on_message(self, message_id, message)
     self.player.x, self.player.z = message.x, message.z
     self.player.target = nil
     sync_shared(self)
+  elseif message_id == hash("daylight") then
+    go.set("#mesh", "tint", vmath.vector4(message.tint[1], message.tint[2], message.tint[3], 1))
+    go.set("#mesh", "haze", vmath.vector4(message.haze[1], message.haze[2], message.haze[3], 1))
   end
 end

@@ -1,144 +1,165 @@
--- Impromptu events for the fictional fortnight. Each is delivered by a campus
--- resident at a place, depends on the fictional profile, and offers choices.
+-- Situations that can arise during the fictional semester. They are rolled
+-- once per day from a seeded random stream and only when the student's
+-- circumstances and current work make them plausible. Many days are quiet.
 --
--- Effects (applied by story/sim.lua):
---   hours      hours gained (+) or lost (-) today
---   stress     change in stress (0-10 scale)
---   condition  { id, label, hours = per-day change, days = n } is TEMPORARY:
---              it ends by itself after n days.
---              { id, label, hours, persistent = true, resolve = {...} } is
---              PERSISTENT: it stays until the player resolves it.
---   task       a new story task { key, title, place, hours, due = days from today }
---   move_due   { key = task key, days = +n / -n }
---   insight    story insight points (never real XP)
+--   kind     "optional" (an invitation, can be declined) or "unavoidable"
+--            (a disruption: every option includes its cost)
+--   target   where in the day it lands: "any_task" (during a planned study
+--            slot), "task:<key>" (during that coursework), "free" (free time
+--            or the evening), "any" (any non-fixed slot)
+--   cooldown days before it can repeat; max times per semester
 --
--- Unlike the original semester rehearsal, whose surprise deductions are
--- cumulative by design (main/sim.lua, unchanged), story-mode effects state how
--- long they last. See docs/story-mode.md.
+-- Option fields: minutes (time cost, charged once when the option is chosen),
+-- stress, insight, q (how good the response was, 0..1, used for the separate
+-- "handling surprises" score), need_delta {key, minutes} (the real effort of a
+-- task changes), task {key,title,place,minutes,due_in} (new unplanned work),
+-- move_due {key, days}, overlay {day_offset, start, finish, title} (a new
+-- fixed commitment on a later day).
 --
--- unavoidable = true: every option includes the unavoidable cost; only how to
--- replan around it is a choice. Medical care is never optional.
+-- The timetable is locked: events change what happens, never the original plan.
 local M = {}
+
+local function open_task(state, key)
+  for _, t in ipairs(state.tasks) do
+    if t.key == key and t.status ~= "done" then return t end
+  end
+  return nil
+end
 
 M.list = {
   {
-    id = "extra_shift", place = "work", weight = 3,
-    when = function(p) return p.job ~= "none" end,
+    id = "extra_shift", kind = "optional", target = "any", weight = 3, cooldown = 6, max = 2,
+    when = function(p, state) return p.job ~= "none" and state.day < state.days end,
     title = "Extra shift",
-    text = "Jordan: \"Someone called in sick. Could you cover four extra hours tomorrow?\"",
+    text = "Jordan messages: \"Someone called in sick. Could you cover a shift tomorrow evening?\"",
     options = {
-      { id = "accept", label = "Accept the full shift", outcome = "You cover the shift. Extra pay, but tomorrow is tight.",
-        effects = { condition = { id = "extra_shift", label = "Extra shift", hours = -4, days = 1 }, stress = 0.5 } },
-      { id = "shorten", label = "Offer two hours instead", outcome = "Jordan takes two hours. A fair middle ground.",
-        effects = { condition = { id = "short_shift", label = "Short extra shift", hours = -2, days = 1 }, insight = 2 } },
-      { id = "decline", label = "Decline politely", outcome = "You explain you have deadlines. Jordan finds someone else.",
-        effects = { insight = 2 } },
+      { id = "accept", label = "Cover the full four hours", minutes = 5, q = 0.5, stress = 0.5,
+        outcome = "You are on the rota tomorrow 17:00-21:00. Extra pay, but it overlaps whatever you planned then.",
+        overlay = { day_offset = 1, start = 1020, finish = 1260, title = "Extra shift" } },
+      { id = "shorten", label = "Offer two hours instead", minutes = 5, q = 0.9, insight = 2,
+        outcome = "Jordan takes two hours: 17:00-19:00 tomorrow. A fair middle ground.",
+        overlay = { day_offset = 1, start = 1020, finish = 1140, title = "Extra shift (short)" } },
+      { id = "decline", label = "Decline politely", minutes = 2, q = 0.8, insight = 1,
+        outcome = "You explain you have deadlines. Jordan finds someone else." },
     },
   },
   {
-    id = "sibling_pickup", place = "home", weight = 3,
-    when = function(p) return p.care ~= "none" end,
-    title = "Family needs a hand",
-    text = "Sam: \"Your mum called. Can you pick your little brother up from school for the next three days?\"",
+    id = "teammate", kind = "optional", target = "task:group", weight = 4, cooldown = 8, max = 1,
+    when = function(p, state)
+      local t = open_task(state, "group")
+      return t ~= nil and state.day < t.due
+    end,
+    title = "Teammate problem",
+    text = "Priya: \"Chris hasn't done his slides and the deadline is close. Can we sort this out?\"",
     options = {
-      { id = "accept", label = "Do all three pickups", outcome = "Family comes first this week. You lose time each day.",
-        effects = { condition = { id = "pickups", label = "School pickups", hours = -1.5, days = 3 }, stress = 0.5 } },
-      { id = "negotiate", label = "Share it with an aunt", outcome = "Your aunt takes two days. You do one.",
-        effects = { condition = { id = "pickup", label = "School pickup", hours = -1.5, days = 1 }, insight = 2 } },
-      { id = "replan", label = "Do them and move the essay plan", outcome = "You do the pickups and ask for two more days on the essay.",
-        effects = { condition = { id = "pickups", label = "School pickups", hours = -1.5, days = 3 },
-          move_due = { key = "essay", days = 2 }, insight = 3 } },
+      { id = "help", label = "Help Chris get going (45 min)", minutes = 45, q = 0.9, insight = 2,
+        outcome = "You sit with Chris and plan the missing slides. The project is back on track." },
+      { id = "message", label = "Send a clear message (15 min)", minutes = 15, q = 0.7, insight = 1,
+        outcome = "You agree who does what, but the extra coordination adds some work later.",
+        need_delta = { key = "group", minutes = 15 } },
+      { id = "ignore", label = "Leave it for now", minutes = 0, q = 0.2, stress = 1,
+        outcome = "Nothing changes, and the group will have to redo parts later.",
+        need_delta = { key = "group", minutes = 45 } },
     },
   },
   {
-    id = "train_delay", place = "lecture", weight = 3, unavoidable = true,
-    when = function(p) return p.commute == "long" end,
+    id = "dinner", kind = "optional", target = "free", weight = 3, cooldown = 5, max = 2,
+    when = function(p, state) return state.day >= 2 end,
+    title = "Dinner invitation",
+    text = "Mei: \"A few of us are going out for dinner tonight. Want to come?\"",
+    options = {
+      { id = "go", label = "Go for dinner (2 h)", minutes = 120, q = 0.8, stress = -1.5,
+        outcome = "A good evening with friends." },
+      { id = "short", label = "Join for dessert only (1 h)", minutes = 60, q = 0.9, stress = -0.5, insight = 1,
+        outcome = "You catch the cake and head back." },
+      { id = "decline", label = "Stay in", minutes = 0, q = 0.7, stress = 0.2,
+        outcome = "You send a message and keep your evening." },
+    },
+  },
+  {
+    id = "family_call", kind = "unavoidable", target = "any_task", weight = 2, cooldown = 6, max = 2,
+    when = function(p, state) return state.day >= 2 end,
+    title = "Urgent family call",
+    text = "Your phone rings: a family member needs you to sort something out right now. This is not optional.",
+    options = {
+      { id = "now", label = "Take the call properly (40 min)", minutes = 40, q = 0.9, stress = 0.5,
+        outcome = "You deal with it. It took 40 minutes." },
+      { id = "brief", label = "Handle the urgent part, call back later (15 min)", minutes = 15, q = 0.8,
+        outcome = "You sort the urgent part and promise a longer call back.",
+        task = { key = "call_back", title = "Call back family", place = "home", minutes = 30, due_in = 1 } },
+    },
+  },
+  {
+    id = "train_delay", kind = "unavoidable", target = "any_task", weight = 3, cooldown = 6, max = 2,
+    when = function(p, state) return p.commute == "long" and state.day >= 2 end,
     title = "Train delay",
-    text = "Dr Rahman: \"Half the class is stuck behind a signal failure. The lecture is recorded.\" You lose two hours.",
+    text = "A signal failure leaves you stuck on the train. You lose an hour whatever you do.",
     options = {
-      { id = "read", label = "Read notes on the train", outcome = "You claw back an hour while waiting.",
-        effects = { hours = -1, stress = 0.5 } },
-      { id = "rest", label = "Rest and listen to music", outcome = "You lose the time but arrive calmer.",
-        effects = { hours = -2, stress = -0.5 } },
+      { id = "read", label = "Read notes while you wait (1 h)", minutes = 60, q = 0.8, stress = 0.5,
+        outcome = "The hour is gone, but you stayed productive." },
+      { id = "rest", label = "Rest and listen to music (1 h)", minutes = 60, q = 0.7, stress = -0.5,
+        outcome = "You lose the time but arrive calmer." },
     },
   },
   {
-    id = "hackathon", place = "student", weight = 2,
-    when = function() return true end,
-    title = "Hackathon invitation",
-    text = "Priya: \"We need one more for the hackathon. It's about eight hours over the next three days.\"",
-    options = {
-      { id = "accept", label = "Join the team", outcome = "You are in. Great for your portfolio, but it takes time.",
-        effects = { task = { key = "hackathon", title = "Hackathon team build", place = "student", hours = 8, due = 3 }, insight = 1 } },
-      { id = "shorten", label = "Join the kickoff only", outcome = "You help plan the idea for two hours.",
-        effects = { task = { key = "kickoff", title = "Hackathon kickoff", place = "student", hours = 2, due = 2 }, insight = 2 } },
-      { id = "decline", label = "Not this time", outcome = "Priya understands. There will be other events.",
-        effects = { insight = 1 } },
-    },
-  },
-  {
-    id = "lab_moved", place = "lecture", weight = 3, unavoidable = true,
-    when = function(p) return p.load ~= "light" end,
+    id = "lab_moved", kind = "unavoidable", target = "any", weight = 3, cooldown = 10, max = 1,
+    when = function(p, state)
+      local t = open_task(state, "lab")
+      return t ~= nil and t.due >= state.day + 3
+    end,
     title = "Deadline moved earlier",
     text = "Dr Rahman: \"The lab report deadline moves two days earlier, sorry. Room bookings.\"",
     options = {
-      { id = "replan", label = "Replan the next few days", outcome = "You reshuffle and protect lab time.",
-        effects = { move_due = { key = "lab", days = -2 }, insight = 3 } },
-      { id = "ask", label = "Ask for one day back", outcome = "Dr Rahman agrees to one day, given the short notice.",
-        effects = { move_due = { key = "lab", days = -1 }, insight = 2 } },
-      { id = "late", label = "Plan to work late", outcome = "You accept the new date and expect late nights.",
-        effects = { move_due = { key = "lab", days = -2 }, stress = 1 } },
+      { id = "protect", label = "Accept it and protect lab time", minutes = 10, q = 1.0, insight = 2,
+        outcome = "You accept the new date. Your plan stays as it was; you decide how to use your time.",
+        move_due = { key = "lab", days = -2 } },
+      { id = "ask", label = "Ask for one day back (10 min)", minutes = 10, q = 0.8, insight = 1,
+        outcome = "Dr Rahman agrees to one day, given the short notice.", move_due = { key = "lab", days = -1 } },
+      { id = "accept", label = "Accept it without a plan", minutes = 0, q = 0.4, stress = 1,
+        outcome = "You accept the new date and hope it works out.", move_due = { key = "lab", days = -2 } },
     },
   },
   {
-    id = "ankle", place = "rec", weight = 1, unavoidable = true,
-    when = function() return true end,
+    id = "ankle", kind = "unavoidable", target = "any", weight = 1, cooldown = 14, max = 1,
+    when = function(p, state) return state.day >= 3 end,
     title = "Twisted ankle",
-    text = "Coach Lee: \"That ankle needs looking at. Go to the clinic today; it'll take about three hours.\" " ..
-      "The clinic visit is not optional.",
+    text = "You twist your ankle and the clinic needs to see you today. About two hours. The visit is not optional.",
     options = {
-      { id = "extension", label = "Go, and ask for an extension", outcome = "The clinic visit goes fine. You get two extra days on the essay.",
-        effects = { hours = -3, move_due = { key = "essay", days = 2 }, insight = 3 } },
-      { id = "replan", label = "Go, and move work to tomorrow", outcome = "You go to the clinic and push today's work back.",
-        effects = { hours = -3, insight = 2 } },
-      { id = "rest", label = "Go, then rest properly", outcome = "Clinic, then an early night. Your body thanks you.",
-        effects = { hours = -3, stress = -1, insight = 2 } },
+      { id = "extension", label = "Go, and ask for an extension on the essay", minutes = 120, q = 0.9, insight = 2,
+        outcome = "The visit goes fine and you get two extra days on the essay.", move_due = { key = "essay", days = 2 } },
+      { id = "rest", label = "Go, then rest properly", minutes = 120, q = 0.9, stress = -1,
+        outcome = "Clinic, then an early night. Your body thanks you." },
+      { id = "carry", label = "Go and carry on regardless", minutes = 120, q = 0.5, stress = 1,
+        outcome = "You push through. It will show tomorrow." },
     },
   },
   {
-    id = "internship", place = "career", weight = 2,
-    when = function(p) return p.focus ~= "grades" end,
+    id = "hackathon", kind = "optional", target = "free", weight = 2, cooldown = 10, max = 1,
+    when = function(p, state) return state.day <= state.days - 5 end,
+    title = "Hackathon invitation",
+    text = "Priya: \"We need one more for the hackathon. It's about eight hours over the next three days.\"",
+    options = {
+      { id = "accept", label = "Join the team (8 h of extra work)", minutes = 10, q = 0.5, insight = 1,
+        outcome = "You are in. Great for your portfolio, but it takes time.",
+        task = { key = "hackathon", title = "Hackathon team build", place = "student", minutes = 480, due_in = 3 } },
+      { id = "kickoff", label = "Join the kickoff only (2 h)", minutes = 10, q = 0.9, insight = 2,
+        outcome = "You help plan the idea for two hours.",
+        task = { key = "kickoff", title = "Hackathon kickoff", place = "student", minutes = 120, due_in = 2 } },
+      { id = "decline", label = "Not this time", minutes = 0, q = 0.8, insight = 1,
+        outcome = "Priya understands. There will be other events." },
+    },
+  },
+  {
+    id = "internship", kind = "optional", target = "free", weight = 2, cooldown = 10, max = 1,
+    when = function(p, state) return p.focus ~= "grades" and state.day <= state.days - 5 end,
     title = "Internship closing soon",
     text = "Mr Okafor: \"A summer internship you'd suit closes in four days. A good application takes about three hours.\"",
     options = {
-      { id = "apply", label = "Plan to apply", outcome = "You add the application to your plan.",
-        effects = { task = { key = "internship", title = "Internship application", place = "career", hours = 3, due = 4 }, insight = 2 } },
-      { id = "later", label = "Wait for the next round", outcome = "You note the next round in March.",
-        effects = { insight = 1 } },
-    },
-  },
-  {
-    id = "birthday", place = "student", weight = 2,
-    when = function() return true end,
-    title = "Birthday dinner",
-    text = "Priya: \"It's Mei's birthday. Dinner tonight, about two hours?\"",
-    options = {
-      { id = "go", label = "Go for dinner", outcome = "A good evening with friends.", effects = { hours = -2, stress = -1.5 } },
-      { id = "short", label = "Join for dessert only", outcome = "You catch the cake and head back.", effects = { hours = -1, stress = -0.5, insight = 1 } },
-      { id = "skip", label = "Stay in and study", outcome = "You send a message and keep working.", effects = { stress = 0.5 } },
-    },
-  },
-  {
-    id = "noisy_flat", place = "home", weight = 2,
-    when = function(p) return p.commute == "campus" end,
-    title = "Noisy neighbour",
-    text = "Sam: \"The room next door has had music on until 2am all week. Are you sleeping?\"",
-    options = {
-      { id = "talk", label = "Talk to them now (30 min)", outcome = "They had no idea. Quiet hours agreed.",
-        effects = { hours = -0.5, insight = 2 } },
-      { id = "ignore", label = "Put up with it", outcome = "You lose sleep each night until it is sorted.",
-        effects = { condition = { id = "noise", label = "Poor sleep (noise)", hours = -1, persistent = true,
-          resolve = { place = "home", label = "Talk to the neighbour", hours = 0.5 } }, stress = 0.5 } },
+      { id = "apply", label = "Apply (3 h of extra work)", minutes = 10, q = 0.7, insight = 2,
+        outcome = "You add the application to your work.",
+        task = { key = "internship", title = "Internship application", place = "career", minutes = 180, due_in = 4 } },
+      { id = "later", label = "Wait for the next round", minutes = 0, q = 0.8, insight = 1,
+        outcome = "You note the next round in March." },
     },
   },
 }
@@ -148,10 +169,14 @@ for _, e in ipairs(M.list) do by_id[e.id] = e end
 
 function M.get(id) return by_id[id] end
 
+-- Events that can happen today: the student's circumstances fit, the repeat
+-- limits allow it, and it has not happened recently.
 function M.eligible(profile, state)
   local out = {}
   for _, e in ipairs(M.list) do
-    if not state.seen[e.id] and e.when(profile, state) then out[#out + 1] = e end
+    local seen = state.seen[e.id]
+    local ok = not seen or (seen.count < (e.max or 1) and state.day - seen.last >= (e.cooldown or 5))
+    if ok and e.when(profile, state) then out[#out + 1] = e end
   end
   return out
 end

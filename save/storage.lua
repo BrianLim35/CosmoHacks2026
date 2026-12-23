@@ -21,7 +21,15 @@ function M.load(story_sanitizer)
   if #issues > 0 then
     -- Keep the original before anything overwrites it.
     pcall(sys.save, path(BACKUP), raw)
-    return data, "Some saved items could not be read (" .. #issues .. ") and were skipped. " ..
+    local unreadable = 0
+    for _, issue in ipairs(issues) do
+      if issue:sub(1, 9) ~= "migrated:" then unreadable = unreadable + 1 end
+    end
+    if unreadable == 0 then
+      return data, "Your earlier semester was saved as a read-only record because the game now plans by the minute. " ..
+        "A backup of the original save was kept."
+    end
+    return data, "Some saved items could not be read (" .. unreadable .. ") and were skipped. " ..
       "A backup of the original save was kept."
   end
   return data, nil
