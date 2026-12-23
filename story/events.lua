@@ -110,7 +110,7 @@ M.list = {
     title = "Deadline moved earlier",
     text = "Dr Rahman: \"The {lab} deadline moves two days earlier, sorry. Room bookings.\"",
     options = {
-      { id = "protect", label = "Accept it and check where your {lab} time falls", minutes = 10, q = 1.0, insight = 2,
+      { id = "protect", label = "Accept it and check your plan", minutes = 10, q = 1.0, insight = 2,
         outcome = "You note the new date and check which planned {lab} sessions still come before it. The timetable stays locked; you decide how to use your time.",
         move_due = { key = "lab", days = -2 } },
       { id = "ask", label = "Ask for one day back", minutes = 10, q = 0.8, insight = 1,
