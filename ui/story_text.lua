@@ -35,7 +35,16 @@ function M.describe_last(state)
   if f and #f.steps > 0 and l.to then
     local done = #f.steps > 3 and (table.concat(f.steps, ", ", 1, 3) .. " and " .. (#f.steps - 3) .. " more") or
       table.concat(f.steps, ", ")
-    return "Followed the plan " .. clock.fmt(f.from) .. "-" .. clock.fmt(l.to) .. " (" .. done .. "). " .. (text or "")
+    -- a task finished along the way keeps its moment of feedback
+    local news = {}
+    for _, key in ipairs(f.finished or {}) do
+      if not (l.reason == "complete" and l.key == key) then
+        local t = finished_text(state, key)
+        news[#news + 1] = t:sub(1, 1):upper() .. t:sub(2)
+      end
+    end
+    return "Followed the plan " .. clock.fmt(f.from) .. "-" .. clock.fmt(l.to) .. " (" .. done .. "). " ..
+      (#news > 0 and (table.concat(news, " ") .. " ") or "") .. (text or "")
   end
   return text
 end

@@ -41,6 +41,7 @@ M.PUSH_EXTRA = 120
 M.PUSH_STRESS = 1
 M.BREAK_MINUTES = 30
 M.LONG_DAY = 360 -- more study than this in one day costs a point of stress
+M.ESTIMATE_NEAR = 30 -- an estimate this close to running out is mentioned in an overrun question, not asked again
 M.HISTORY_FULL = 6 -- finished semesters kept in full; older ones are summarised
 M.LOCKED = "The semester has started, so the timetable is locked. Use what you learn in the next semester's plan."
 
@@ -291,6 +292,17 @@ local function future_sessions(state, key, minute)
   return false
 end
 
+-- Planned minutes for `key` from `minute` today onwards.
+local function planned_after(state, key, minute)
+  local total = 0
+  for _, s in ipairs(state.baseline.slots) do
+    if s.item == key and (s.day > state.day or (s.day == state.day and s.start >= minute)) then
+      total = total + s.finish - s.start
+    end
+  end
+  return total
+end
+
 -- Unscheduled time has no slot id; it is named by the minute it starts so a
 -- player's "keep going in unplanned time" covers exactly that stretch.
 local function gap_id(minute) return "gap:" .. minute end
@@ -473,9 +485,13 @@ local function run(state, act)
     local own_ended = pool == "own" and not (nb and nb.key == act.key and nkind == "task")
     if own_ended and act.type == "work" then
       -- a planned partial session simply ends, unless contingency follows it
-      -- straight away: then using it is offered, since that is what it is for
+      -- straight away and the sessions still planned no longer cover the
+      -- estimate: then using it is offered, since that is what it is for. A
+      -- task on track is not asked about every evening.
       local later = future_sessions(state, act.key, e)
-      if later and nkind ~= "buffer" then res.reason = "session_end"; break end
+      local behind = task and planned_after(state, act.key, e) <
+        (original_estimate(state, act.key) or task.estimate) - task.done
+      if later and (nkind ~= "buffer" or not behind) then res.reason = "session_end"; break end
       act.overrun = not later
       make_decision(state, act, nb, nkind, e, pool, later)
       res.reason = "decision"
@@ -858,6 +874,10 @@ function M.decision_info(state)
     local facts, later = task_facts(state, task, d.at)
     lines[#lines + 1] = facts
     lines[#lines + 1] = later
+    local left = (original_estimate(state, task.key) or task.estimate) - task.done
+    if left > 0 and left <= M.ESTIMATE_NEAR then
+      lines[#lines + 1] = "Your estimate runs out in " .. clock.hm(left) .. "; going on covers that too."
+    end
   end
   local spare = {}
   local buffer, free = reserved_left(state, "buffer", d.at), reserved_left(state, "free", d.at)
@@ -988,9 +1008,10 @@ function M.decide(state, option_id)
     state.last = { reason = "stopped", from = state.minute, to = state.minute, day = state.day, key = d.key, type = d.type, active = 0 }
     return state.last
   end
-  -- choosing to go on past the plan also answers "past your estimate"
+  -- choosing to go on past the plan also answers "past your estimate",
+  -- including an estimate the question said was about to run out
   local task = d.type == "work" and M.find_task(state, d.key)
-  if task and task.done >= (original_estimate(state, d.key) or task.estimate) then task.past_estimate = true end
+  if task and task.done + M.ESTIMATE_NEAR >= (original_estimate(state, d.key) or task.estimate) then task.past_estimate = true end
   local grants = {}
   if d.next.id then grants[d.next.id] = true end
   local res = run(state, { type = d.type, key = d.key, grants = grants, overrun = d.overrun, until_minute = d.rest_until })
@@ -1080,7 +1101,7 @@ end
 -- where following began and `follow` listing what was done.
 function M.follow(state)
   local ok, reason = guard(state); if not ok then return nil, reason end
-  local from, steps, res = state.minute, {}, nil
+  local from, steps, finished, res = state.minute, {}, {}, nil
   for i = 1, 64 do
     if state.decision or state.phase ~= "locked" then break end
     local v = M.view(state)
@@ -1097,10 +1118,11 @@ function M.follow(state)
       break
     end
     if act.id ~= "skip" then steps[#steps + 1] = v.objective or act.label end
+    if res.reason == "complete" and res.key then finished[#finished + 1] = res.key end
     if state.day ~= v.day then break end
   end
   if not res then return nil, "Nothing on the timetable to follow right now." end
-  state.last.follow = { from = from, steps = steps }
+  state.last.follow = { from = from, steps = steps, finished = finished }
   local out = {}
   for k, x in pairs(res) do out[k] = x end
   out.from = from

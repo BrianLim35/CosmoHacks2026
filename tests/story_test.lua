@@ -1201,12 +1201,25 @@ suite:test("unplanned time stops at the next reserved block, never using it sile
   check.equal(sim.find_task(s, "essay").done, 180)
 end)
 
-suite:test("contingency right after a non-final session is offered; other partial sessions just end", function()
+suite:test("a task on track is not asked about contingency after each session", function()
   local s = planning()
   slot(s, "essay", 2, t(9), t(10))
   slot(s, "buffer", 2, t(10), t(10, 30))
   slot(s, "essay", 3, t(9), t(12))
-  assert(sim.plan_set_estimate(s, "essay", 240)); s.need.essay = 240
+  assert(sim.plan_set_estimate(s, "essay", 240)); s.need.essay = 600
+  lock(s, 2)
+  assert(sim.skip(s))
+  local res = assert(sim.work(s, "essay"))
+  check.equal(res.reason, "session_end", "3 h still planned covers the 3 h left of the estimate")
+  check.equal(s.decision, nil)
+end)
+
+suite:test("contingency right after a non-final session is offered when the plan has fallen behind", function()
+  local s = planning()
+  slot(s, "essay", 2, t(9), t(10))
+  slot(s, "buffer", 2, t(10), t(10, 30))
+  slot(s, "essay", 3, t(9), t(12))
+  assert(sim.plan_set_estimate(s, "essay", 300)); s.need.essay = 300
   lock(s, 2)
   assert(sim.skip(s))
   local res = assert(sim.work(s, "essay"))
@@ -1548,6 +1561,31 @@ suite:test("event text names this semester's version of the assignment", functio
     for _, o in ipairs(i.options) do check.falsy((o.outcome or ""):find("{", 1, true), ev.id) end
   end
   s.decision = nil
+end)
+
+suite:test("an overrun question mentions an estimate about to run out, and it is not asked again", function()
+  local s = planning({ load = "standard" })
+  slot(s, "problem_set", 2, t(13), t(15, 45))
+  lock(s, 2)
+  for _, task in ipairs(s.tasks) do if task.key == "problem_set" then task.need = 400 end end
+  s.need.problem_set = 400
+  assert(sim.follow(s))
+  local info = sim.decision_info(s)
+  check.equal(info.title, "Scheduled time used up")
+  check.contains(info.text, "Your estimate runs out in 15 min")
+  assert(sim.decide(s, "go"))
+  check.truthy(s.decision == nil or sim.decision_info(s).title ~= "Past your estimate", "no second question 15 minutes later")
+end)
+
+suite:test("a task finished during follow the plan still gets its feedback", function()
+  local s = planning({ load = "standard" })
+  slot(s, "problem_set", 1, t(13), t(14))
+  slot(s, "exercise", 1, t(18), t(19))
+  lock(s, 1)
+  for _, task in ipairs(s.tasks) do if task.key == "problem_set" then task.need = 60 end end
+  s.need.problem_set = 60
+  assert(sim.follow(s))
+  check.contains(text.describe_last(s), "Finished Problem set (on time): 1 h in all")
 end)
 
 return suite:run()
