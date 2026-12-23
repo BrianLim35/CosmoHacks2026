@@ -409,7 +409,7 @@ local function context(self)
     end,
     story_plan_auto = function()
       story_sim.plan_autoplan(story())
-      toast(self, "Quick plan applied. Adjust it as you like.")
+      toast(self, "A first draft, built on your guesses. How much contingency to keep is your decision.")
       changed(self)
     end,
     story_plan_confirm = function()

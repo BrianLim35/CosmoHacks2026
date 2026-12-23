@@ -104,7 +104,8 @@ end
 
 local function other_options(ui, ctx, story, view, y)
   local tasks = sim.open_tasks(story)
-  if y < layout.BOTTOM + 86 then return y end -- a full panel: no room for extras
+  if y < layout.BOTTOM + 86 or view.action.id == "attend" then return y end -- a full panel, or somewhere else to be
+  if story.last and story.last.reason == "offer" then y = campus_options(ui, ctx, story, view, y, 1); tasks = { tasks[1] } end
   if #tasks > 0 then y = y - layout.label(ui, y, "Or work on something else now:", { font = "small", color = theme.muted }) - 2 end
   local count = 0
   for _, t in ipairs(tasks) do
@@ -118,13 +119,13 @@ local function other_options(ui, ctx, story, view, y)
     y = y - 32
   end
   -- not offered while the timetable has something for the student to do
-  local busy = view.action.id == "attend" or view.action.id == "work" or view.action.id == "recreation"
+  local busy = (story.last and story.last.reason == "offer") or view.action.id == "attend" or view.action.id == "work" or view.action.id == "recreation"
   if busy then return y end
   return campus_options(ui, ctx, story, view, y - 2, math.min(3, math.floor((y - layout.BOTTOM - 58) / 32)))
 end
 
 local TIRED = { stretch = "Half an hour's break puts that right.", long_day = "Enough study for one day: tomorrow is fresher.",
-  overloaded = "Bring the stress down first." }
+  overloaded = "A light day, an early night or good company brings stress down." }
 
 -- The one primary button sits here on every day and in every state.
 M.START_Y = layout.TOP - 76
@@ -201,7 +202,7 @@ function M.build(ui, ctx, args)
   if story.minute >= clock.MIDNIGHT then return end -- only sleep is left
   y = other_options(ui, ctx, story, view, y)
   local rest = content.REST.breather
-  local row = { { label = rest.label .. " (" .. rest.minutes .. " min)", id = "rest:breather", style = "secondary",
+  local row = act.id == "attend" and {} or { { label = rest.label .. " (" .. rest.minutes .. " min)", id = "rest:breather", style = "secondary",
     font = "small", run = function() ctx.story_rest("breather", nil) end } }
   -- when the main button already finishes the day there is no second one
   if act.id ~= "sleep" then

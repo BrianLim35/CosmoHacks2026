@@ -261,7 +261,7 @@ end
 local function block_at(state, minute)
   for _, o in ipairs(state.overlays) do
     if o.day == state.day and o.start <= minute and minute < o.finish then
-      return { kind = "fixed", id = o.id, key = "overlay", title = o.title, start = o.start, finish = o.finish, overlay = true }
+      return { kind = "fixed", id = o.id, key = "overlay", title = o.title, start = o.start, finish = o.finish, overlay = true, story = o.story }
     end
   end
   local s = timetable.slot_at(state.baseline, state.day, minute)
@@ -479,7 +479,7 @@ local function run(state, act)
   local task = act.type == "work" and M.find_task(state, act.key) or nil
   local started = true
   local due = task and check_reason(state, task)
-  if due == "estimate" or due == "estimate_break" then
+  if due then
     -- taking over another planned activity is already a question of its own
     local now = effective_kind(state, block_at(state, state.minute))
     local mine = block_at(state, state.minute)
@@ -672,6 +672,7 @@ function M.attend(state)
   local start = state.minute
   local res = run(state, { type = "fixed", key = b.key, finish = b.finish })
   state.exec.attended[b.id] = (state.exec.attended[b.id] or 0) + (state.minute - start)
+  if b.story and res.reason == "scheduled_end" then res.outcome = b.story end
   return finish_run(state, res)
 end
 
@@ -726,37 +727,47 @@ function M.rest(state, kind, at_place)
   -- a surprise in the second half of a campus moment does not undo it
   if res.reason == "done" or (moment and res.reason == "event" and (state.minute - from) * 2 >= spec.minutes) then
     if kind == "breather" and not moment and worked_today(state) == 0 and not attended_today(state) then
-      res.outcome = "A quiet half hour. There was nothing to recover from yet."
+      res.outcome = state.stress > 4 and "A quiet half hour. A break helps after work; stress like this needs a light day or good company."
+        or "A quiet half hour. There was nothing to recover from yet."
     else res.outcome = rested(state, kind, spec) end
   end
   return finish_run(state, res)
 end
 
--- The latest minute one press of "Work on" can reach (it may finish sooner).
+local function copy(v)
+  if type(v) ~= "table" then return v end
+  local out = {}
+  for k, x in pairs(v) do out[k] = copy(x) end
+  return out
+end
+
+-- The latest minute one press of "Work on" can reach. It is played out on a
+-- copy in which the work never ends and nothing happens, so what the button
+-- says is where it stops, and it gives away neither the hidden effort nor a
+-- surprise.
 function M.work_until(state, key)
   local task = M.find_task(state, key)
   if not task or state.phase ~= "locked" then return nil end
-  -- one press goes on only through the task's own slots and through more of
-  -- the same reserved time it started in; any other boundary asks or stops
-  local limit = clock.MIDNIGHT
-  local prev = effective_kind(state, block_at(state, state.minute))
-  local t = next_edge(state, state.minute)
-  while t < clock.MIDNIGHT do
-    local b = block_at(state, t)
-    local kind = effective_kind(state, b)
-    local own = kind == "task" and b.key == key
-    if not own and not ((kind == "buffer" or kind == "free") and kind == prev) then
-      limit = t
-      break
-    end
-    prev = kind
-    t = next_edge(state, t)
+  local trial = {}
+  for k, v in pairs(state) do trial[k] = v end
+  trial.tasks, trial.exec, trial.log = copy(state.tasks), copy(state.exec), {}
+  trial.day_event, trial.decision = nil, nil
+  local mine = M.find_task(trial, key)
+  mine.need = 1e6
+  local grants = {}
+  for _ = 1, 3 do
+    local res = run(trial, { type = "work", key = key, grants = grants })
+    local d = trial.decision
+    if trial.minute > state.minute or not d then break end
+    -- it would ask before starting: the label is about what follows a yes
+    trial.decision = nil
+    if d.kind == "check" then
+      if d.reason ~= "break" then mine.past_estimate = true end
+      if d.reason ~= "estimate" then trial.push = { day = trial.day, from = stretch(trial), limit = stretch(trial) + M.PUSH_EXTRA } end
+    elseif d.next and d.next.id then grants[d.next.id] = true
+    else break end
   end
-  local estimate = original_estimate(state, key) or task.estimate
-  if task.done < estimate then limit = math.min(limit, state.minute + clock_for(task, estimate - task.done, (M.pace(state)))) end
-  local left = stretch_limit(state) - stretch(state)
-  if left > 0 then limit = math.min(limit, state.minute + left) end
-  return limit
+  return trial.minute > state.minute and trial.minute or next_edge(state, state.minute)
 end
 
 -- Recreation that is on the timetable right now runs to the end of its block.
@@ -943,7 +954,10 @@ end
 -- How well an option would answer the pending situation, 0..1, and why. Not
 -- for display: the player sees the facts it is based on, not the verdict.
 function M.judge(state, ev, option)
-  return events.judge(ev, option, (M.room(state)), state.stress > M.WORN)
+  local q, why = events.judge(ev, option, (M.room(state)), state.stress > M.WORN)
+  -- what the student hopes for is worth some trouble
+  if option.step and option.step == state.profile.focus then q = math.min(1, q + 0.35) end
+  return q, why
 end
 
 local function room_line(state)
@@ -969,6 +983,12 @@ local function consequences(state, o)
     local day = state.day + o.overlay.day_offset
     parts[#parts + 1] = "adds a commitment " .. (o.overlay.day_offset == 1 and "tomorrow" or ("on day " .. day)) .. ", " ..
       clock.fmt(o.overlay.start) .. "-" .. clock.fmt(o.overlay.finish)
+    for _, s in ipairs(timetable.slots_on(state.baseline, day)) do
+      if s.start < o.overlay.finish and s.finish > o.overlay.start and not (state.exec.released or {})[s.id] then
+        parts[#parts] = parts[#parts] .. ", over your " .. timetable.find(state.baseline, s.item).title
+        break
+      end
+    end
   end
   if o.task then
     parts[#parts + 1] = "adds " .. clock.hm(o.task.minutes) .. " of new work (" .. o.task.title .. "), due day " ..
@@ -1068,6 +1088,8 @@ function M.decision_info(state)
   local task = d.key and d.type == "work" and M.find_task(state, d.key) or nil
   local n = d.next
   local go_label, go_cost
+  -- a rest ends when it is over, not where the block does
+  if d.rest_until and d.rest_until < n.finish then n = { kind = n.kind, id = n.id, title = n.title, start = n.start, finish = d.rest_until } end
   if n.kind == "buffer" then
     go_label, go_cost = "Use contingency time until " .. clock.fmt(n.finish), "contingency"
   elseif n.kind == "free" then
@@ -1102,6 +1124,10 @@ function M.decision_info(state)
     if left > 0 and left <= M.ESTIMATE_NEAR then
       lines[#lines + 1] = "Your estimate runs out in " .. clock.hm(left) .. "; going on covers that too."
     end
+  end
+  if task then
+    local pause = stretch_limit(state) - stretch(state)
+    if pause > 0 and pause < n.finish - d.at then lines[#lines + 1] = "A break falls due in " .. clock.hm(pause) .. "." end
   end
   local spare = {}
   local buffer, free = reserved_left(state, "buffer", d.at), reserved_left(state, "free", d.at)
@@ -1154,7 +1180,7 @@ local function apply_effects(state, option, resume)
     local day = state.day + option.overlay.day_offset
     if day <= state.days then
       state.overlays[#state.overlays + 1] = { id = "o" .. state.next_overlay, day = day, start = option.overlay.start,
-        finish = option.overlay.finish, title = option.overlay.title }
+        finish = option.overlay.finish, title = option.overlay.title, story = option.overlay.story }
       state.next_overlay = state.next_overlay + 1
     end
   end
@@ -1469,13 +1495,18 @@ local function schedule_event(state)
   local choices, total = {}, 0
   for _, e in ipairs(events.eligible(state.profile, state)) do
     local slot = pick_target(state, e)
-    if slot then choices[#choices + 1] = { e = e, slot = slot }; total = total + e.weight end
+    if slot then
+      -- last semester's stories come round again less often
+      local weight = e.weight * (state.previous and state.previous.events and state.previous.events[e.id] and 0.3 or 1)
+      choices[#choices + 1] = { e = e, slot = slot, weight = weight }
+      total = total + weight
+    end
   end
   if #choices == 0 then return end
   local roll = next_random(state) * total
   local pick = choices[#choices]
   for _, c in ipairs(choices) do
-    roll = roll - c.e.weight
+    roll = roll - c.weight
     if roll <= 0 then pick = c; break end
   end
   local span = pick.slot.finish - pick.slot.start
@@ -1509,7 +1540,10 @@ local function settle_day(state)
   for _, g in ipairs(segs) do
     if g.day == day and g.type == "work" then
       s.worked = s.worked + (g.finish - g.start)
-      if g.pool == "open" then s.unplanned_work = s.unplanned_work + (g.finish - g.start) end
+      -- work that only turned up later could not have been in the plan
+      local t = M.find_task(state, g.key)
+      if g.pool == "open" and t and t.unplanned then s.extra_work = (s.extra_work or 0) + (g.finish - g.start)
+      elseif g.pool == "open" then s.unplanned_work = s.unplanned_work + (g.finish - g.start) end
     end
   end
   for _, slot in ipairs(timetable.slots_on(state.baseline, day)) do
@@ -1604,7 +1638,7 @@ function M.end_day(state, confirmed)
     state.last = { reason = "event", from = state.minute, to = state.minute, day = state.day, type = "idle", active = 0 }
     return state.last
   end
-  local notes = {}
+  local notes, evening = {}, state.stress
   state.day_event = nil
   if state.minute < clock.MIDNIGHT then pass_time(state, clock.MIDNIGHT - state.minute, "idle", nil) end
   settle_day(state)
@@ -1637,6 +1671,7 @@ function M.end_day(state, confirmed)
   if not state.late_today and state.stress > M.REST_TO then
     change_stress(state, -math.min(state.stress - M.REST_TO, load <= M.LIGHT_DAY and M.LIGHT_NIGHT or M.NIGHT))
   end
+  if state.stress - evening >= 0.5 then notes[#notes + 1] = "Yesterday's hours left stress at " .. string.format("%.1f", state.stress) end
   state.exec.settled[state.day].stress = math.floor(state.stress * 10 + 0.5) / 10
   if state.day % 7 == 0 then
     local week = state.day / 7
@@ -1738,13 +1773,6 @@ M.evaluate = function(state)
   return state.result
 end
 
-local function copy(v)
-  if type(v) ~= "table" then return v end
-  local out = {}
-  for k, x in pairs(v) do out[k] = copy(x) end
-  return out
-end
-
 -- Appends a finished semester to the history: its summary plus, for the most
 -- recent ones, a complete copy (the save has a size limit, so older records
 -- keep the summary only).
@@ -1800,9 +1828,11 @@ function M.next_semester(old, seed)
       if t.helped then estimates[item.key].need = t.need + t.helped end end
     end
   end
+  local happened = {}
+  for id in pairs(old.seen) do happened[id] = true end
   return M.new(old.profile, seed or (old.seed + 1), { semester = (old.semester or 1) + 1, previous = { overall = old.result.overall,
     hope = moments.hope(old).reached or nil,
-    bias = old.result.bias, lessons = old.result.lessons, lesson_ids = old.result.lesson_ids, measures = compare.measures(old), estimates = estimates } })
+    bias = old.result.bias, lessons = old.result.lessons, lesson_ids = old.result.lesson_ids, measures = compare.measures(old), estimates = estimates, events = happened } })
 end
 
 ---------------------------------------------------------------------------

@@ -1386,7 +1386,7 @@ suite:test("contingency far beyond a sensible reserve eases down, and the summar
   local c = metric(r, "contingency")
   check.truthy(c.score < 40, "13 h for one small assignment: " .. c.score)
   check.contains(c.summary, "could not help")
-  check.contains(c.summary, "cost you time")
+  check.contains(c.summary, "More than twice")
 end)
 
 suite:test("contingency is judged by the plan: the same timetable scores the same whatever ran over", function()
@@ -1671,6 +1671,35 @@ suite:test("a guess in the middle of what others needed is never called a mistak
       end
     end
   end
+end)
+
+suite:test("a work button says exactly where the press will stop", function()
+  local balance = require "tests.balance"
+  local tried = 0
+  for seed = 1, 6 do
+    local s = assert(sim.new(balance.PROFILES.standard, seed, { no_events = true }))
+    assert(sim.plan_autoplan(s))
+    assert(sim.confirm_plan(s))
+    for _, t in ipairs(s.tasks) do t.need = 100000 end -- it never finishes first
+    s.exec.offered = { day = 99 }
+    local n = 0
+    while s.phase == "locked" and n < 400 do
+      n = n + 1
+      if s.decision then
+        local o = sim.decision_info(s).options
+        assert(sim.decide(s, (n % 3 == 0) and "stop" or o[1].id))
+      else
+        local t = sim.open_tasks(s)[1]
+        local said = t and sim.work_until(s, t.key)
+        local before = s.minute
+        if n % 2 == 0 and t and sim.view(s).action.id ~= "attend" and s.minute < clock.MIDNIGHT then
+          assert(sim.work(s, t.key))
+          if s.minute > before then tried = tried + 1; check.equal(s.minute, said, "seed " .. seed .. " day " .. s.day) end
+        elseif not sim.follow(s) then assert(sim.end_day(s, true)) end
+      end
+    end
+  end
+  check.truthy(tried > 60, "tried " .. tried)
 end)
 
 suite:test("follow the plan stops at reserved time when work is falling behind", function()

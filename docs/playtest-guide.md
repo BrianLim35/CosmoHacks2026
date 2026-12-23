@@ -34,7 +34,7 @@ Write the minute, what they did, and their own words. Tick what happens without 
 | Tells an invitation from a disruption | |
 | Finds Follow the plan, and reads what it reports | |
 | Does something on campus by choice | |
-| Reads "Work on first" in the results | |
+| Reads "Work on first" in the results, and says whether it fits what happened | |
 | Opens Compare or Lessons | |
 | Starts a second semester without being asked | |
 

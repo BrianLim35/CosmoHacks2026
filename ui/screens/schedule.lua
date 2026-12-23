@@ -287,10 +287,13 @@ local function confirm_step(ui, ctx, story, args)
   local warnings = sim.plan_warnings(story)
   if #warnings > 0 then
     y = y - layout.label(ui, y, "Before you lock it (" .. #warnings .. "):", { font = "small", color = theme.muted }) - 2
+    local shown = 0
     for i = 1, math.min(5, #warnings) do
+      if y < layout.BOTTOM + 105 then break end
+      shown = i
       y = y - layout.label(ui, y, warnings[i], { font = "small", color = theme.red }) - 1
     end
-    if #warnings > 5 then y = y - layout.label(ui, y, "+" .. (#warnings - 5) .. " more", { font = "small", color = theme.muted }) end
+    if #warnings > shown then y = y - layout.label(ui, y, "and " .. (#warnings - shown) .. " more like these", { font = "small", color = theme.muted }) end
   else
     y = y - layout.label(ui, y, "Your plan has no warnings.", { font = "small", color = theme.green }) - 2
   end

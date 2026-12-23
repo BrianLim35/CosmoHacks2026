@@ -25,8 +25,8 @@ M.STEPS = {
   { id = "live", title = "Live the plan", text = "Start does the next thing. Follow keeps going until it needs you. " ..
       "Hours pass in a second, and nothing happens while you think.", target = { "act:follow", "act:start" },
     done = function(s) return s.story and (s.story.decision ~= nil or s.story.day > 1 or s.story.phase == "finished") end },
-  { id = "decide", title = "Not to plan", text = "Work runs over and surprises arrive. There is no trick answer: " ..
-      "each choice says what it costs. Compare them, then pick one.",
+  { id = "decide", title = "Not to plan", text = "Work runs over and surprises arrive. No answer is always right: " ..
+      "it depends on the time and energy left. Each choice says what it costs.",
     when = function(s) return s.story and s.story.decision ~= nil end,
     done = function(s) return s.story and s.story.decision == nil end },
   { id = "visit", early = true, title = "Free time on campus", text = "Press 1 for the campus. A number on a sign counts things to do there now: " ..

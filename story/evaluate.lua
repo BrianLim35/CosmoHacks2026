@@ -154,7 +154,7 @@ local function study_planned(state)
 end
 
 local function coverage(state)
-  local want, got, needed, notes = 0, 0, 0, {}
+  local want, got, needed, guessed, notes = 0, 0, 0, 0, {}
   for _, item in ipairs(state.baseline.items) do
     if item.kind == "task" then
       local booked = 0
@@ -165,6 +165,7 @@ local function coverage(state)
       -- such work takes has to be booked
       local least = math.max(item.estimate, item.typical and item.typical.lo or 0)
       local t = find_task(state, item.key)
+      guessed = guessed + item.estimate
       needed = needed + (t and t.need + (t.helped or 0) or least)
       want, got = want + least, got + math.min(booked, least)
       if booked < least then
@@ -174,7 +175,8 @@ local function coverage(state)
     end
   end
   return { score = want == 0 and nil or pct(got / want), notes = notes, want = want, got = got,
-    summary = "Your timetable reserved " .. hm(got) .. " of the " .. hm(want) .. " your estimates asked for, before the due days." ..
+    summary = "Your timetable reserved " .. hm(got) .. " of the " .. hm(want) .. (want > guessed and
+      (" such work takes at the least (you guessed " .. hm(guessed) .. " in all), before the due days.") or " your estimates asked for, before the due days.") ..
       (needed >= want + 60 and (" The work really took " .. hm(needed) .. ": that shows under estimation.") or "") }
 end
 
@@ -183,9 +185,12 @@ end
 -- disruption, a clash or a missed session left to make up. The rest is study
 -- that was never planned, only parked under another name.
 local function reserve_allowed(state, t)
-  local spent, booked = {}, {}
+  local spent, booked, reserved = {}, {}, {}
   for _, g in ipairs(state.exec.segments) do
-    if g.type == "work" then spent[g.key] = (spent[g.key] or 0) + g.finish - g.start end
+    if g.type == "work" then
+      spent[g.key] = (spent[g.key] or 0) + g.finish - g.start
+      if g.pool ~= "open" then reserved[g.key] = (reserved[g.key] or 0) + g.finish - g.start end
+    end
   end
   for _, s in ipairs(state.baseline.slots) do booked[s.item] = true end
   local sum = t.event_unavoidable + t.event_voluntary + t.displaced + t.missed
@@ -195,7 +200,7 @@ local function reserve_allowed(state, t)
     end
   end
   for _, task in ipairs(state.tasks) do
-    if task.unplanned then sum = sum + (spent[task.key] or 0) end -- work that arrived after the plan was locked
+    if task.unplanned then sum = sum + (reserved[task.key] or 0) end -- work that arrived after the plan was locked
   end
   return sum
 end
@@ -349,9 +354,9 @@ local function contingency(state)
   elseif r.planned >= r.fair and r.covered < r.fair * 0.9 then
     text = text .. " Some of it sat too far from the work that needed it."
   end
-  if ratio > M.EXCESS_FROM then text = text .. " So much more than that cost you time you could have used." end
+  if ratio > M.EXCESS_FROM then text = text .. " More than twice what is sensible costs a little: it is time you could have used." end
   text = text .. (overrun > 0 and (" Work ran " .. hm(overrun) .. " over") or " Nothing ran over") .. (helped > 0 and ", after the help you got" or "") ..
-    "; " .. hm(t.buffer_used) .. " was used." .. (out.score >= 90 and t.buffer_used < r.fair / 2 and " Unused reserve costs nothing: it was there if needed." or "")
+    "; " .. hm(t.buffer_used) .. " was used." .. (out.score >= 90 and t.buffer_used < r.fair / 2 and " A reserve of this size costs nothing when it is not needed." or "")
   out.summary = text
   return out
 end
@@ -423,7 +428,8 @@ local function unexpected(state)
     end
   end
   return { score = pct(total / #list), summary = unavoidable .. " disruption(s) and " .. optional ..
-    " request(s). Scored on how you responded, not on the disruption itself.", notes = notes }
+    " request(s). Scored on how you responded, not on the disruption itself." ..
+    (#notes == 0 and total < #list and " Every answer was sound; another would have fitted that day a little better." or ""), notes = notes }
 end
 
 local LABELS = {
@@ -509,9 +515,13 @@ local function lessons(state, parts, cost)
   end
 
   if t.unplanned_work >= 120 then
-    if t.freed >= t.unplanned_work * 0.6 then
+    -- slots left over because a guess was too high are not work done early
+    local spare = 0
+    for _, r in ipairs(parts.estimation.rows or {}) do if r.status == "done" then spare = spare + math.max(0, r.estimate - r.need) end end
+    local early = t.freed - spare
+    if early >= 60 and t.freed >= t.unplanned_work * 0.6 then
       -- the hours were booked, only later: doing them early is a choice, not a gap
-      add(50, "ahead", "You worked ahead: " .. hm(t.freed) .. " of booked study was already done when it came round. If that suits you, book it earlier.")
+      add(50, "ahead", "You worked ahead: " .. hm(early) .. " of booked study was already done when it came round. If that suits you, book it earlier.")
     else
       add(74, "unplanned", hm(t.unplanned_work) .. " of study happened outside your timetable. Book those hours next time.")
     end
@@ -554,6 +564,11 @@ local function lessons(state, parts, cost)
   end
 
   table.sort(found, function(a, b) if a.weight ~= b.weight then return a.weight > b.weight end return a.n < b.n end)
+  -- what cannot be worked on does not come first while something else can
+  for i = 2, #found do
+    if found[1].id ~= "luck" and found[1].id ~= "ahead" then break end
+    if found[i].id ~= "luck" and found[i].id ~= "ahead" then table.insert(found, 1, table.remove(found, i)); break end
+  end
   local out, ids, earlier = {}, {}, {}
   for _, id in ipairs(state.previous and state.previous.lesson_ids or {}) do earlier[id] = true end
   for i = 1, math.min(5, #found) do
@@ -622,7 +637,7 @@ end
 function M.review(state, week)
   local first, last = (week - 1) * 7 + 1, week * 7
   local sum = { planned = 0, kept = 0, missed = 0, freed = 0, buffer_used = 0, free_used = 0, event_unavoidable = 0,
-    event_voluntary = 0, obligations = 0, excused_obligations = 0, attended = 0, missed_obligations = 0, unplanned_work = 0, worked = 0 }
+    event_voluntary = 0, obligations = 0, excused_obligations = 0, attended = 0, missed_obligations = 0, unplanned_work = 0, extra_work = 0, worked = 0 }
   local long, pushed = 0, 0
   for day = first, last do
     local d = state.exec.settled[day]
@@ -641,6 +656,7 @@ function M.review(state, week)
   local parts = {}
   local function part(label, minutes) if minutes > 0 then parts[#parts + 1] = label .. " " .. hm(minutes) end end
   part("already done when its slot came", sum.freed)
+  part("on work that turned up", sum.extra_work)
   part("planned but not done", sum.missed)
   part("contingency used", sum.buffer_used)
   part("free time given to study", sum.free_used)

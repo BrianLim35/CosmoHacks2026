@@ -138,7 +138,7 @@ local function results_view(ui, ctx, story, args)
       ") were not held against your plan.", { font = "small", color = theme.story }) - 4
   end
   for i = 1, math.min(2, #r.lessons) do
-    y = y - layout.label(ui, y, (r.praise and "" or (i == 1 and "Work on first: " or "Also: ")) .. r.lessons[i], { font = "small" }) - 3
+    y = y - layout.label(ui, y, ((r.praise or r.lesson_ids[i] == "luck") and "" or (i == 1 and r.lesson_ids[1] ~= "ahead" and "Work on first: " or "Also: ")) .. r.lessons[i], { font = "small" }) - 3
   end
   if r.put_right and y > layout.BOTTOM + 75 then
     y = y - layout.label(ui, y, "Better than last time: " .. table.concat(r.put_right, "; ") .. ".", { font = "small", color = theme.green }) - 3
@@ -172,7 +172,11 @@ local function scores_view(ui, ctx, story, args)
     y = y - layout.label(ui, y, m.label .. ": " .. (m.score and (m.score .. " / 100") or "not assessed"), { color = theme.story }) - 1
     y = y - layout.label(ui, y, m.summary, { font = "small" }) - 3
     -- the estimates have a picture of their own under Compare
-    for _, note in ipairs(m.id ~= "estimation" and m.notes or {}) do y = y - layout.label(ui, y, "- " .. note, { font = "small", color = theme.muted }) - 1 end
+    local later = math.min(#r.metrics, first + per) - i
+    for n, note in ipairs(m.id ~= "estimation" and m.notes or {}) do
+      if n > 3 or y < layout.BOTTOM + 90 + later * 100 then break end
+      y = y - layout.label(ui, y, "- " .. note, { font = "small", color = theme.muted }) - 1
+    end
     if m.id == "sustainability" and y > layout.BOTTOM + 150 then y = charts.days(ui, y - 2, 50, story) end
     y = y - 6
   end
@@ -201,7 +205,7 @@ local function tasks_view(ui, ctx, story, args)
     y = calendar.draw(ui, story.baseline, story.days, y, 140, { numbers = true }) - 4
     y = y - layout.label(ui, y, "What happened", { color = theme.story }) - 5
     y = calendar.lived(ui, story, y, 140)
-    y = calendar.legend(ui, y) - 2
+    y = calendar.legend(ui, y, true) - 2
     y = y - layout.label(ui, y, "A column is a day, from 07:00 down to midnight; the lines are noon and 18:00. Contingency used " ..
       clock.hm(r.pools.buffer_used) .. " of " .. clock.hm(r.pools.buffer_planned) .. ".", { font = "small", color = theme.muted })
     return pages(y)

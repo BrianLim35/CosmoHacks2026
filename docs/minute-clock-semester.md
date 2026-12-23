@@ -82,6 +82,9 @@ the effort the work needed. A student who plans normal days never meets any of t
 
 `room` is the time to spare: free hours before each deadline, less the estimated work left.
 Events are judged by it, so the sensible answer to the same event can differ from week to week.
+A step towards what the student hopes for counts for more. Events seen last semester come up less often.
+
+Work that turns up after the plan was locked is counted apart (`extra_work`), not as study outside the plan.
 
 ## Later semesters
 

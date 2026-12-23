@@ -28,8 +28,8 @@ function M.days_caption(records)
     if not busiest or r.load > busiest.load then busiest = r end
     if r.stress and (not tense or r.stress > tense.stress) then tense = r end
   end
-  if busiest.load <= 0 then return "No study, lectures or shifts yet." end
-  local text = "Bars: hours of study, lectures and shifts, most on day " .. busiest.day .. " (" .. clock.hm(math.floor(busiest.load + 0.5)) .. ")."
+  if busiest.load <= 0 then return "No study or commitments yet." end
+  local text = "Bars: hours of study and commitments, most on day " .. busiest.day .. " (" .. clock.hm(math.floor(busiest.load + 0.5)) .. ")."
   if tense then text = text .. " Dots: stress at bedtime, highest " .. string.format("%.1f", tense.stress) .. " of 10 on day " .. tense.day .. "." end
   return text
 end
