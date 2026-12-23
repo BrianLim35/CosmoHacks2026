@@ -79,7 +79,8 @@ function M:button(x, y, w, h, label, fn, opts)
   self:text(x, y + (opts.hint and 7 or 0), M.fit(label, w - 12, font), { font = font, color = ink })
   if opts.hint then self:text(x, y - 11, M.fit(opts.hint, w - 10, "small"), { font = "small", color = ink }) end
   if enabled then
-    self.items[#self.items + 1] = { id = opts.id or label, kind = "button", node = node, fn = fn, x = x, y = y, w = w, h = h }
+    self.items[#self.items + 1] = { id = opts.id or label, kind = "button", node = node, fn = fn, x = x, y = y, w = w, h = h,
+      primary = opts.style == "story" }
   end
   return node
 end
@@ -99,6 +100,15 @@ function M:field(x, y, w, h, model, opts)
   self:text(x - w / 2 + 10, y, shown .. (active and "_" or ""), { pivot = gui.PIVOT_W, color = color })
   self.items[#self.items + 1] = { id = id, kind = "field", node = node, model = model, max = opts.max or 60,
     x = x, y = y, w = w, h = h, on_submit = opts.on_submit }
+end
+
+-- The panel's main action: its first story-style button. Choices in a
+-- decision are never a default; they must be picked deliberately.
+function M:primary()
+  for _, item in ipairs(self.items) do
+    if item.primary and not tostring(item.id):find("^decide:") then return item end
+  end
+  return nil
 end
 
 function M:item_at(x, y)

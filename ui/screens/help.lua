@@ -7,7 +7,7 @@ local LINES = {
   "MOVE  W A S D or arrow keys, or click the ground to walk there.",
   "CAMERA  Q and E turn the view. Mouse wheel or + / - zoom.",
   "BUILDINGS  Walk to a door and press Enter or F, or click its sign.",
-  "MENUS  Number keys 1-5 or the bar below. Tab or arrow keys move focus, Enter selects, Esc goes back, and Esc on the campus opens this menu.",
+  "MENUS  Number keys 1-5 or the bar below. Tab or arrow keys move focus, Enter selects (with nothing selected, Enter presses the main purple button), Esc goes back, and Esc on the campus opens this menu.",
   "",
   "THE GAME  A made-up student plans a whole semester (Schedule), locks the timetable, then lives it (Activities). " ..
     "Press Start and time runs to the next point that needs you. Performance shows how it went. Everything is fiction.",

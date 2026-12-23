@@ -710,6 +710,11 @@ function on_input(self, action_id, action)
     render(self)
   elseif (action_id == A.confirm or action_id == A.interact) and not self.just_submitted then
     local item = ui.keyboard and ui:focused()
+    -- with nothing focused, Enter presses the panel's main button
+    if not item and self.screen and action_id == A.confirm then
+      item = ui:primary()
+      if item then ui.keyboard = true end
+    end
     if item then
       ui:activate(item)
       render(self)
