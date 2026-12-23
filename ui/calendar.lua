@@ -52,6 +52,27 @@ function M.draw(ui, plan, days, y, h, opts)
   return y - h - 8
 end
 
+-- The semester as it was lived, drawn like the plan so the two can be laid one
+-- under the other: work and commitments where they really happened.
+function M.lived(ui, story, y, h)
+  local plan, gap, days = story.baseline, 2, story.days
+  local w = (layout.WIDTH - gap * (days - 1)) / days
+  for day = 1, days do ui:box(layout.LEFT + (day - 1) * (w + gap) + w / 2, y - h / 2, w, h, PAPER) end
+  for _, s in ipairs(story.exec.segments) do
+    if s.day <= days and (s.type == "work" or s.type == "fixed" or s.type == "rest") then
+      local top, bottom = (math.max(FROM, s.start) - FROM) / (TO - FROM), (math.min(TO, s.finish) - FROM) / (TO - FROM)
+      if bottom > top then
+        local color = s.type == "work" and M.color(plan, s.key) or (s.type == "rest" and KIND.free or KIND.fixed)
+        ui:box(layout.LEFT + (s.day - 1) * (w + gap) + w / 2, y - (top + bottom) / 2 * h, w - 4, math.max(2, (bottom - top) * h - 1), color)
+      end
+    end
+  end
+  for _, item in ipairs(plan.items) do
+    if item.kind == "task" then ui:box(layout.LEFT + (item.due - 1) * (w + gap) + w / 2, y - h - 2, w, 3, theme.red) end
+  end
+  return y - h - 8
+end
+
 -- One line explaining the colours.
 function M.legend(ui, y)
   local x = layout.LEFT

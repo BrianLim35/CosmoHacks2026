@@ -4,6 +4,7 @@
 -- tests/run_balance.py.
 local check = require "tests.check"
 local balance = require "tests.balance"
+local sim = require "story.sim"
 
 local suite = check.suite()
 
@@ -43,6 +44,30 @@ end)
 
 suite:test("where contingency sits matters: the same six hours help before deadlines, not after", function()
   check.truthy(mean("6 h contingency before deadlines") > mean("6 h contingency after deadlines") + 5)
+end)
+
+suite:test("following the feedback improves the same second semester, without hoarding time", function()
+  local learning = require "tests.learning"
+  local arms = {}
+  for _, a in ipairs(learning.ARMS) do arms[a.id] = a end
+  for _, habit in ipairs({ learning.HABITS[2], learning.HABITS[3], learning.HABITS[5] }) do
+    local repeats, follows = 0, 0
+    for seed = 1, 6 do
+      local first = sim.new(balance.PROFILES.standard, seed * 13 + 7)
+      habit.plan(first)
+      learning.run_plan(first, "sensible")
+      local function second(arm)
+        local s = sim.next_semester(first)
+        arm.plan(s, first, habit)
+        return learning.measure(learning.run_plan(s, "sensible"))
+      end
+      repeats = repeats + second(arms["repeats the habit"]).overall
+      local f = second(arms["follows the advice"])
+      follows = follows + f.overall
+      check.truthy(f.planned <= 240, "reserve stays modest: " .. f.planned)
+    end
+    check.truthy(follows / 6 >= repeats / 6 + 3, habit.id .. ": " .. follows / 6 .. " against " .. repeats / 6)
+  end
 end)
 
 return suite:run()

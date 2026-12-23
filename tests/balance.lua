@@ -91,9 +91,19 @@ local function event_option(state, info, style)
 end
 
 -- The most urgent open task, or nil.
-local function urgent(state, within, avoid)
+local function urgent(state, within, avoid, only_short)
   for _, t in ipairs(sim.open_tasks(state)) do
-    if t.key ~= avoid and (t.status == "overdue" or t.due - state.day <= within) then return t end
+    local covered = false
+    if only_short and t.status ~= "overdue" then
+      local ahead = 0
+      for _, slot in ipairs(state.baseline.slots) do
+        if slot.item == t.key and slot.day <= t.due and (slot.day > state.day or (slot.day == state.day and slot.finish > state.minute)) then
+          ahead = ahead + slot.finish - slot.start
+        end
+      end
+      covered = ahead > 0 and ahead >= t.estimate - t.done
+    end
+    if not covered and t.key ~= avoid and (t.status == "overdue" or t.due - state.day <= within) then return t end
   end
   return nil
 end
@@ -103,6 +113,9 @@ M.BEHAVIOURS = {
   follow = { reserve = true },
   -- follows the plan, also fills gaps with urgent work, takes breaks
   diligent = { reserve = true, fill = 2, late = 1320, unplanned = true },
+  -- keeps to the timetable, and adds a session only for work whose remaining
+  -- slots before the due day no longer cover it
+  sensible = { reserve = true, fill = 2, late = 1320, unplanned = true, only_short = true },
   -- works on anything open whenever possible, skips breaks
   grinder = { reserve = true, fill = 99, late = 1440, unplanned = true, push = true, sacrifice = true },
   -- ends every day straight away
@@ -155,7 +168,7 @@ local function step(state, style, memo)
   local idle = v.action.id == "skip" or v.action.id == "sleep"
   local key = state.day * 2000 + state.minute
   if idle and style.fill and state.minute < (style.late or 1320) and memo.tried ~= key then
-    local t = urgent(state, style.fill, style.avoid)
+    local t = urgent(state, style.fill, style.avoid, style.only_short)
     if t then
       memo.tried = key -- try once per minute, then fall back to the timetable
       local res = sim.work(state, t.key)
@@ -164,7 +177,7 @@ local function step(state, style, memo)
   end
   -- a plan-follower spends contingency blocks on the work that is furthest behind
   if style.reserve and v.objective == "Contingency time" and memo.tried ~= key then
-    local t = urgent(state, 99, style.avoid)
+    local t = urgent(state, 99, style.avoid, style.only_short)
     if t then
       memo.tried = key
       if sim.work(state, t.key) then return true end
@@ -189,16 +202,21 @@ M.PROFILES = {
   heavy = (function() local p = profile.default(); p.load = "heavy"; p.commute = "long"; return p end)(),
 }
 
+-- Plays a locked semester to its end.
+function M.run(s, behaviour)
+  local style, memo = M.BEHAVIOURS[behaviour], {}
+  for _ = 1, 20000 do
+    if not step(s, style, memo) then return s end
+  end
+  error("semester did not finish: " .. behaviour .. " seed " .. s.seed)
+end
+
 -- Plays one semester; returns the finished state.
 function M.play(plan, behaviour, seed, profile_id, opts)
   local s = assert(sim.new(M.PROFILES[profile_id or "standard"], seed, opts))
   M.PLANS[plan](s)
   assert(sim.confirm_plan(s))
-  local style, memo = M.BEHAVIOURS[behaviour], {}
-  for _ = 1, 20000 do
-    if not step(s, style, memo) then return s end
-  end
-  error("semester did not finish: " .. plan .. "/" .. behaviour .. " seed " .. seed)
+  return M.run(s, behaviour)
 end
 
 local function metric(r, id)

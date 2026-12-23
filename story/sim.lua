@@ -19,6 +19,7 @@ local content = require "story.content"
 local moments = require "story.moments"
 local timetable = require "story.timetable"
 local evaluate = require "story.evaluate"
+local compare = require "story.compare"
 local clock = require "story.clock"
 
 local M = {}
@@ -1489,7 +1490,7 @@ end
 -- recent ones, a complete copy (the save has a size limit, so older records
 -- keep the summary only).
 function M.remember(history, old)
-  history[#history + 1] = { overall = old.result.overall, lesson = old.result.lessons[1], lessons = copy(old.result.lessons),
+  history[#history + 1] = { overall = old.result.overall, lesson = old.result.lessons[1], lessons = copy(old.result.lessons), measures = compare.measures(old),
     seed = old.seed, name = old.profile.name, scores = copy(old.result.metrics), record = copy(old) }
   if #history > M.HISTORY_FULL then history[#history - M.HISTORY_FULL].record = nil end
   return history
@@ -1541,7 +1542,7 @@ function M.next_semester(old, seed)
   end
   return M.new(old.profile, seed or (old.seed + 1), { semester = (old.semester or 1) + 1, previous = { overall = old.result.overall,
     hope = moments.hope(old).reached or nil,
-    bias = old.result.bias, lessons = old.result.lessons, estimates = estimates } })
+    bias = old.result.bias, lessons = old.result.lessons, lesson_ids = old.result.lesson_ids, measures = compare.measures(old), estimates = estimates } })
 end
 
 ---------------------------------------------------------------------------
