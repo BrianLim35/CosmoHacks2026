@@ -57,6 +57,7 @@ M.BREAK_MINUTES = 30
 M.LONG_DAY = 360 -- more study than this in one day costs a point of stress
 M.ESTIMATE_NEAR = 30 -- an estimate this close to running out is mentioned in an overrun question, not asked again
 M.HISTORY_FULL = 6 -- finished semesters kept in full; older ones are summarised
+M.HISTORY_DETAIL = 20 -- and the ones before these keep one line each
 M.LOCKED = "The semester has started, so the timetable is locked. Use what you learn in the next semester's plan."
 
 local function clamp(v, lo, hi) return math.max(lo, math.min(hi, v)) end
@@ -1773,13 +1774,26 @@ M.evaluate = function(state)
   return state.result
 end
 
+-- Keeps the history inside the save's size limit (512 KB): a few full copies,
+-- then the details of the results, then one line for each semester. An entry is
+-- replaced, never changed, because its checksum is remembered (save/checksum.lua).
+local function shorten(history)
+  if #history > M.HISTORY_FULL then history[#history - M.HISTORY_FULL].record = nil end
+  for i = 1, #history - M.HISTORY_DETAIL do
+    local h = history[i]
+    if h.scores or h.lessons or h.measures or h.record then
+      history[i] = { overall = h.overall, lesson = h.lesson, seed = h.seed, name = h.name, unfinished = h.unfinished, phase = h.phase, day = h.day }
+    end
+  end
+end
+
 -- Appends a finished semester to the history: its summary plus, for the most
 -- recent ones, a complete copy (the save has a size limit, so older records
 -- keep the summary only).
 function M.remember(history, old)
   history[#history + 1] = { overall = old.result.overall, lesson = old.result.lessons[1], lessons = copy(old.result.lessons), measures = compare.measures(old),
     seed = old.seed, name = old.profile.name, scores = copy(old.result.metrics), record = copy(old) }
-  if #history > M.HISTORY_FULL then history[#history - M.HISTORY_FULL].record = nil end
+  shorten(history)
   return history
 end
 
@@ -1792,7 +1806,7 @@ function M.retire(history, st)
   if st.phase == "finished" and st.result then return M.remember(history, st) end
   history[#history + 1] = { unfinished = true, name = st.profile.name, seed = st.seed, phase = st.phase,
     day = st.phase == "locked" and st.day or nil, record = copy(st) }
-  if #history > M.HISTORY_FULL then history[#history - M.HISTORY_FULL].record = nil end
+  shorten(history)
   return history
 end
 

@@ -1637,6 +1637,35 @@ suite:test("a rest needs something to rest from, and free time left free is one"
   if worked_through then check.equal(s.stats.rest_days, 1, "an evening given to work is not a rest") end
 end)
 
+suite:test("a very long history stays small and its checksum survives a reload", function()
+  local checksum = require "save.checksum"
+  local s = planning()
+  slot(s, "problem_set", 1, t(13), t(16))
+  lock(s, 1)
+  while s.phase == "locked" do
+    if s.decision then assert(sim.decide(s, "stop")) else assert(sim.end_day(s, true)) end
+  end
+  local history = {}
+  for _ = 1, 120 do sim.remember(history, s); checksum.of_list(history) end
+  check.equal(#history, 120, "no semester is dropped")
+  check.truthy(history[1].overall and history[1].lesson and not history[1].scores and not history[1].record)
+  check.truthy(history[110].scores and history[118].record)
+  local function size(v)
+    if type(v) == "string" then return #v + 2 elseif type(v) ~= "table" then return 9 end
+    local n = 5
+    for k, x in pairs(v) do n = n + size(k) + size(x) end
+    return n
+  end
+  check.truthy(size(history) < 400 * 1024, "history " .. math.floor(size(history) / 1024) .. " KB")
+  local function again(v)
+    if type(v) ~= "table" then return v end
+    local out = {}
+    for k, x in pairs(v) do out[k] = again(x) end
+    return out
+  end
+  check.equal(checksum.of_list(again(history)), checksum.of_list(history), "read again after a reload")
+end)
+
 suite:test("points lost add up to what is missing from 100", function()
   for seed = 1, 12 do
     local s = assert(sim.new(profile.default(), seed))
