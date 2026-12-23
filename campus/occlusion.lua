@@ -90,14 +90,44 @@ function M.solve_fixed_yaw(px, pz, tx, tz, yaw, pitch, distance)
 end
 
 local YAW_STEP = math.rad(20)
+M.COMFORT_PITCH = math.rad(60) -- steeper than this the picture is mostly roof
 
 -- Like solve, but when no pitch or distance helps (the student stands hard
 -- against a tall building) the view also swings round to the nearest side that
 -- is clear. Returns yaw_offset, pitch, distance. `previous` is the offset used
 -- last frame; it is kept while it still works, so the view does not flip back
 -- and forth.
-function M.solve_view(px, pz, tx, tz, yaw, pitch, distance, previous)
+-- With `settled` (the student is standing in a place, not steering) it would
+-- rather swing round than look straight down on a roof, and it stays on the
+-- door's side of the building. `settled` is that door's outward { x, z }, or true.
+function M.solve_view(px, pz, tx, tz, yaw, pitch, distance, previous, settled)
+  local function in_front(offset)
+    if type(settled) ~= "table" then return true end
+    return math.sin(yaw + offset) * settled.x + math.cos(yaw + offset) * settled.z > -0.05
+  end
   local p, d, ok = M.solve(px, pz, tx, tz, yaw, pitch, distance)
+  if ok and not (settled and (p > M.COMFORT_PITCH or not in_front(0))) then return 0, p, d end
+  if settled then
+    local function try(offset)
+      if not in_front(offset) then return nil end
+      -- the look-at point sits beside the student on screen, so it turns too
+      local sx, sz = tx - px, tz - pz
+      local c, s = math.cos(offset), math.sin(offset)
+      local ax, az = px + sx * c + sz * s, pz - sx * s + sz * c
+      local q, e, clear = M.solve(px, pz, ax, az, yaw + offset, pitch, distance)
+      if clear and q <= M.COMFORT_PITCH then return offset, q, e end
+    end
+    if previous and previous ~= 0 then
+      local a, b, c = try(previous)
+      if a then return a, b, c end
+    end
+    for k = 1, 9 do
+      for _, sign in ipairs({ 1, -1 }) do
+        local a, b, c = try(sign * k * YAW_STEP)
+        if a then return a, b, c end
+      end
+    end
+  end
   if ok then return 0, p, d end
   if previous and previous ~= 0 then
     local p2, d2, ok2 = M.solve(px, pz, tx, tz, yaw + previous, pitch, distance)

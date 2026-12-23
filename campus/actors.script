@@ -4,6 +4,7 @@
 local shared = require "campus.shared"
 local view = require "campus.view"
 local movement = require "campus.movement"
+local route = require "campus.route"
 local collision = require "campus.collision"
 local locations = require "campus.locations"
 local figures = require "campus.figures"
@@ -80,7 +81,9 @@ end
 function update(self, dt)
   local input = shared.input
   if input.target then
-    self.player.target = input.target
+    local way = route.find(self.world, self.player.x, self.player.z, input.target.x, input.target.z)
+    self.player.target = table.remove(way, 1)
+    self.player.way = way
     input.target = nil
   end
   local pose = shared.pose

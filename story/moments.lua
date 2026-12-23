@@ -7,6 +7,7 @@
 --
 -- Data and pure rules only; story/sim.lua runs them on the clock.
 local clock = require "story.clock"
+local compare = require "story.compare"
 
 local M = {}
 
@@ -27,7 +28,7 @@ local PROBLEMS = { problem_set = true, quiz = true }
 -- A finished assignment that can still be improved before its deadline.
 local function to_polish(state)
   for _, t in ipairs(state.tasks) do
-    if t.status == "done" and not t.polished and not t.unplanned and t.finished_day and t.finished_day <= t.due
+    if t.status == "done" and not t.polished and not t.unplanned and compare.on_time(t)
       and state.day <= t.due then return t end
   end
   return nil
@@ -138,7 +139,12 @@ function M.complete(state, m)
   local n = M.count(state, m.id)
   local task = m.needs and m.needs(state)
   if task and m.polish then task.polished = true end
-  if task and m.helps then task.need = math.max(math.min(task.need, task.done + clock.STEP), task.need - m.helps) end
+  if task and m.helps then
+    local need = math.max(math.min(task.need, task.done + clock.STEP), task.need - m.helps)
+    -- remembered, so a sound estimate is not called too high because of the help
+    task.helped = (task.helped or 0) + task.need - need
+    task.need = need
+  end
   state.exec.moments[#state.exec.moments + 1] = { id = m.id, day = state.day, minute = state.minute }
   local text = m.texts[math.min(n + 1, #m.texts)]
   local title = task and (task.title:sub(1, 1):lower() .. task.title:sub(2)) or "work"
@@ -188,7 +194,7 @@ function M.hope(state)
     for _, t in ipairs(state.tasks) do
       if not t.unplanned then
         total = total + 1
-        if t.status == "done" and t.finished_day and t.finished_day <= t.due then on_time = on_time + 1 end
+        if compare.on_time(t) then on_time = on_time + 1 end
       end
     end
     parts = { { label = "on time", have = on_time, want = total }, { label = "extra care", have = M.thread(state, "study"), want = 2 } }
@@ -226,12 +232,12 @@ function M.highlights(state)
   for _, t in ipairs(state.tasks) do
     total = total + 1
     if t.status == "done" then
-      if t.finished_day and t.finished_day <= t.due then on_time = on_time + 1 end
+      if compare.on_time(t) then on_time = on_time + 1 end
       if not biggest or t.done > biggest.done then biggest = t end
     end
   end
   if total > 0 and on_time == total then add("Every piece of work finished on time (" .. total .. " of " .. total .. ").") end
-  if biggest and biggest.done > biggest.estimate + 60 and biggest.finished_day <= biggest.due then
+  if biggest and biggest.done > biggest.estimate + 60 and compare.on_time(biggest) then
     add(biggest.title .. " took " .. clock.hm(biggest.done - biggest.estimate) .. " more than expected, and was still on time.")
   elseif biggest and biggest.done >= 300 then add("Saw the " .. biggest.title:sub(1, 1):lower() .. biggest.title:sub(2) ..
     " through: " .. clock.hm(biggest.done) .. " of work.") end

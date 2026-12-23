@@ -356,4 +356,39 @@ suite:test("a remembered stride matches a freshly built one and is reused", func
   check.truthy(cache.count <= walk_cache.LIMIT, "memory stays bounded")
 end)
 
+suite:test("a walk to any door goes round what is in the way", function()
+  local route = require "campus.route"
+  local world = collision.world()
+  local starts = { { locations.PLAYER_START.x, locations.PLAYER_START.z } }
+  for _, place in ipairs(locations.list) do starts[#starts + 1] = { locations.door_point(place) } end
+  for _, from in ipairs(starts) do
+    for _, place in ipairs(locations.list) do
+      local tx, tz = locations.door_point(place)
+      local s = movement.new(from[1], from[2])
+      s.way = route.find(world, s.x, s.z, tx, tz)
+      s.target = table.remove(s.way, 1)
+      for _ = 1, 1500 do
+        if not s.target then break end
+        movement.step(s, world, 0, 0, 0, 1 / 30)
+      end
+      local left = math.sqrt((s.x - tx) ^ 2 + (s.z - tz) ^ 2)
+      check.truthy(left < 0.6, place.id .. " missed by " .. left)
+    end
+  end
+end)
+
+suite:test("a visit shows the front of the building, not its roof", function()
+  for _, place in ipairs(locations.list) do
+    local x, z = locations.door_point(place)
+    local fx, fz = locations.face_direction(place.door)
+    for turn = 0, 7 do
+      local yaw = turn * math.pi / 4
+      local tx, tz = x + math.cos(yaw) * 5.5, z - math.sin(yaw) * 5.5
+      local offset, pitch = occlusion.solve_view(x, z, tx, tz, yaw, view.PITCH, view.DISTANCE * 0.86, 0, { x = fx, z = fz })
+      check.truthy(pitch <= occlusion.COMFORT_PITCH + 1e-9, place.id .. " pitch " .. math.deg(pitch))
+      check.truthy(math.sin(yaw + offset) * fx + math.cos(yaw + offset) * fz > -0.06, place.id .. " seen from behind")
+    end
+  end
+end)
+
 return suite:run()

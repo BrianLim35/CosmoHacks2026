@@ -51,11 +51,16 @@ local function estimates_step(ui, ctx, story, args)
   local tasks = {}
   for _, item in ipairs(plan.items) do if item.kind == "task" then tasks[#tasks + 1] = item end end
   args.sel = args.sel or tasks[1].key
+  -- every range is looked at once before the timetable: guessing is the point
+  args.looked = args.looked or {}
+  args.looked[args.sel] = true
+  local unseen
+  for _, item in ipairs(tasks) do unseen = unseen or (not args.looked[item.key] and item) or nil end
   for _, item in ipairs(tasks) do
     local selected = args.sel == item.key
     ui:button(theme.PANEL_X, y - 15, layout.WIDTH, 30,
-      item.title .. "    " .. clock.hm(item.estimate) .. "    " ..
-        ((item.opens or 1) > 1 and ("days " .. item.opens .. "-" .. item.due) or ("due day " .. item.due)),
+      item.title .. "  " .. clock.hm(item.estimate) .. "  " ..
+        ((item.opens or 1) > 1 and ("opens " .. item.opens .. ", due " .. item.due) or ("due day " .. item.due)),
       function() args.sel = item.key; ctx.render() end,
       { id = "est:" .. item.key, style = selected and "selected" or "secondary", font = "small" })
     y = y - 34
@@ -105,6 +110,7 @@ local function estimates_step(ui, ctx, story, args)
       "Estimating is separate from scheduling.", y)
   end
   layout.row(ui, layout.BOTTOM + 10, 40, {
+    unseen and { label = "Next guess: " .. unseen.title, id = "plan:next_task", style = "story", run = function() args.sel = unseen.key; ctx.render() end } or
     { label = "Next: build the timetable", id = "plan:to_timetable", style = "story", run = function() args.step = "timetable"; ctx.render() end },
   })
 end
@@ -118,7 +124,12 @@ local function day_selector(ui, ctx, story, args, plan_for_days)
     local mark = story.phase ~= "planning" and day == story.day
     entries[#entries + 1] = { label = tostring(day), id = "day:" .. day, font = "small",
       style = day == args.day and "selected" or (mark and "story" or "secondary"),
-      run = function() args.day = day; args.page = 0; ctx.render() end }
+      run = function()
+        args.day, args.page, args.problem = day, 0, nil
+        -- a new day starts from its first free time, not from an overlap
+        if story.phase == "planning" then args.start = timetable.next_free(story.plan, day, 540, args.dur or 60) or args.start end
+        ctx.render()
+      end }
   end
   layout.row(ui, layout.TOP - 14, 28, entries, { gap = 2, font = "small" })
 end
@@ -169,8 +180,8 @@ end
 local function timetable_step(ui, ctx, story, args)
   local plan = story.plan
   args.day = args.day or 1
-  args.start = args.start or 540
   args.dur = args.dur or 60
+  args.start = args.start or timetable.next_free(plan, args.day, 540, args.dur) or 540
   local items = schedulable(plan)
   args.item = math.min(args.item or 1, #items)
   day_selector(ui, ctx, story, args)
@@ -178,10 +189,14 @@ local function timetable_step(ui, ctx, story, args)
   y = y - layout.label(ui, y, due_line(story, plan, args.day), { font = "small", color = theme.story }) - 4
   local item = items[args.item]
   local sched = timetable.scheduled(plan, item.key)
-  local info = item.kind == "task" and (clock.hm(sched) .. " of " .. clock.hm(item.estimate)) or
+  local info = item.kind == "task" and string.format("%g of %g h", sched / 60, item.estimate / 60) or
     (clock.hm(sched) .. " scheduled in total")
-  ui:button(theme.PANEL_X, y - 15, layout.WIDTH, 30, item.title .. ": " .. info,
-    function() args.item = args.item % #items + 1; ctx.render() end, { id = "item", style = "primary", font = "small" })
+  local function turn(by) return function() args.item = (args.item - 1 + by) % #items + 1; args.problem = nil; ctx.render() end end
+  layout.row(ui, y - 15, 30, {
+    { label = "<", id = "item:prev", style = "secondary", weight = 0.1, run = turn(-1) },
+    { label = item.title .. ": " .. info, id = "item", style = "primary", font = "small", run = turn(1) },
+    { label = ">", id = "item:next", style = "secondary", weight = 0.1, run = turn(1) },
+  }, { gap = 4 })
   y = y - 36
   step_row(ui, y - 12, "start", "starts " .. clock.fmt(args.start), function(d)
     args.start = math.max(clock.PLAN_FROM, math.min(1425, args.start + d)); ctx.render() end,
@@ -192,7 +207,9 @@ local function timetable_step(ui, ctx, story, args)
     { label = "1h", step = 60 }, { label = "15m", step = 15 })
   y = y - 34
   local function add(days)
-    ctx.story_plan_add(item.key, days, args.start, args.start + args.dur)
+    args.problem = ctx.story_plan_add(item.key, days, args.start, args.start + args.dur)
+    if not args.problem then args.start = timetable.next_free(plan, args.day, args.start, args.dur) or args.start end
+    ctx.render()
   end
   layout.row(ui, y - 14, 30, {
     { label = "Add to day " .. args.day, id = "add:one", style = "story", font = "small", run = function() add({ args.day }) end },
@@ -206,6 +223,7 @@ local function timetable_step(ui, ctx, story, args)
       add(days) end },
   }, { gap = 4 })
   y = y - 38
+  if args.problem then y = y - layout.label(ui, y, args.problem, { font = "small", color = theme.red }) - 4 end
   y = slot_list(ui, ctx, story, args, plan, y, true) - 4
   local after_tip = tips.show(ui, ctx, "plan_timetable", "Step 2. Pick a day, then add blocks with a start time " ..
     "and length. Leave some contingency after hard work. Fixed commitments cannot move.", y)
@@ -216,7 +234,12 @@ local function timetable_step(ui, ctx, story, args)
   if #warnings > 2 then layout.label(ui, y, "+" .. (#warnings - 2) .. " more notes before you lock it", { font = "small", color = theme.muted }) end
   layout.row(ui, layout.BOTTOM - 6, 36, {
     { label = "Back", id = "plan:to_estimates", style = "secondary", weight = 0.5, font = "small", run = function() args.step = "estimates"; ctx.render() end },
-    { label = "Quick plan", id = "plan:auto", style = "secondary", font = "small", run = ctx.story_plan_auto, hint = nil },
+    -- asks first when it would throw away blocks placed by hand
+    { label = args.sure and "Replace my plan?" or "Quick plan", id = "plan:auto", style = args.sure and "danger" or "secondary", font = "small", run = function()
+      if sim.in_progress(story) and not story.plan.quick and not args.sure then args.sure = true; ctx.render(); return end
+      args.sure, args.problem = nil, nil
+      ctx.story_plan_auto()
+    end },
     { label = "Review and lock", id = "plan:to_confirm", style = "story", font = "small", run = function() args.step = "confirm"; ctx.render() end },
   }, { gap = 4 })
 end
@@ -227,7 +250,7 @@ end
 local function confirm_step(ui, ctx, story, args)
   local y = layout.TOP
   y = y - layout.label(ui, y, "Step 3. Lock the semester", { font = "head", color = theme.story }) - 8
-  y = calendar.draw(ui, story.plan, story.days, y, 96) - 2
+  y = calendar.draw(ui, story.plan, story.days, y, 96, { numbers = true }) - 2
   y = calendar.legend(ui, y) - 6
   y = y - layout.label(ui, y, "Once locked, this timetable cannot change until the semester ends.", { color = theme.red }) - 6
   y = y - layout.label(ui, y, "You still decide how to spend each day: work can run over, you can stop early, and " ..

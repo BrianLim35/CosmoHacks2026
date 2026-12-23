@@ -46,6 +46,18 @@ M.PLANS = {
   big_buffer = function(s) sim.plan_autoplan(s); add_daily(s, "buffer", 990, 1080, 12) end,
   generous = function(s) set_estimates(s, 2.0); sim.plan_autoplan(s) end,
   empty = function(s) end,
+  -- exploit attempts: token guesses with the days filled by contingency, and
+  -- estimates at the maximum
+  token = function(s)
+    for _, item in ipairs(s.plan.items) do if item.kind == "task" then sim.plan_set_estimate(s, item.key, 15) end end
+    sim.plan_autoplan(s)
+    for _, start in ipairs({ 540, 720, 840, 960, 1080 }) do add_daily(s, "buffer", start, start + 60, 12) end
+  end,
+  maximum = function(s)
+    for _, item in ipairs(s.plan.items) do if item.kind == "task" then sim.plan_set_estimate(s, item.key, 24 * 60) end end
+    sim.plan_autoplan(s)
+  end,
+  all_buffer = function(s) for start = 480, 1320, 60 do add_daily(s, "buffer", start, start + 60, 13) end end,
   -- the same six hours of contingency, placed well or badly
   buffer_spread = function(s)
     sim.plan_autoplan(s); remove_kind(s, "buffer")
@@ -118,6 +130,10 @@ M.BEHAVIOURS = {
   sensible = { reserve = true, fill = 2, late = 1320, unplanned = true, only_short = true },
   -- works on anything open whenever possible, skips breaks
   grinder = { reserve = true, fill = 99, late = 1440, unplanned = true, push = true, sacrifice = true },
+  -- does everything the moment it is handed out, but stops at 22:00 and rests
+  eager = { reserve = true, fill = 99, late = 1320, unplanned = true },
+  -- keeps the plan but takes a break whenever nothing is due today
+  rester = { reserve = true, rests = true },
   -- ends every day straight away
   skipper = { skip = true },
   -- diligent, but never touches the hardest task (the essay)
@@ -165,6 +181,10 @@ local function step(state, style, memo)
   if state.decision then decide(state, style); return true end
   if style.skip then assert(sim.end_day(state, true)); return true end
   local v = sim.view(state)
+  if style.rests and state.minute < 1320 and v.action.id == "skip" and memo.rest ~= state.day * 2000 + state.minute then
+    memo.rest = state.day * 2000 + state.minute
+    if sim.rest(state, "breather") then return true end
+  end
   local idle = v.action.id == "skip" or v.action.id == "sleep"
   local key = state.day * 2000 + state.minute
   if idle and style.fill and state.minute < (style.late or 1320) and memo.tried ~= key then
@@ -260,6 +280,13 @@ M.SCENARIOS = {
   { name = "skips the hardest task", plan = "quick", behaviour = "dodger" },
   { name = "plans, then does nothing", plan = "quick", behaviour = "skipper" },
   { name = "empty plan, does nothing", plan = "empty", behaviour = "skipper" },
+  { name = "keeps to the plan sensibly", plan = "quick", behaviour = "sensible" },
+  { name = "sensible, big contingency", plan = "big_buffer", behaviour = "sensible" },
+  { name = "exploit: 15 min guesses + buffer", plan = "token", behaviour = "follow" },
+  { name = "exploit: maximum estimates", plan = "maximum", behaviour = "sensible" },
+  { name = "exploit: nothing but contingency", plan = "all_buffer", behaviour = "follow" },
+  { name = "finishes everything early", plan = "quick", behaviour = "eager" },
+  { name = "rests whenever free", plan = "quick", behaviour = "rester" },
   { name = "working student, careful", plan = "careful", behaviour = "diligent", profile = "working" },
   { name = "heavy load + commute, careful", plan = "careful", behaviour = "diligent", profile = "heavy" },
 }

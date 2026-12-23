@@ -11,6 +11,7 @@ local locations = require "campus.locations"
 local movement = require "campus.movement"
 local labels = require "campus.labels"
 local storage = require "save.storage"
+local tab_guard = require "save.tab_guard"
 local story_sim = require "story.sim"
 local clock = require "story.clock"
 local moments = require "story.moments"
@@ -233,6 +234,12 @@ end
 local function save(self)
   self.data.settings.reduced_motion = shared.settings.reduced_motion
   -- a practice semester lives in memory only: what is written is the real one
+  local where = tab_guard.state()
+  if where ~= "ok" and self.save_trouble ~= where then
+    self.save_trouble = where
+    toast(self, tab_guard.NOTICE[where], true)
+  end
+  if where == "other" then return end -- an older tab must not undo the newer one's progress
   local shown = self.data.story
   if self.practice then self.data.story = self.practice.kept end
   local ok = storage.save(self.data)
@@ -358,12 +365,13 @@ local function context(self)
       if not ok then toast(self, reason, true) end
       changed(self)
     end,
+    -- returns why not, so the panel can say it beside the button
     story_plan_add = function(key, days, start, finish)
       local ok, reason
       if #days == 1 then ok, reason = story_sim.plan_add_slot(story(), key, days[1], start, finish)
       else ok, reason = story_sim.plan_add_recurring(story(), key, days, start, finish) end
-      if not ok then toast(self, reason, true) end
       changed(self)
+      return not ok and reason or nil
     end,
     story_plan_remove = function(id)
       local ok, reason = story_sim.plan_remove_slot(story(), id)
@@ -432,11 +440,9 @@ local function context(self)
     story_follow = function(args, nights)
       local st = story()
       local res, err = story_sim.follow(st, nights)
-      local steps = res and res.follow and res.follow.steps or {}
       local where = st.phase == "locked" and story_sim.view(st).place
       -- with nothing under way now, the student is still where they last were
-      for i = #steps, 1, -1 do where = where or (steps[i].key and story_sim.place_of(st, steps[i].key)) end
-      go_to(where)
+      go_to(where or (res and st.last and st.last.follow and st.last.follow.place))
       after(self, res, err, args)
     end,
     story_work = function(key)
@@ -683,6 +689,11 @@ local function update_labels(self)
     top = theme.H - theme.TOP_HEIGHT - (self.toast and self.toast_h + 8 or 0) })
   for id, tag in pairs(placed) do
     local label = names[id]
+    -- with a panel open the campus is a backdrop: name only what is in sight
+    if tag.side and self.screen and id ~= self.goal_place then
+      gui.set_enabled(label.node, false)
+      label.shown = nil
+    else
     gui.set_position(label.node, vmath.vector3(tag.x, tag.y, 0))
     local text = tag.side and string.format(SIDE_MARK[tag.side], label.words) or label.words
     if label.shown ~= text then
@@ -694,6 +705,7 @@ local function update_labels(self)
     gui.set_color(label.node, id == self.goal_place and vmath.vector4(1, 0.80, 0.30, 0.97) or
       (self.offers[id] and vmath.vector4(0.80, 0.94, 0.86, 0.95) or vmath.vector4(1, 0.97, 0.90, 0.92)))
     gui.set_enabled(label.node, true)
+    end
   end
 end
 
@@ -725,6 +737,7 @@ function init(self)
   self.ui = widgets.new()
   self.stack = {}
   local notice
+  tab_guard.claim()
   self.data, notice = storage.load(story_sim.sanitize)
   shared.settings.reduced_motion = self.data.settings.reduced_motion
   self.ctx = context(self)
