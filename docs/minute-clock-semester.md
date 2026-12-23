@@ -92,7 +92,11 @@ simulation completes first; the animation is cosmetic.
   sustainability .05, surprises .05. A measure with nothing to assess (for
   example following an empty plan) has no score and is left out. Sustainable
   workload is multiplied by the share of the semester's coursework done.
-  Contingency is scored 0 when work ran over and none was reserved.
+  Contingency is scored 0 when work ran over and none was reserved. Only
+  usable contingency counts: a block on or before the due day of work that
+  already had time scheduled earlier. Above 3x the real overrun the score eases
+  to 70% at 6x. With no study planned, work done outside the timetable scores
+  "following the plan" 0 (contingency and free time used count as followed).
 * `python tests/run_balance.py 1 100` compares fifteen strategies over the same
   seeds; `tests/balance_test.lua` checks the intended ordering on a few seeds.
 * Break point (3 h), long day (6 h) and their stress costs.

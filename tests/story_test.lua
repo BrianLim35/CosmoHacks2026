@@ -1335,4 +1335,41 @@ suite:test("an extension is unavailable for work that is already overdue", funct
   assert(sim.decide(s, "rest"))
 end)
 
+suite:test("no study plan but all the work done unscheduled: following the plan scores 0, the work still counts", function()
+  local balance = require "tests.balance"
+  local s = balance.play("empty", "diligent", 3)
+  local r = s.result
+  check.equal(metric(r, "adherence").score, 0)
+  check.contains(metric(r, "adherence").summary, "outside any timetable")
+  check.equal(metric(r, "completion").score, 100, "finished work keeps its credit")
+  check.truthy(metric(r, "commitments").score == 100)
+  check.truthy(r.overall >= 50 and r.overall <= 70, "proportionate: " .. r.overall)
+end)
+
+suite:test("contingency only counts where it can help: before a deadline, after the work has started", function()
+  local s = planning({ load = "standard" })
+  slot(s, "essay", 2, t(9), t(12))
+  slot(s, "buffer", 1, t(8), t(9))   -- before any work is scheduled
+  slot(s, "buffer", 3, t(14), t(15)) -- after essay work began, before its deadline (day 6)
+  slot(s, "buffer", 14, t(9), t(11)) -- after every deadline
+  local usable, total = evaluate.usable_contingency(s.plan)
+  check.equal(total, 240)
+  check.equal(usable, 60)
+end)
+
+suite:test("contingency far beyond the real overrun eases down, and the summary says where reserve was wasted", function()
+  local s = planning({ load = "standard" })
+  slot(s, "problem_set", 1, t(7), t(10))
+  for day = 1, 3 do slot(s, "buffer", day, t(19), t(22)) end
+  slot(s, "buffer", 14, t(20), t(21))
+  lock(s, 1)
+  for _, task in ipairs(s.tasks) do task.need = task.key == "problem_set" and task.need + 60 or task.need end
+  s.need.problem_set = s.need.problem_set + 60
+  local r = finish(s)
+  local c = metric(r, "contingency")
+  check.equal(c.score, 70, "9 h usable for 1 h of overrun")
+  check.contains(c.summary, "could not help")
+  check.contains(c.summary, "could have been free time")
+end)
+
 return suite:run()

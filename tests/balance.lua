@@ -46,6 +46,15 @@ M.PLANS = {
   big_buffer = function(s) sim.plan_autoplan(s); add_daily(s, "buffer", 990, 1080, 12) end,
   generous = function(s) set_estimates(s, 2.0); sim.plan_autoplan(s) end,
   empty = function(s) end,
+  -- the same six hours of contingency, placed well or badly
+  buffer_spread = function(s)
+    sim.plan_autoplan(s); remove_kind(s, "buffer")
+    for _, day in ipairs({ 2, 4, 5, 9, 11, 12 }) do sim.plan_add_slot(s, "buffer", day, 990, 1050) end
+  end,
+  buffer_after = function(s)
+    sim.plan_autoplan(s); remove_kind(s, "buffer")
+    sim.plan_add_slot(s, "buffer", 14, 540, 720); sim.plan_add_slot(s, "buffer", 14, 780, 960)
+  end,
   recreation = function(s)
     sim.plan_autoplan(s)
     add_daily(s, "exercise", 1080, 1140)
@@ -153,6 +162,14 @@ local function step(state, style, memo)
       if res then return true end
     end
   end
+  -- a plan-follower spends contingency blocks on the work that is furthest behind
+  if style.reserve and v.objective == "Contingency time" and memo.tried ~= key then
+    local t = urgent(state, 99, style.avoid)
+    if t then
+      memo.tried = key
+      if sim.work(state, t.key) then return true end
+    end
+  end
   if style.avoid and v.action.id == "work" and v.action.key == style.avoid then
     local res, err = sim.skip(state, true)
     if not res then error("skip refused: " .. tostring(err)) end
@@ -212,6 +229,9 @@ M.SCENARIOS = {
   { name = "quick plan, only follows it", plan = "quick", behaviour = "follow" },
   { name = "no contingency, diligent", plan = "no_buffer", behaviour = "diligent" },
   { name = "lots of contingency, diligent", plan = "big_buffer", behaviour = "diligent" },
+  { name = "6 h contingency before deadlines", plan = "buffer_spread", behaviour = "follow" },
+  { name = "6 h contingency after deadlines", plan = "buffer_after", behaviour = "follow" },
+  { name = "lots of contingency, follows plan", plan = "big_buffer", behaviour = "follow" },
   { name = "generous estimates, diligent", plan = "generous", behaviour = "diligent" },
   { name = "recreation every day, diligent", plan = "recreation", behaviour = "diligent" },
   { name = "grinds every free minute", plan = "quick", behaviour = "grinder" },

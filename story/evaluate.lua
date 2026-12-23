@@ -147,7 +147,16 @@ end
 local function adherence(state)
   local t = totals(state)
   if study_planned(state) == 0 then
-    return { score = nil, totals = t, summary = "Not assessed: no study time was planned, so there was no schedule to follow." }
+    -- with no study planned there is only something to judge if work was
+    -- done: work in reserved time counts as following the plan, work in
+    -- unplanned time does not
+    local reserve = t.buffer_used + t.free_used
+    if reserve + t.unplanned_work <= 0 then
+      return { score = nil, totals = t, summary = "Not assessed: no study time was planned and no work was done." }
+    end
+    return { score = pct(reserve / (reserve + t.unplanned_work)), totals = t,
+      summary = "No study time was planned, so " .. hm(t.unplanned_work) .. " of study happened outside any timetable" ..
+        (reserve > 0 and ("; " .. hm(reserve) .. " used reserved contingency or free time") or "") .. "." }
   end
   local target = math.max(0, t.planned - t.freed - t.event_unavoidable - t.breaks)
   local reserve = t.buffer_used + t.free_used
@@ -186,8 +195,41 @@ local function commitments(state)
   return { score = pct(t.attended / total), summary = t.attended .. " of " .. total .. " fixed commitments attended." }
 end
 
+-- Contingency is only useful where it can absorb overrun: on or before the
+-- due day of work that already had time scheduled by then. Blocks after the
+-- last deadline, or before any work on an assignment is scheduled, cannot help.
+local function usable_contingency(baseline)
+  local first_work, total, usable = {}, 0, 0
+  for _, s in ipairs(baseline.slots) do
+    local item = timetable.find(baseline, s.item)
+    if item and item.kind == "task" then
+      first_work[item.key] = math.min(first_work[item.key] or math.huge, s.day * clock.MIDNIGHT + s.start)
+    end
+  end
+  for _, s in ipairs(baseline.slots) do
+    local item = timetable.find(baseline, s.item)
+    if item and item.kind == "buffer" then
+      local len = s.finish - s.start
+      total = total + len
+      for _, task in ipairs(baseline.items) do
+        local first = task.kind == "task" and first_work[task.key]
+        if first and first < s.day * clock.MIDNIGHT + s.start and s.day <= task.due then
+          usable = usable + len
+          break
+        end
+      end
+    end
+  end
+  return usable, total
+end
+M.usable_contingency = usable_contingency
+
+-- Beyond this multiple of the real overrun, more reserve stops looking like
+-- caution and starts costing free time; the score eases down to a floor.
+M.EXCESS_FROM, M.EXCESS_TO, M.EXCESS_FLOOR = 3, 6, 0.7
+
 local function contingency(state)
-  local planned = timetable.total_of_kind(state.baseline, "buffer")
+  local usable, planned = usable_contingency(state.baseline)
   local overrun = 0
   for _, item in ipairs(state.baseline.items) do
     if item.kind == "task" then
@@ -197,17 +239,30 @@ local function contingency(state)
   end
   local used = totals(state).buffer_used
   local score, summary
+  local where = ""
+  if planned > usable then
+    where = " " .. hm(planned - usable) .. " of it fell where it could not help (after the deadlines, or before the work began)."
+  end
   if overrun <= 0 and study_planned(state) == 0 and planned == 0 then
     score, summary = nil, "Not assessed: nothing was planned and no work ran over."
   elseif overrun <= 0 then
-    score = planned > 0 and 100 or 70
-    summary = "No task needed more than its estimate; " .. hm(planned) .. " of contingency was reserved."
+    score = usable > 0 and 100 or 70
+    summary = "No task needed more than its estimate; " .. hm(planned) .. " of contingency was reserved." .. where
   else
-    score = pct(math.min(1, planned / overrun))
+    local ratio = usable / overrun
+    local value = math.min(1, ratio)
+    if ratio > M.EXCESS_FROM then
+      local over = math.min(1, (ratio - M.EXCESS_FROM) / (M.EXCESS_TO - M.EXCESS_FROM))
+      value = 1 - over * (1 - M.EXCESS_FLOOR)
+    end
+    score = pct(value)
     summary = "Work needed " .. hm(overrun) .. " more than estimated; " .. hm(planned) .. " of contingency was reserved and " ..
-      hm(used) .. " was used."
+      hm(used) .. " was used." .. where
+    if ratio > M.EXCESS_FROM then
+      summary = summary .. " That is far more than the work needed: some of it could have been free time."
+    end
   end
-  return { score = score, summary = summary, planned = planned, needed = overrun, used = used }
+  return { score = score, summary = summary, planned = planned, usable = usable, needed = overrun, used = used }
 end
 
 local function workload(state)
