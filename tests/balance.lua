@@ -22,7 +22,7 @@ local function set_estimates(s, factor)
     if item.kind == "task" then
       local typical
       for _, c in ipairs(content.COURSEWORK) do if c.key == item.key then typical = c.typical end end
-      sim.plan_set_estimate(s, item.key, snap(typical * factor))
+      sim.plan_set_estimate(s, item.key, snap((typical or item.estimate) * factor))
     end
   end
 end

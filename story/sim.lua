@@ -64,6 +64,16 @@ local function snap(v) return math.floor(v / clock.STEP + 0.5) * clock.STEP end
 ---------------------------------------------------------------------------
 -- Seeded random numbers (Park-Miller), so a semester can be replayed.
 ---------------------------------------------------------------------------
+-- Neighbouring seeds (one semester and the next) must give unrelated sequences.
+-- Used as they are, the first draw hardly moves: until batch 4.8 the problem
+-- set needed the same hidden effort every semester.
+local function spread_seed(seed)
+  local h, text = 5381, "semester:" .. seed
+  for i = 1, #text do h = (h * 33 + text:byte(i)) % 2147483629 end
+  for _ = 1, 3 do h = (h * 16807 + 11) % 2147483647 end
+  return h % 2147483646 + 1
+end
+
 local function next_random(state)
   state.rng = (state.rng * 16807) % 2147483647
   return state.rng / 2147483647
@@ -123,7 +133,7 @@ function M.new(profile, seed, opts)
   if not clean then return nil, reason end
   seed = math.floor(tonumber(seed) or 1) % 2147483646 + 1
   local state = {
-    version = M.VERSION, phase = "planning", profile = clean, seed = seed, rng = seed, day = 1, minute = clock.WAKE,
+    version = M.VERSION, phase = "planning", profile = clean, seed = seed, rng = spread_seed(seed), day = 1, minute = clock.WAKE,
     days = M.DAYS, stress = 2, tasks = {}, seen = {}, log = {}, next_task_id = 1, finished = false,
     reviews = {}, need = {}, previous = opts.previous, no_events = opts.no_events or nil, event_count = 0,
     overlays = {}, next_overlay = 1, wake_delay = 0, decision = nil, day_event = nil,
@@ -144,9 +154,18 @@ function M.new(profile, seed, opts)
   local practice = opts.practice and content.PRACTICE
   if practice then state.practice, state.days = true, practice.days end
   local items = {}
-  for _, base in ipairs(practice and practice.coursework or content.COURSEWORK) do
+  local function pick(n) return math.floor(next_random(vary) * n) + 1 end
+  local work, extra = practice and practice.coursework or content.COURSEWORK, nil
+  if vary then
+    extra = content.EXTRAS[pick(#content.EXTRAS)]
+    local list = {}
+    for i, t in ipairs(work) do list[i] = t end
+    list[#list + 1] = extra
+    work = list
+  end
+  for _, base in ipairs(work) do
     local t = base
-    if vary then
+    if vary and base ~= extra then
       t = {}
       for k, v in pairs(base) do t[k] = v end
       local options = content.VARIANTS[base.key] or {}
@@ -158,7 +177,7 @@ function M.new(profile, seed, opts)
       t.due = math.max(3, math.min(M.DAYS - 1, base.due + math.floor(next_random(vary) * 3) - 1))
     end
     if not t.loads or t.loads[clean.load] then
-      local factor = opts.exact_need and 1 or (t.spread[1] + next_random(state) * (t.spread[2] - t.spread[1]))
+      local factor = opts.exact_need and 1 or (t.spread[1] + next_random(base == extra and extra and vary or state) * (t.spread[2] - t.spread[1]))
       state.need[t.key] = practice and t.need or math.max(clock.STEP, snap(t.typical * factor))
       items[#items + 1] = { key = t.key, title = t.title, kind = "task", place = t.place, estimate = t.typical, due = t.due,
         opens = not opts.all_open and t.opens or 1,
@@ -169,7 +188,9 @@ function M.new(profile, seed, opts)
   for _, o in ipairs(content.OPTIONAL) do
     items[#items + 1] = { key = o.key, title = o.title, kind = "optional", place = o.place, estimate = o.minutes }
   end
-  local fixed = content.fixed_for(clean)
+  local fixed, news = content.fixed_for(clean, vary and pick)
+  if extra then table.insert(news, 1, "a " .. extra.title:lower() .. ", due day " .. extra.due) end
+  state.news = #news > 0 and news or nil
   for _, f in ipairs(fixed) do items[#items + 1] = { key = f.key, title = f.title, kind = "fixed", place = f.place } end
   state.plan = timetable.new_draft(items)
   for _, f in ipairs(fixed) do
@@ -527,6 +548,7 @@ local function run(state, act)
       task.part = gain % 100 > 0 and gain % 100 or nil
       if pace < 100 then state.exec.lost = (state.exec.lost or 0) + (e - t) * (100 - pace) / 100 end
       res.active = res.active + (e - t)
+      if pace < 100 then res.tired = (res.tired or 0) + (e - t) * (100 - pace) / 100 end
     end
     if e > clock.WIND_DOWN and act.type ~= "fixed" then state.late_today = true end
     -- boundaries at e
@@ -583,7 +605,7 @@ end
 
 local function finish_run(state, res)
   state.last = { reason = res.reason, from = res.from, to = res.to, day = res.day, key = res.key, type = res.type,
-    active = res.active, block = res.block, outcome = res.outcome }
+    active = res.active, tired = res.tired, block = res.block, outcome = res.outcome }
   -- A situation that fell due at the same moment (or during a fixed activity)
   -- arrives now. The stop reason keeps its priority; the decision is pending.
   if not state.decision and res.reason ~= "midnight" and event_due(state) then

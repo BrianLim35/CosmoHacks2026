@@ -52,9 +52,23 @@ function M.describe_last(state)
   return text
 end
 
+-- When the week made an answer clearly wise or clearly costly, say why once.
+local function verdict(state)
+  local e = state.exec.events[#state.exec.events]
+  if not e or not e.why then return "" end
+  if e.q < 0.5 then
+    return e.why == "tight" and " It cost more time than you had to spare." or (e.why == "worn" and " You were worn out already." or "")
+  end
+  if e.q >= 0.9 and e.why == "tight" then return " With so little time to spare, a sensible answer." end
+  return ""
+end
+
 describe = function(state, l)
   local span = l.from and l.to and (clock.fmt(l.from) .. "-" .. clock.fmt(l.to)) or ""
   local active = (l.active or 0) > 0 and (" " .. clock.hm(l.active) .. " of active work.") or ""
+  if (l.tired or 0) >= 5 then
+    active = " " .. clock.hm(l.active) .. " at the desk, but tired: it moved the work on by " .. clock.hm(math.floor(l.active - l.tired + 0.5)) .. "."
+  end
   local r = l.reason
   if r == "complete" then
     return span .. ": " .. finished_text(state, l.key)
@@ -73,7 +87,7 @@ describe = function(state, l)
     return (l.outcome and (l.outcome .. " Then something came up.") or (span .. ": something came up.")) .. active
   elseif r == "event_done" then
     local spent = (l.to or 0) - (l.from or 0)
-    return (l.outcome or "Dealt with it.") .. (spent > 0 and (" (" .. clock.hm(spent) .. ", now " .. clock.fmt(l.to) .. ".)")
+    return (l.outcome or "Dealt with it.") .. verdict(state) .. (spent > 0 and (" (" .. clock.hm(spent) .. ", now " .. clock.fmt(l.to) .. ".)")
       or "")
   elseif r == "midnight" then
     return span .. ": it is midnight. Time to sleep." .. active

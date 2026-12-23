@@ -110,7 +110,8 @@ local function idle_days(s)
 end
 
 function M.play(entry, seed)
-  local s = assert(sim.new(M.PEOPLE[seed % #M.PEOPLE + 1], seed, { semester = entry.semester }))
+  -- far-apart seeds: older versions gave neighbouring ones nearly the same start
+  local s = assert(sim.new(M.PEOPLE[seed % #M.PEOPLE + 1], seed * 48271 * 1009 % 2147483629, { semester = entry.semester }))
   entry.plan(s)
   assert(sim.confirm_plan(s))
   local eligible, chance = events.eligible, sim.EVENT_CHANCE

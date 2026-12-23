@@ -206,7 +206,9 @@ local function adherence(state)
   local used = t.buffer_used + t.free_used
   local reserve = math.min(used, reserve_allowed(state, t))
   t.unplanned_work = t.unplanned_work + used - reserve
-  local followed = t.kept + 0.5 * t.displaced + 0.5 * t.event_voluntary + reserve
+  -- booked work done ahead of its slot was moved, not improvised
+  local ahead = math.min(t.freed, t.unplanned_work)
+  local followed = t.kept + 0.5 * (t.displaced + t.event_voluntary) + 0.4 * ahead + reserve
   -- time an unavoidable disruption took has to be made up somewhere: doing so
   -- outside the timetable is not held against the plan
   local whole = target + reserve + math.max(0, t.unplanned_work - t.event_unavoidable)
@@ -438,7 +440,7 @@ local function lessons(state, parts, cost)
           -- a fair guess that lost: more hours on every estimate is the wrong lesson
           add(weight - 22, "luck", "Unlucky with " .. facts .. "Your guess was fair. Contingency is for this.")
         else
-          add(weight, "low", "You underestimated " .. facts .. (mid and "Start nearer the middle of the usual range." or ("Allow about " .. hm(r.need) .. " for work like it.")))
+          add(weight, "low", "You underestimated " .. facts .. (mid and "Start from what others needed, and take the one in the middle." or ("Allow about " .. hm(r.need) .. " for work like it.")))
         end
       else
         add(weight - 20, "high", "You overestimated " .. r.title .. " by " .. hm(r.error) .. " (needed " .. hm(r.need) .. ").")
@@ -514,6 +516,20 @@ local function lessons(state, parts, cost)
   return out, ids
 end
 
+-- What last semester's lessons asked for and this one put right, in words.
+local FIXED = { coverage = "all of the work is in your timetable", low = "no big underestimates", high = "no big overestimates",
+  unfinished = "everything got finished", unplanned = "study happened where you planned it", commitments = "you kept your commitments",
+  stretch = "a steadier pace", reserve = "enough contingency", placement = "contingency where it helps", displaced = "nothing had to be given up" }
+local function put_right(state, ids, metrics)
+  local now, out, assessed = {}, {}, {}
+  for _, id in ipairs(ids) do now[id] = true end
+  for _, m in ipairs(metrics) do assessed[m.id] = (m.score or 0) >= 75 end
+  for _, id in ipairs(state.previous and state.previous.lesson_ids or {}) do
+    if FIXED[id] and not now[id] and assessed[LESSON_METRIC[id]] and #out < 2 then out[#out + 1] = FIXED[id] end
+  end
+  return #out > 0 and out or nil
+end
+
 function M.evaluate(state)
   local parts = {
     estimation = estimation(state), coverage = coverage(state), adherence = adherence(state),
@@ -534,7 +550,7 @@ function M.evaluate(state)
   local t = totals(state)
   local told, told_ids = lessons(state, parts, cost)
   return {
-    overall = weight > 0 and math.floor(total / weight + 0.5) or 0, metrics = metrics, lessons = told, lesson_ids = told_ids,
+    overall = weight > 0 and math.floor(total / weight + 0.5) or 0, metrics = metrics, lessons = told, lesson_ids = told_ids, put_right = put_right(state, told_ids, metrics),
     rows = parts.estimation.rows, estimation = parts.estimation.sum,
     pools = { buffer_planned = parts.contingency.planned, buffer_used = t.buffer_used, free_used = t.free_used,
       displaced = t.displaced, freed = t.freed, unplanned = t.unplanned_work },

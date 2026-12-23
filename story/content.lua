@@ -8,6 +8,8 @@
 -- does on a real course instead of all being available on day 1.
 --
 -- The spreads are PROVISIONAL tuning (see docs/minute-clock-semester.md).
+local clock = require "story.clock"
+
 local M = {}
 
 M.COURSEWORK = {
@@ -50,6 +52,17 @@ M.VARIANTS = {
   },
 }
 
+-- From the second semester on, one more small assignment lands somewhere in the
+-- fortnight. Which one, and when, is part of what makes each semester its own.
+M.EXTRAS = {
+  { key = "reading", title = "Reading response", place = "library", typical = 105, opens = 3, due = 7, spread = { 0.7, 1.6 },
+    clue = "The page you have to write is short. The chapters behind it are not." },
+  { key = "review", title = "Peer review", place = "library", typical = 90, opens = 6, due = 9, spread = { 0.8, 1.6 },
+    clue = "Reading somebody's draft is quick. Saying something useful about it is not." },
+  { key = "talk", title = "Short talk", place = "lecture", typical = 120, opens = 8, due = 11, spread = { 0.8, 1.7 },
+    clue = "Five minutes of talking, and every minute wants rehearsing twice." },
+}
+
 -- The practice semester (ui/tutorial.lua): two small assignments, one of
 -- which always needs longer than the usual guess, so the overrun is met.
 M.PRACTICE = {
@@ -80,25 +93,45 @@ local LECTURE_DAYS = {
   heavy = { 1, 2, 3, 4, 8, 9, 10, 11 },
 }
 
-function M.fixed_for(profile)
-  local out = {
-    { key = "lecture", title = "Lecture", place = "lecture", days = LECTURE_DAYS[profile.load], start = 600, finish = 690 },
-  }
+-- Later semesters may bring another timetable: other lecture days, lectures
+-- after lunch, other shifts. Each list starts with the first semester's.
+local LECTURE_WEEKS = {
+  light = { LECTURE_DAYS.light, { 2, 5, 9, 12 }, { 3, 4, 10, 11 } },
+  standard = { LECTURE_DAYS.standard, { 2, 4, 5, 9, 11, 12 }, { 1, 2, 4, 8, 9, 11 } },
+  heavy = { LECTURE_DAYS.heavy, { 1, 2, 4, 5, 8, 9, 11, 12 }, { 2, 3, 4, 5, 9, 10, 11, 12 } },
+}
+local LECTURE_AT = { 600, 780, 840 }
+local WEEKDAY_SHIFTS = { { 2, 4, 9, 11 }, { 1, 4, 8, 11 }, { 3, 5, 10, 12 } }
+local WEEKEND_AT = { 720, 540, 900 }
+
+-- `pick(n)`, given from the second semester on, returns 1..n. The second result
+-- lists what is different, in words, for the planning screen.
+function M.fixed_for(profile, pick)
+  local function one(list) return list[pick and pick(#list) or 1] end
+  local days, at, news = one(LECTURE_WEEKS[profile.load]), one(LECTURE_AT), {}
+  if profile.commute == "long" and profile.care == "some" then at = LECTURE_AT[1] end -- the school run leaves no other way
+  local out = { { key = "lecture", title = "Lecture", place = "lecture", days = days, start = at, finish = at + 90 } }
+  if days ~= LECTURE_DAYS[profile.load] or at ~= LECTURE_AT[1] then
+    news[#news + 1] = (days ~= LECTURE_DAYS[profile.load] and "lectures on other days" or "lectures") .. " at " .. clock.fmt(at)
+  end
   if profile.job == "weekend" then
-    out[#out + 1] = { key = "shift", title = "Cafe shift", place = "work", days = { 6, 7, 13, 14 }, start = 720, finish = 960 }
+    local from = one(WEEKEND_AT)
+    out[#out + 1] = { key = "shift", title = "Cafe shift", place = "work", days = { 6, 7, 13, 14 }, start = from, finish = from + 240 }
+    if from ~= WEEKEND_AT[1] then news[#news + 1] = "weekend shifts from " .. clock.fmt(from) end
   elseif profile.job == "weekday" then
-    out[#out + 1] = { key = "shift", title = "Cafe shift", place = "work", days = { 2, 4, 9, 11 }, start = 1020, finish = 1260 }
+    local on = one(WEEKDAY_SHIFTS)
+    out[#out + 1] = { key = "shift", title = "Cafe shift", place = "work", days = on, start = 1020, finish = 1260 }
+    if on ~= WEEKDAY_SHIFTS[1] then news[#news + 1] = "shifts on other evenings" end
   end
   if profile.care == "some" then
     out[#out + 1] = { key = "pickup", title = "School pickup", place = "home", days = { 1, 2, 3, 4, 5, 8, 9, 10, 11, 12 },
       start = 930, finish = 975 }
   end
   if profile.commute == "long" then
-    local ld = LECTURE_DAYS[profile.load]
-    out[#out + 1] = { key = "commute_in", title = "Commute in", place = "home", days = ld, start = 525, finish = 600 }
-    out[#out + 1] = { key = "commute_out", title = "Commute home", place = "home", days = ld, start = 690, finish = 765 }
+    out[#out + 1] = { key = "commute_in", title = "Commute in", place = "home", days = days, start = at - 75, finish = at }
+    out[#out + 1] = { key = "commute_out", title = "Commute home", place = "home", days = days, start = at + 90, finish = at + 165 }
   end
-  return out
+  return out, news
 end
 
 -- One line per circumstance saying what it changed (shown while planning).

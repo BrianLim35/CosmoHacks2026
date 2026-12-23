@@ -1059,7 +1059,7 @@ suite:test("doing everything outside the timetable is not following the plan", f
   lock(s, 2)
   assert(sim.work(s, "essay"))
   local r = finish(s)
-  check.truthy(metric(r, "adherence").score < 20, "score " .. tostring(metric(r, "adherence").score))
+  check.truthy(metric(r, "adherence").score <= 40, "done early is moved, not followed: " .. tostring(metric(r, "adherence").score))
   check.equal(r.pools.unplanned, 120)
   check.contains(s.reviews[1].lines[1], "outside the timetable 2 h")
   check.contains(table.concat(s.reviews[1].insights, " "), "outside your timetable")
@@ -1412,6 +1412,17 @@ suite:test("study hidden in contingency is not following a plan", function()
   check.truthy(s.result.overall < 70, "not a pass mark for planning: " .. s.result.overall)
 end)
 
+suite:test("the next semester's hidden effort is unrelated to this one's", function()
+  for _, key in ipairs({ "problem_set", "essay" }) do
+    local seen, n = {}, 0
+    for k = 0, 11 do
+      local need = sim.new(profile.default(), 1766500000 + k).need[key]
+      if not seen[need] then seen[need], n = true, n + 1 end
+    end
+    check.truthy(n >= 5, key .. " took only " .. n .. " different times in 12 semesters")
+  end
+end)
+
 suite:test("guessing half and guessing double are the same size of mistake", function()
   local g = evaluate.guess_score
   check.truthy(math.abs(g(120, 240) - g(480, 240)) < 0.001)
@@ -1636,7 +1647,8 @@ suite:test("later semesters vary their assignments; the first never does", funct
         titles[item.title] = true
         dues[item.key .. item.due] = true
         check.truthy(item.due >= 3 and item.due <= sim.DAYS - 1, "due day in range")
-        if item.title ~= timetable.find(a.plan, item.key).title or item.due ~= timetable.find(a.plan, item.key).due then
+        local first = timetable.find(a.plan, item.key)
+        if not first or item.title ~= first.title or item.due ~= timetable.find(a.plan, item.key).due then
           differs = true
         end
       end
@@ -1893,7 +1905,7 @@ suite:test("a token guess does not count as a fully booked semester", function()
   local s = planning({ load = "standard" })
   for _, item in ipairs(s.plan.items) do if item.kind == "task" then assert(sim.plan_set_estimate(s, item.key, 15)) end end
   assert(sim.plan_autoplan(s))
-  check.contains(table.concat(sim.plan_warnings(s), " "), "less than such work ever takes")
+  check.contains(table.concat(sim.plan_warnings(s), " "), "less than anybody has ever needed")
   lock(s, 2)
   while s.phase == "locked" do assert(sim.end_day(s, true)) end
   check.truthy(metric(s.result, "coverage").score < 15, "score " .. metric(s.result, "coverage").score)
