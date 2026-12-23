@@ -37,7 +37,7 @@ Write the minute, what they did, and their own words. Tick what happens without 
 | Reads "Work on first" in the results, and says whether it fits what happened | |
 | Opens Compare or Lessons | |
 | Starts a second semester without being asked | |
-
+| Books by hand (by clicking the picture, or with buttons), or presses Quick plan | |
 | Presses Follow again after it warns about a deadline, or works on it | |
 | Notices when something the student hopes for is open on campus | |
 | Doubts a number, or finds two that disagree (which?) | |

@@ -125,6 +125,7 @@ local function booking(s)
     if #days == 1 then ok, reason = sim.plan_add_slot(s, key, days[1], start, finish) else ok, reason = sim.plan_add_recurring(s, key, days, start, finish) end
     return not ok and reason or nil
   end
+  ctx.story_plan_auto = function() sim.plan_autoplan(s); draw() end
   draw()
   return args, function(id) assert(ui.runs[id], id)() end, function(...) ui.spots.calendar(...) end, function() return ui end
 end
@@ -149,6 +150,16 @@ suite:test("adding again and again books every guess, then asks about contingenc
     elseif item.kind == "buffer" then check.equal(timetable.scheduled(s.plan, item.key), 0, "contingency is the player's choice") end
   end
   check.truthy(presses < 25, "presses: " .. presses)
+end)
+
+suite:test("after Quick plan the suggested block is still free to book", function()
+  local s = story()
+  local args, press = booking(s)
+  press("plan:auto")
+  local before = #s.plan.slots
+  press("add:one")
+  check.equal(args.problem, nil)
+  check.equal(#s.plan.slots, before + 1)
 end)
 
 suite:test("a click on the timetable picks a time, and a second click books it", function()
