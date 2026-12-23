@@ -160,7 +160,7 @@ suite:test("timetable: estimate is separate from scheduled time, with warnings t
   slot(s, "essay", 9, t(9), t(10))
   check.contains(table.concat(sim.plan_warnings(s), "\n"), "after its deadline")
   slot(s, "buffer", 2, t(10), t(10, 15))
-  check.contains(table.concat(sim.plan_warnings(s), "\n"), "under a tenth")
+  check.contains(table.concat(sim.plan_warnings(s), "\n"), "covers ordinary overruns")
   check.truthy(sim.confirm_plan(s), "a risky plan can still be confirmed")
 end)
 
@@ -1199,7 +1199,7 @@ suite:test("unplanned time stops at the next reserved block, never using it sile
   check.equal(sim.decision_info(s).options[1].label, "Keep going in unplanned time until 16:00")
   assert(sim.decide(s, "go"))
   check.equal(s.minute, t(16))
-  check.equal(sim.decision_info(s).title, "Reserved time ahead")
+  check.equal(sim.decision_info(s).title, "Contingency ahead")
   check.equal(sim.find_task(s, "essay").done, 180)
 end)
 
@@ -1385,7 +1385,7 @@ suite:test("contingency far beyond the real overrun eases down, and the summary 
   local c = metric(r, "contingency")
   check.equal(c.score, 70, "9 h usable for 1 h of overrun")
   check.contains(c.summary, "could not help")
-  check.contains(c.summary, "could have been free time")
+  check.contains(c.summary, "most of it went unused")
 end)
 
 suite:test("restart and new student never drop progress: the old semester goes into the history", function()
@@ -1710,6 +1710,68 @@ suite:test("the quick plan spreads work over each assignment's own days", functi
       if item.kind == "task" then check.truthy(x.day >= item.opens and x.day < item.due, item.key .. " day " .. x.day) end
     end
   end
+end)
+
+-- Found by the independent review of batch 4.7.
+suite:test("the same family duty can come up twice and both can be done", function()
+  local s = planning()
+  lock(s, 2)
+  for _ = 1, 2 do
+    s.decision = { kind = "event", event = "family_call" }
+    assert(sim.decide(s, "brief"))
+    s.decision = nil
+    local t = s.tasks[#s.tasks]
+    check.equal(sim.find_task(s, t.key), t, "found by its own name")
+    for _ = 1, 6 do
+      if t.status == "done" then break end
+      if s.decision then assert(sim.decide(s, sim.decision_info(s).options[1].id)) else assert(sim.work(s, t.key)) end
+    end
+    check.equal(t.status, "done")
+  end
+  check.equal(s.tasks[#s.tasks].key, "call_back_2")
+end)
+
+suite:test("making up time an unavoidable disruption took is not held against the plan", function()
+  local s = planning({ load = "standard" })
+  assert(sim.plan_autoplan(s))
+  lock(s, 2)
+  while s.phase == "locked" do
+    if s.decision then assert(sim.decide(s, sim.decision_info(s).options[1].id))
+    elseif not sim.follow(s) then assert(sim.end_day(s, true)) end
+  end
+  local d
+  for _, day in pairs(s.exec.settled) do if day.planned > 0 then d = day end end
+  local function adherence() return metric(evaluate.evaluate(s), "adherence").score end
+  -- without a disruption, 60 minutes outside the plan cost something
+  local before = adherence()
+  d.kept, d.unplanned_work = d.kept - 60, d.unplanned_work + 60
+  d.missed = d.missed + 60
+  local skipped = adherence()
+  d.missed, d.event_unavoidable = d.missed - 60, d.event_unavoidable + 60
+  local disrupted = adherence()
+  check.truthy(skipped < before and disrupted > skipped, skipped .. " " .. disrupted)
+  check.truthy(disrupted >= before - 2, "about as good as without it: " .. disrupted .. " against " .. before)
+end)
+
+suite:test("a token guess does not count as a fully booked semester", function()
+  local s = planning({ load = "standard" })
+  for _, item in ipairs(s.plan.items) do if item.kind == "task" then assert(sim.plan_set_estimate(s, item.key, 15)) end end
+  assert(sim.plan_autoplan(s))
+  check.contains(table.concat(sim.plan_warnings(s), " "), "less than such work ever takes")
+  lock(s, 2)
+  while s.phase == "locked" do assert(sim.end_day(s, true)) end
+  check.truthy(metric(s.result, "coverage").score < 15, "score " .. metric(s.result, "coverage").score)
+end)
+
+suite:test("help from others does not turn a sound estimate into a wrong one", function()
+  local s = planning({ load = "standard" })
+  assert(sim.plan_set_estimate(s, "essay", 420)); s.need.essay = 420
+  lock(s, 2)
+  local t = sim.find_task(s, "essay")
+  t.done = 120
+  require("story.moments").complete(s, require("story.moments").get("feedback") or { id = "x", needs = function() return t end, helps = 45, texts = { "" } })
+  check.truthy(t.need < 420)
+  for _, r in ipairs((evaluate.compare(s))) do if r.key == "essay" then check.equal(r.error, 0) end end
 end)
 
 return suite:run()

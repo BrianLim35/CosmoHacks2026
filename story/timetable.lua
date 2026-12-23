@@ -134,6 +134,16 @@ local function new_slot(plan, key, day, start, finish, extra)
   return slot
 end
 
+-- The first start from `from` on (or, failing that, earlier) with room for `len` minutes, or nil.
+function M.next_free(plan, day, from, len)
+  for _, first in ipairs({ from, clock.PLAN_FROM }) do
+    for start = first, clock.MIDNIGHT - len, clock.STEP do
+      if M.check(plan, day, start, start + len, day) then return start end
+    end
+  end
+  return nil
+end
+
 -- Fixed commitments are created only by the game when the profile is chosen.
 function M.add_fixed(plan, key, day, start, finish, series)
   return new_slot(plan, key, day, start, finish, { fixed = true, series = series })
@@ -227,13 +237,18 @@ end
 
 -- Warnings shown before confirming. None blocks the plan: learning to plan
 -- includes making a plan that turns out too tight. `capacity` is the usable
--- study minutes per day for this student.
-function M.warnings(plan, days, capacity)
+-- study minutes per day for this student, `reserve` the contingency that covers
+-- ordinary overruns (story/evaluate.lua, the same figure the results use).
+function M.warnings(plan, days, capacity, reserve)
   local out = {}
   local estimates = 0
   for _, item in ipairs(plan.items) do
     if item.kind == "task" then
       estimates = estimates + item.estimate
+      if item.typical and item.estimate <= item.typical.lo then
+        out[#out + 1] = item.title .. ": " .. clock.hm(item.estimate) .. (item.estimate < item.typical.lo and " is less than such work ever takes." or
+          " is the least such work takes.")
+      end
       local sched = M.scheduled(plan, item.key)
       if sched <= 0 then
         out[#out + 1] = item.title .. " has no time scheduled."
@@ -262,8 +277,9 @@ function M.warnings(plan, days, capacity)
   local buffer = M.total_of_kind(plan, "buffer")
   if buffer <= 0 then
     out[#out + 1] = "No contingency time is reserved. Estimates are often wrong and surprises happen."
-  elseif buffer < estimates * 0.1 then
-    out[#out + 1] = "Contingency is only " .. clock.hm(buffer) .. ", under a tenth of your estimates."
+  elseif buffer < (reserve or estimates * 0.1) * 0.6 then
+    out[#out + 1] = "Contingency is only " .. clock.hm(buffer) .. (reserve and ("; about " .. clock.hm(reserve) .. " covers ordinary overruns.") or
+      ", under a tenth of your estimates.")
   end
   return out
 end

@@ -20,7 +20,7 @@ local function finished_text(state, key)
   if math.abs(diff) < 15 then verdict = "right on your estimate"
   elseif diff > 0 then verdict = clock.hm(diff) .. " more than you estimated"
   else verdict = clock.hm(-diff) .. " less than you estimated" end
-  local due = t.finished_day and t.finished_day <= t.due and "on time" or "late"
+  local due = require("story.compare").on_time(t) and "on time" or "late"
   return "finished " .. t.title .. " (" .. due .. "): " .. clock.hm(t.done) .. " in all, " .. verdict .. "."
 end
 

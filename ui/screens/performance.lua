@@ -22,7 +22,7 @@ end
 local function bar(ui, x, y, w, score)
   ui:box(x + w / 2, y, w, 10, vmath.vector4(0.85, 0.85, 0.82, 1))
   if score > 0 then
-    local color = score >= 70 and theme.green or (score >= 45 and theme.amber or theme.red)
+    local color = score >= 70 and theme.green or (score >= 45 and theme.ochre or theme.red)
     ui:box(x + w * score / 200, y, w * score / 100, 10, color)
   end
 end
@@ -132,7 +132,7 @@ local function results_view(ui, ctx, story, args)
     { label = "Details", id = "perf:details", style = "secondary", weight = 0.72, font = "small", run = function() args.view = "scores"; args.page = 0; ctx.render() end },
     { label = "Compare", id = "perf:tasks", style = "secondary", weight = 0.72, font = "small", run = function() args.view = "tasks"; ctx.render() end },
     { label = "Lessons", id = "perf:lessons", style = "secondary", weight = 0.72, font = "small", run = function() args.view = "lessons"; ctx.render() end },
-    { label = ctx.practice() and "Finish practice" or "Next semester", weight = 1.3, id = "perf:next", style = "story", font = "small", run = ctx.story_next_semester },
+    { label = ctx.practice() and "End practice" or "Next semester", weight = 1.3, id = "perf:next", style = "story", font = "small", run = ctx.story_next_semester },
   }, { gap = 4 })
 end
 
@@ -146,7 +146,8 @@ local function scores_view(ui, ctx, story, args)
     local m = r.metrics[i]
     y = y - layout.label(ui, y, m.label .. ": " .. (m.score and (m.score .. " / 100") or "not assessed"), { color = theme.story }) - 1
     y = y - layout.label(ui, y, m.summary, { font = "small" }) - 3
-    for _, note in ipairs(m.notes or {}) do y = y - layout.label(ui, y, "- " .. note, { font = "small", color = theme.muted }) - 1 end
+    -- the estimates have a picture of their own under Compare
+    for _, note in ipairs(m.id ~= "estimation" and m.notes or {}) do y = y - layout.label(ui, y, "- " .. note, { font = "small", color = theme.muted }) - 1 end
     y = y - 6
   end
   local pages = math.ceil(#r.metrics / per)

@@ -8,7 +8,8 @@ Everything in the game is fiction and all numbers are illustrative. It never rea
 
 - **Editor:** open `game.project` in [Defold](https://defold.com/) 1.14.2 and choose **Project > Build HTML5** (or **Project > Build** for desktop).
 - **Command line:** `bash scripts/build_html5.sh` builds a release bundle into `dist/html5/` with Defold's `bob.jar` (JDK 25 needed; set `BOB` and `JAVA` if they are not on the default paths; `VARIANT=debug` for a debug build). Serve it over HTTP, for example `python -m http.server -d "dist/html5/TheOpportunityAtlas"`, and open the address. Defold's [HTML5 manual](https://defold.com/manuals/html5/) explains why opening `index.html` directly does not work.
-- **Tests:** `python -m pip install -r tests/requirements.txt`, then `python tests/run_tests.py`. Every test runs under Lua 5.1 and LuaJIT 2.1. `python tests/run_balance.py 1 100` compares twenty kinds of student and plan over the same seeds.
+- **Tests:** `python -m pip install -r tests/requirements.txt`, then `python tests/run_tests.py`. Every test runs under Lua 5.1 and LuaJIT 2.1. `python tests/run_balance.py 1 100` compares twenty-seven kinds of student and plan over the same seeds.
+- **Web package:** `python scripts/package_web.py` checks the release build and packs it for a web host; `python scripts/package_web.py serve` plays the package locally. See [web release](docs/web-release.md). Nothing is hosted yet.
 
 The game saves in the browser (IndexedDB). A private window starts fresh.
 
@@ -32,16 +33,16 @@ New players are offered a three-day **practice semester** with a guide. It never
 5. **Live it** (Activities). **Start** runs time to the next point that needs you; **Follow the plan** keeps going until something needs you. When work runs past its planned time, the game stops and asks: use contingency or free time, give up another planned activity, keep going in unplanned time, or stop. Every choice ends exactly where it says.
    In free time, **campus activities** (friends, feedback, a mock interview) are there to find. They are never scored.
 6. **Events** happen by chance from day 2: invitations you can decline, and disruptions you cannot. Each option says what it costs now and what it adds later.
-7. **Weekly reviews** on days 7 and 14, then **semester results**: eight scores, your estimates against what each task needed, ranked lessons, and the moments worth remembering. The lessons appear when you plan the next semester.
+7. **Weekly reviews** on days 7 and 14, then **semester results**: eight scores, your estimates against what each task needed, what each score cost, ranked lessons, and the moments worth remembering. The lessons appear when you plan the next semester.
 8. **Next semester** brings different assignments and dates. **Restart semester** and **New student** (Profile) ask before leaving a semester in progress and keep it in the history as unfinished.
 
-See [how to use](docs/how-to-use.md) for a fuller guide, [minute-clock semester](docs/minute-clock-semester.md) for the exact rules, the [playtest guide](docs/playtest-guide.md) and the [roadmap](docs/roadmap.md).
+See [how to use](docs/how-to-use.md) for a fuller guide, [minute-clock semester](docs/minute-clock-semester.md) for the exact rules, [does the feedback teach?](docs/learning.md), the [playtest guide](docs/playtest-guide.md) and the [roadmap](docs/roadmap.md).
 
 ## Architecture
 
 - `app/`: the bootstrap collection. `campus/`: the 3D campus (procedural meshes, movement, labels) and `campus.gui_script`, which presents the semester.
 - `story/`: the semester simulation, pure Lua with no engine calls. `sim.lua` (clock, runner, decisions, days, saving), `timetable.lua` (draft and checksummed locked baseline), `events.lua` (situations), `evaluate.lua` (reviews, scores, lessons), `content.lua`, `profile.lua`, `clock.lua`.
-- `ui/`: panels drawn with Defold GUI. `save/`: local save with backup and validation.
+- `ui/`: panels drawn with Defold GUI. `save/`: local save with validation, a last good copy, and a guard against two open tabs.
 - `tests/`: headless tests and the strategy simulator (`balance.lua`).
 - `main/`: the earlier weekly-hours prototype. It is no longer loaded by the game.
 
@@ -57,7 +58,7 @@ There is no account, backend, analytics or external API call.
 
 **Momen:** An optional companion could let a player edit and save their plan, but that would add account and privacy complexity. No Momen page is claimed. The in-game plan remains available without it.
 
-**Building with AI:** Codex assisted with research, architecture, code, and draft copy. Claude Code (Anthropic) assisted with the minute-clock semester, the campus art and interface code, the practice semester, the tests and the documentation. The builder must review and be able to explain these parts. No generated art or external asset has been used. Defold built-in font and materials are used.
+**Building with AI:** Codex assisted with research, architecture, code, and draft copy. Claude Code (Anthropic) assisted with the minute-clock semester, the campus art and interface code, the practice semester, the tests and the documentation. The builder must review and be able to explain these parts. No AI-generated images or audio have been used. Defold's built-in font and materials are used; see [third-party material](docs/third-party.md).
 
 ProtoFlow and Doriax are not in the game because this scenario needs neither hardware nor a second engine. Workshop attendance bonus depends on the event's attendance rules, not use in code.
 

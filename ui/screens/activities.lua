@@ -98,8 +98,7 @@ local function other_options(ui, ctx, story, view, y)
     count = count + 1
     local due = t.status == "overdue" and "OVERDUE" or ("due day " .. t.due)
     ui:button(theme.PANEL_X, y - 14, layout.WIDTH, 28,
-      ui.fit("Work on " .. t.title .. " to " .. clock.fmt(sim.work_until(story, t.key)) .. " (" ..
-        (t.status == "overdue" and due or ("day " .. t.due)) .. ")",
+      ui.fit(t.title .. " until " .. clock.fmt(sim.work_until(story, t.key)) .. " (" .. due .. ")",
         layout.WIDTH - 20, "small"),
       function() ctx.story_work(t.key) end, { id = "work:" .. t.key, style = "secondary", font = "small" })
     y = y - 32
@@ -145,9 +144,9 @@ function M.build(ui, ctx, args)
   y = M.START_Y - 36
   -- quiet stretches of the plan in one press; it stops whenever you are needed
   if act.id ~= "sleep" then
-    ui:button(theme.PANEL_X, y - 12, layout.WIDTH, 28, "Follow the plan until something needs you", function()
-      ctx.story_follow(args, early) end, { id = "act:follow", style = "secondary", font = "small" })
-    y = y - 34
+    ui:button(theme.PANEL_X, y - 15, layout.WIDTH, 34, "Follow the plan until something needs you", function()
+      ctx.story_follow(args, early) end, { id = "act:follow", style = "primary", font = "small" })
+    y = y - 40
   elseif early and story.day < story.days then
     -- everything is handed in: the rest of term in as few presses as wanted
     ui:button(theme.PANEL_X, y - 12, layout.WIDTH, 28, "Carry on until something happens", function()
@@ -159,8 +158,8 @@ function M.build(ui, ctx, args)
   local objective = view.objective and ("Now: " .. view.objective .. (place and (" (" .. place.name .. ")") or ""))
     or "Now: nothing scheduled"
   -- reserved time is only useful if the player knows how to use it
-  local RESERVED = { ["Contingency time"] = " - spare time for work that ran long. Use a Work on button below, or skip it.",
-    ["Free time"] = " - yours to rest, or to catch up with a Work on button below." }
+  local RESERVED = { ["Contingency time"] = " - spare time for work that ran long. Choose work below, or skip it.",
+    ["Free time"] = " - yours to rest, or to catch up on work below." }
   if RESERVED[view.objective] and #sim.open_tasks(story) > 0 then objective = objective .. RESERVED[view.objective] end
   y = y - layout.label(ui, y, objective, { color = theme.story }) - 2
   if view.next_commitment then

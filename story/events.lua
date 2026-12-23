@@ -104,7 +104,7 @@ M.list = {
     id = "train_delay", kind = "unavoidable", target = "any_task", weight = 3, cooldown = 6, max = 2,
     when = function(p, state) return p.commute == "long" and state.day >= 2 end,
     title = "Train delay",
-    text = "A signal failure leaves you stuck on the train. You lose an hour whatever you do.",
+    text = "A signal failure stops the trains just when you need one. You lose an hour whatever you do.",
     options = {
       { id = "read", label = "Read notes while you wait", minutes = 60, q = 0.8, stress = 0.5,
         outcome = "The hour is gone, but you stayed productive." },

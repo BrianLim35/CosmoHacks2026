@@ -35,12 +35,12 @@ end
 function M.step(state, world, input_x, input_y, camera_yaw, dt, speed_factor)
   local dx, dz = M.direction(input_x, input_y, camera_yaw)
   if dx ~= 0 or dz ~= 0 then
-    state.target = nil
+    state.target, state.way = nil, nil
   elseif state.target then
     local tx, tz = state.target.x - state.x, state.target.z - state.z
     local dist = math.sqrt(tx * tx + tz * tz)
     if dist <= M.ARRIVE_DISTANCE then
-      state.target = nil
+      state.target = state.way and table.remove(state.way, 1) or nil -- the next corner, if any
     else
       dx, dz = tx / dist, tz / dist
     end
@@ -62,7 +62,7 @@ function M.step(state, world, input_x, input_y, camera_yaw, dt, speed_factor)
   local desired = math.atan2(dx, dz)
   local diff = wrap_angle(desired - state.yaw)
   state.yaw = wrap_angle(state.yaw + diff * math.min(1, M.TURN_RATE * dt))
-  if blocked and state.target and moved < step * 0.2 then state.target = nil end
+  if blocked and state.target and moved < step * 0.2 then state.target, state.way = nil, nil end
   return state
 end
 

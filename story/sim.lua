@@ -86,7 +86,11 @@ function M.find_task(state, key_or_id)
 end
 
 local function add_task(state, t)
-  local task = { id = state.next_task_id, key = t.key, title = t.title, place = t.place, need = t.need, done = 0,
+  -- the same situation can arise twice; its work then needs a name of its own,
+  -- or every lookup would find the first, finished one
+  local key, n = t.key, 1
+  while M.find_task(state, key) do n = n + 1; key = t.key .. "_" .. n end
+  local task = { id = state.next_task_id, key = key, title = t.title, place = t.place, need = t.need, done = 0,
     opens = t.opens, due = t.due, base_due = t.due, status = "open", estimate = t.estimate, important = t.important,
     unplanned = t.unplanned }
   state.next_task_id = state.next_task_id + 1
@@ -178,26 +182,32 @@ function M.plan_set_estimate(state, key, minutes)
 end
 function M.plan_add_slot(state, key, day, start, finish)
   local ok, reason = planning_only(state); if not ok then return nil, reason end
+  state.plan.quick = nil -- shaped by hand from here on
   return timetable.add_slot(state.plan, key, day, start, finish, state.days)
 end
 function M.plan_add_recurring(state, key, day_list, start, finish)
   local ok, reason = planning_only(state); if not ok then return nil, reason end
+  state.plan.quick = nil
   return timetable.add_recurring(state.plan, key, day_list, start, finish, state.days)
 end
 function M.plan_remove_slot(state, id)
   local ok, reason = planning_only(state); if not ok then return nil, reason end
+  state.plan.quick = nil
   return timetable.remove_slot(state.plan, id)
 end
 function M.plan_remove_series(state, series)
   local ok, reason = planning_only(state); if not ok then return nil, reason end
+  state.plan.quick = nil
   return timetable.remove_series(state.plan, series)
 end
 function M.plan_move_slot(state, id, day, start, finish)
   local ok, reason = planning_only(state); if not ok then return nil, reason end
+  state.plan.quick = nil
   return timetable.move_slot(state.plan, id, day, start, finish, state.days)
 end
 function M.plan_autoplan(state)
   local ok, reason = planning_only(state); if not ok then return nil, reason end
+  state.plan.quick = true -- nothing of the player's own to lose yet
   return timetable.autoplan(state.plan, state.days, M.plan_capacity(state))
 end
 function M.plan_clear(state)
@@ -207,7 +217,7 @@ function M.plan_clear(state)
 end
 function M.plan_warnings(state)
   if state.phase ~= "planning" then return {} end
-  return timetable.warnings(state.plan, state.days, M.plan_capacity(state))
+  return timetable.warnings(state.plan, state.days, M.plan_capacity(state), evaluate.fair_reserve(state.plan.items))
 end
 
 ---------------------------------------------------------------------------
@@ -846,7 +856,9 @@ function M.decision_info(state)
     local task = M.find_task(state, d.key)
     return { kind = "resume", title = "Pick up again?", text = "The interruption is over. You have worked " ..
       clock.hm(task.done) .. " on " .. task.title .. " (you estimated " .. clock.hm(task.estimate) .. ").",
-      options = { { id = "resume", label = "Carry on with " .. task.title }, { id = "stop", label = "Not now" } } }
+      options = { { id = "resume", label = "Carry on until " .. clock.fmt(M.work_until(state, d.key)),
+        note = "On " .. task.title .. (block_at(state, state.minute) and "." or ", in time you had not planned.") },
+        { id = "stop", label = "Not now" } } }
   end
   local STOP_NOTE = "No more time is spent. You can pick it up again from Activities whenever you have time."
   if d.kind == "check" then
@@ -899,7 +911,11 @@ function M.decision_info(state)
   elseif d.overrun and d.from ~= "open" then
     title, intro = "Scheduled time used up", "The time you scheduled for this is over, and it is not finished."
   else
-    title = "Reserved time ahead"
+    title = n.kind == "gap" and "Keep going?" or (n.kind == "buffer" and "Contingency ahead" or (n.kind == "free" and "Free time ahead" or n.title .. " is next"))
+    local spec = d.type == "rest" and d.key and rest_spec(d.key)
+    if spec and n.kind ~= "gap" then
+      intro = spec.label .. " runs into " .. n.title .. ", booked " .. clock.fmt(n.start) .. "-" .. clock.fmt(n.finish) .. "."
+    end
   end
   local lines = { intro }
   if task then
@@ -932,7 +948,9 @@ local function apply_effects(state, option)
   if option.need_delta then
     local t = M.find_task(state, option.need_delta.key)
     if t and t.status ~= "done" then
-      t.need = math.max(math.min(t.need, t.done + clock.STEP), t.need + option.need_delta.minutes)
+      local need = math.max(math.min(t.need, t.done + clock.STEP), t.need + option.need_delta.minutes)
+      if need < t.need then t.helped = (t.helped or 0) + t.need - need end
+      t.need = need
     end
   end
   if option.task then
@@ -1156,7 +1174,7 @@ end
 -- press instead of two a day. It still stops for every surprise and review.
 function M.follow(state, nights)
   local ok, reason = guard(state); if not ok then return nil, reason end
-  local from, first_day, steps, finished, res = state.minute, state.day, {}, {}, nil
+  local from, first_day, steps, finished, res, where = state.minute, state.day, {}, {}, nil, nil
   nights = nights and M.all_work_done(state)
   for i = 1, nights and 400 or 64 do
     if state.decision or state.phase ~= "locked" then break end
@@ -1179,13 +1197,13 @@ function M.follow(state, nights)
       if i == 1 then return nil, err end
       break
     end
-    if act.id ~= "skip" then steps[#steps + 1] = v.objective or act.label end
+    if act.id ~= "skip" then steps[#steps + 1] = v.objective or act.label; where = v.place or where end
     if res.reason == "complete" and res.key then finished[#finished + 1] = res.key end
     if state.day ~= v.day then break end
     end
   end
   if not res then return nil, "Nothing on the timetable to follow right now." end
-  state.last.follow = { from = from, from_day = first_day, steps = steps, finished = finished }
+  state.last.follow = { from = from, from_day = first_day, steps = steps, finished = finished, place = where }
   local out = {}
   for k, x in pairs(res) do out[k] = x end
   out.from = from
@@ -1299,7 +1317,10 @@ local function settle_day(state)
         elseif task.finished_day == day then freed = math.max(0, slot.finish - math.max(slot.start, task.finished_minute)) end
       end
       for _, o in ipairs(state.overlays) do
-        if o.day == day then other = other + math.max(0, math.min(slot.finish, o.finish) - math.max(slot.start, o.start)) end
+        if o.day == day then
+          local clash = math.max(0, math.min(slot.finish, o.finish) - math.max(slot.start, o.start))
+          other, s.overlay = other + clash, (s.overlay or 0) + clash
+        end
       end
       freed = math.min(freed, len - own)
       local lost = len - own - freed
@@ -1537,7 +1558,8 @@ function M.next_semester(old, seed)
     if item.kind == "task" then
       local t = M.find_task(old, item.key)
       if t then estimates[item.key] = { estimate = item.estimate, need = t.need, done = t.done, finished = t.status == "done",
-        title = item.title } end
+        title = item.title }
+      if t.helped then estimates[item.key].need = t.need + t.helped end end
     end
   end
   return M.new(old.profile, seed or (old.seed + 1), { semester = (old.semester or 1) + 1, previous = { overall = old.result.overall,

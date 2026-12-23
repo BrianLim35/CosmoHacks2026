@@ -34,6 +34,12 @@ end
 function M.draw(ui, plan, days, y, h, opts)
   opts = opts or {}
   local gap = 2
+  if opts.numbers then
+    for day = 1, days do
+      ui:text(layout.LEFT + (day - 0.5) * (layout.WIDTH + gap) / days - gap / 2, y - 6, tostring(day), { font = "small", color = theme.muted })
+    end
+    y = y - 18
+  end
   local w = (layout.WIDTH - gap * (days - 1)) / days
   for day = 1, days do
     local x = layout.LEFT + (day - 1) * (w + gap) + w / 2
@@ -76,7 +82,7 @@ end
 -- One line explaining the colours.
 function M.legend(ui, y)
   local x = layout.LEFT
-  for _, e in ipairs({ { KIND.fixed, "Fixed" }, { TASKS[1], "Work" }, { KIND.buffer, "Spare" }, { KIND.free, "Free" }, { theme.red, "Due" } }) do
+  for _, e in ipairs({ { KIND.fixed, "Fixed" }, { TASKS[1], "Work" }, { KIND.buffer, "Contingency" }, { KIND.free, "Free" }, { theme.red, "Due" } }) do
     ui:box(x + 5, y - 9, 10, 10, e[1])
     ui:text(x + 15, y - 9, e[2], { pivot = gui.PIVOT_W, font = "small", color = theme.muted })
     x = x + 15 + #e[2] * theme.char_width.small + 18

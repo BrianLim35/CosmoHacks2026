@@ -3,6 +3,14 @@
 -- figures say more about whether planning got better. Pure Lua.
 local M = {}
 
+-- The same rule as the score: a deadline an event moved earlier counts from
+-- its original date.
+local function on_time(t)
+  if t.status ~= "done" then return false end
+  return (t.finished_day or 0) <= t.due or (t.shifted_unavoidable == true and (t.finished_day or 0) <= (t.base_due or t.due))
+end
+M.on_time = on_time
+
 local function metric(result, id)
   for _, m in ipairs(result.metrics or {}) do if m.id == id then return m.score end end
 end
@@ -14,7 +22,7 @@ function M.measures(state)
     if row.status ~= "skipped" then need = need + row.need end
   end
   for _, t in ipairs(state.tasks) do
-    if t.status ~= "done" or (t.finished_day or 0) > t.due then late = late + 1 end
+    if not on_time(t) then late = late + 1 end
   end
   local e = r.estimation or { abs_error = 0, under = 0, over = 0 }
   return { overall = r.overall, error = need > 0 and math.floor(100 * e.abs_error / need + 0.5) or nil,

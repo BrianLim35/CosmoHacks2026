@@ -16,7 +16,7 @@ M.STEPS = {
   { id = "estimate", title = "Guess first", text = "How long will each assignment take? The range is a hint, not the answer. " ..
       "You find out how good your guess was by doing the work.", target = { "plan:to_timetable" },
     done = function(s) return s.story and (s.story.phase ~= "planning" or (s.args and s.args.step ~= nil and s.args.step ~= "estimates")) end },
-  { id = "plan", title = "Book the time", text = "Quick plan books the study hours, some spare time (yellow) for work that " ..
+  { id = "plan", title = "Book the time", text = "Quick plan books the study hours, some contingency (yellow) for work that " ..
       "runs over, and free evenings (green). Or add blocks yourself.", target = { "plan:auto" },
     done = function(s) return s.story and (s.story.phase ~= "planning" or M.has_study(s.story.plan)) end },
   { id = "lock", title = "Then it is locked", text = "Look it over, then lock it. From then on it cannot change, and it is what " ..
@@ -42,10 +42,11 @@ M.STEPS = {
 }
 
 function M.has_study(plan)
-  local tasks = {}
-  for _, item in ipairs(plan.items) do if item.kind == "task" then tasks[item.key] = true end end
-  for _, slot in ipairs(plan.slots) do if tasks[slot.item] then return true end end
-  return false
+  -- every assignment has some time, so the guide does not hurry on after one block
+  local booked = {}
+  for _, slot in ipairs(plan.slots) do booked[slot.item] = true end
+  for _, item in ipairs(plan.items) do if item.kind == "task" and not booked[item.key] then return false end end
+  return true
 end
 
 function M.new() return { seen = {} } end

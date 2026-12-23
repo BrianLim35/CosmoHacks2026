@@ -12,11 +12,14 @@ Nothing here has been submitted, published or deployed. Every box is for the ent
 - [ ] Division confirmed by the entrants.
 - [ ] AI-use disclosure (draft below) reviewed and edited by the entrants.
 - [ ] Work done within the build window; earlier work, if any, declared.
-- [ ] Both team members listed.
+- [ ] Both team members listed, in the same division (teams of up to four).
+- [ ] Division and country set on Devpost, and the event Discord joined (the site asks for this before prizes).
+- [ ] Licence chosen for the repository, or a decision to leave it out ([third-party material](third-party.md)).
+- [ ] The Defold track considered: the site lists one for games made with Defold.
 
 ## Recommended
 
-- [ ] A playable build that judges can open: either instructions to build and serve locally (README "Run it"), or a hosted HTML5 build. Hosting is a publishing decision for the entrants.
+- [ ] A playable build that judges can open: either instructions to build and serve locally (README "Run it"), or a hosted HTML5 build ([web release](web-release.md); the package is ready). Hosting is a publishing decision for the entrants.
 - [ ] Screenshots on Devpost: campus, planner, a decision with cost lines, results.
 - [ ] Run `python tests/run_tests.py` and a release build on the final commit.
 - [ ] Play one full semester on the final release build.
@@ -28,8 +31,8 @@ Nothing here has been submitted, published or deployed. Every box is for the ent
 |---|---|---|
 | Creativity / originality | Plan-then-live loop; the locked plan is scored against reality; hidden true effort; contingency placement matters; a student's hope and remembered visits | Theme of planning is familiar; the hook must be shown quickly in the video |
 | Functionality | Full 14-day semester, events, reviews, results, next semester, restart; saves; keyboard and mouse; a guided practice semester | No human playtest recorded yet |
-| Technical implementation | Pure-Lua deterministic simulation on a minute clock, checksummed locked timetable, over 150 headless tests, each run on Lua 5.1 and LuaJIT, a 20-strategy balance simulator over 1000 seeds; procedural campus with day and night, measured at 100-130 fps on one Windows laptop; panel text mirrored for screen readers | Measured in Chrome on one machine only |
-| Impact / theme fit | Teaches estimation, contingency and sustainable pacing with concrete feedback; no personal data | No evidence yet that it changes real habits; say so honestly |
+| Technical implementation | Pure-Lua deterministic simulation on a minute clock, checksummed locked timetable, over 190 headless tests, each run on Lua 5.1 and LuaJIT, a 27-strategy balance simulator over 1000 seeds; procedural campus with day and night, measured at about 150 fps on one Windows laptop; panel text mirrored for screen readers; damaged saves recover | Tested in Chrome and Edge on one machine; not in Firefox or Safari |
+| Impact / theme fit | Teaches estimation, contingency and sustainable pacing, and compares semesters; in simulation the advice helps every kind of planner tried ([learning](learning.md)); no personal data | No evidence yet that it changes real habits; say so honestly |
 | Presentation | Readable panels, consistent wording, day-night lighting, a drawn timetable, clear results | Campus is still low-poly by design; little sound; the video carries most of the presentation |
 
 ## AI-use disclosure (draft for the entrants to edit)

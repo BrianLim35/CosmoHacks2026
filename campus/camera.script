@@ -19,6 +19,19 @@ local PANEL_ZOOM = 0.86 -- a little closer while a panel is open: the place matt
 local INTRO_SECONDS, INTRO_DISTANCE, INTRO_PITCH = 2.6, 2.1, 0.22
 local ZOOM_STEP, ZOOM_MIN, ZOOM_MAX = 0.12, 0.6, 1.4
 
+-- Which way the door the student stands at faces, or true away from any door.
+local DOOR_REACH = 3
+local function door_side(x, z)
+  for _, place in ipairs(locations.list) do
+    local dx, dz = locations.door_point(place)
+    if (dx - x) ^ 2 + (dz - z) ^ 2 < DOOR_REACH * DOOR_REACH then
+      local fx, fz = locations.face_direction(place.door)
+      return { x = fx, z = fz }
+    end
+  end
+  return true
+end
+
 local function approach(current, target, rate, dt)
   return current + (target - current) * math.min(1, rate * dt)
 end
@@ -61,9 +74,10 @@ function update(self, dt)
   -- screen-right on the ground for the current yaw (see view.eye)
   local tx = self.x + math.cos(self.yaw + self.offset) * self.shift
   local tz = self.z - math.sin(self.yaw + self.offset) * self.shift
+  local base_x, base_z = self.x + math.cos(self.yaw) * self.shift, self.z - math.sin(self.yaw) * self.shift
   -- raise or draw in the camera when scenery would hide the student
-  local offset, want_pitch, want_distance = occlusion.solve_view(p.x, p.z, tx, tz, self.yaw, view.PITCH,
-    view.DISTANCE * self.zoom * (shared.camera.panel and PANEL_ZOOM or 1), self.offset_target)
+  local offset, want_pitch, want_distance = occlusion.solve_view(p.x, p.z, shared.camera.panel and base_x or tx, shared.camera.panel and base_z or tz, self.yaw, view.PITCH,
+    view.DISTANCE * self.zoom * (shared.camera.panel and PANEL_ZOOM or 1), self.offset_target, shared.camera.panel and door_side(p.x, p.z))
   self.offset_target = offset
   if instant then
     self.pitch, self.distance, self.offset = want_pitch, want_distance, offset
