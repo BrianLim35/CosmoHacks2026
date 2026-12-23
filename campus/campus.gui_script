@@ -285,6 +285,10 @@ local function context(self)
       render(self)
     end
     if st.phase == "finished" then
+      -- the results open over the plaza, not behind whichever roof was last
+      local home = locations.PLAYER_START
+      shared.input.target = nil
+      msg.post("/actors#actors", "place_player", { x = home.x, z = home.z })
       open_root(self, "performance", { view = "results" })
     elseif res.reason == "new_day" and res.notes then
       local week = (st.day - 1) % 7 == 0 and (st.day - 1) / 7 or nil
