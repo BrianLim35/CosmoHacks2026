@@ -45,8 +45,13 @@ Everything is fiction. Nothing measures the player's real life or mental health.
 * **Menus, reading, exploring** cost no time. There is no travel model: starting
   an activity places the student at its building, so walking is never required.
 * **Overrun**: before spending time past a slot, the run stops and offers: stop,
-  use contingency, use free time, or give up a named eligible activity. Nothing
-  cascades between pools, and fixed obligations are protected.
+  use contingency, use free time, give up a named eligible activity, or keep
+  going in unplanned time. Every answer authorises exactly one stretch: the run
+  stops at its end and asks again (back-to-back contingency or free blocks count
+  as one stretch). Work only flows on, unasked, through the task's own slots.
+  When the estimate runs out at the same boundary, one question covers both.
+  Contingency that directly follows a non-final session is offered; any other
+  planned partial session just ends. Fixed obligations are protected.
 * **Hidden effort**: each task's true need is seeded, independent of the
   estimate, stored with the story (stable across reloads) and never shown to
   the UI before results.
@@ -85,7 +90,11 @@ simulation completes first; the animation is cosmetic.
 * Score weights (`story/evaluate.lua`): completion .30, estimation .20, planning
   coverage .15, following the plan .10, commitments .10, contingency .05,
   sustainability .05, surprises .05. A measure with nothing to assess (for
-  example following an empty plan) has no score and is left out.
+  example following an empty plan) has no score and is left out. Sustainable
+  workload is multiplied by the share of the semester's coursework done.
+  Contingency is scored 0 when work ran over and none was reserved.
+* `python tests/run_balance.py 1 100` compares fifteen strategies over the same
+  seeds; `tests/balance_test.lua` checks the intended ordering on a few seeds.
 * Break point (3 h), long day (6 h) and their stress costs.
 * Event chance and spacing.
 * The 16-25 minute playthrough target has not been measured by a human.
