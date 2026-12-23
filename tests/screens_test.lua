@@ -166,7 +166,9 @@ suite:test("no panel lets text or controls collide, all through several semester
         module.build(ui, ctx, args)
         tidy(ui, "seed " .. seed .. " semester " .. round .. " day " .. s.day .. " " .. where)
       end
-      show(schedule, { step = "estimates" }, "estimates")
+      for _, t in ipairs(s.tasks[1] and s.tasks or s.plan.items) do
+        if t.kind == "task" then show(schedule, { step = "estimates", sel = t.key }, "estimates " .. t.key) end
+      end
       assert(sim.plan_autoplan(s))
       for _, tips in ipairs({ false, true }) do
         ctx.data.settings.tips_off = tips
@@ -191,7 +193,7 @@ suite:test("no panel lets text or controls collide, all through several semester
         end
       end
       check.equal(s.phase, "finished")
-      for _, v in ipairs({ "results", "scores", "tasks", "moments", "lessons", "final", "progress" }) do
+      for _, v in ipairs({ "results", "scores", "tasks", "moments", "lessons", "since", "final", "progress" }) do
         for page = 0, v == "scores" and 2 or 0 do show(performance, { view = v, page = page }, v .. page) end
       end
       show(performance, { view = "review", week = 1 }, "review")

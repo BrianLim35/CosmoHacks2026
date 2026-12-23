@@ -6,6 +6,8 @@ local layout = require "ui.layout"
 local sim = require "story.sim"
 local clock = require "story.clock"
 local evaluate = require "story.evaluate"
+local compare = require "story.compare"
+local calendar = require "ui.calendar"
 local moments = require "story.moments"
 
 local M = {}
@@ -38,7 +40,7 @@ local function history(ui, ctx, y)
   for i = math.max(1, #list - 2), #list do
     local h = list[i]
     local text = h.unfinished and ((h.name or "Student") .. ": not finished" .. (h.day and (", left on day " .. h.day) or
-      ", left while planning") .. ". No score.") or (tostring(h.overall) .. " / 100. " .. (h.lesson or ""))
+      ", left while planning") .. ". No score.") or (tostring(h.overall) .. " / 100" .. (type(h.measures) == "table" and h.measures.error and (", estimates off by " .. h.measures.error .. "%") or "") .. ". " .. (h.lesson or ""))
     y = y - layout.label(ui, y, "Semester " .. i .. ": " .. text, { font = "small", color = h.unfinished and theme.muted or nil }) - 2
   end
   return y
@@ -93,10 +95,19 @@ local function results_view(ui, ctx, story, args)
   local r = story.result
   local y = layout.TOP + 6
   y = y - layout.label(ui, y, "Your original plan: " .. r.overall .. " / 100", { font = "head", color = theme.story }) - 10
+  local worst
+  for _, m in ipairs(r.metrics) do if m.cost and m.cost >= 1 and (not worst or m.cost > worst.cost) then worst = m end end
+  if worst then
+    ui:text(layout.RIGHT, y + 4, "points lost", { pivot = gui.PIVOT_E, font = "small", color = theme.muted })
+    y = y - 6
+  end
   for _, m in ipairs(r.metrics) do
     ui:text(layout.LEFT, y - 8, m.label, { pivot = gui.PIVOT_W, font = "small" })
-    bar(ui, layout.LEFT + 250, y - 8, 160, m.score or 0)
-    ui:text(layout.RIGHT, y - 8, m.score and tostring(m.score) or "n/a", { pivot = gui.PIVOT_E, font = "small" })
+    bar(ui, layout.LEFT + 210, y - 8, 140, m.score or 0)
+    ui:text(layout.LEFT + 390, y - 8, m.score and tostring(m.score) or "n/a", { pivot = gui.PIVOT_E, font = "small" })
+    if m.cost and m.cost >= 0.5 then
+      ui:text(layout.RIGHT, y - 8, "-" .. math.floor(m.cost + 0.5), { pivot = gui.PIVOT_E, font = "small", color = m == worst and theme.red or theme.muted })
+    end
     y = y - 23
   end
   y = y - 4
@@ -105,7 +116,11 @@ local function results_view(ui, ctx, story, args)
       ") were not held against your plan.", { font = "small", color = theme.story }) - 4
   end
   for i = 1, math.min(2, #r.lessons) do
-    y = y - layout.label(ui, y, (i == 1 and "Biggest lesson: " or "Also: ") .. r.lessons[i], { font = "small" }) - 3
+    y = y - layout.label(ui, y, (i == 1 and "Work on first: " or "Also: ") .. r.lessons[i], { font = "small" }) - 3
+  end
+  local since, how = compare.headline(story.previous and story.previous.measures, compare.measures(story))
+  if since and y > layout.BOTTOM + 75 then
+    y = y - layout.label(ui, y, since, { font = "small", color = how == "better" and theme.green or theme.story }) - 3
   end
   -- what the numbers leave out
   local best = moments.highlights(story)
@@ -115,7 +130,7 @@ local function results_view(ui, ctx, story, args)
   layout.row(ui, layout.BOTTOM + 10, 40, {
     { label = "Moments", id = "perf:moments", style = "secondary", weight = 0.72, font = "small", run = function() args.view = "moments"; ctx.render() end },
     { label = "Details", id = "perf:details", style = "secondary", weight = 0.72, font = "small", run = function() args.view = "scores"; args.page = 0; ctx.render() end },
-    { label = "Tasks", id = "perf:tasks", style = "secondary", weight = 0.55, font = "small", run = function() args.view = "tasks"; ctx.render() end },
+    { label = "Compare", id = "perf:tasks", style = "secondary", weight = 0.72, font = "small", run = function() args.view = "tasks"; ctx.render() end },
     { label = "Lessons", id = "perf:lessons", style = "secondary", weight = 0.72, font = "small", run = function() args.view = "lessons"; ctx.render() end },
     { label = ctx.practice() and "Finish practice" or "Next semester", weight = 1.3, id = "perf:next", style = "story", font = "small", run = ctx.story_next_semester },
   }, { gap = 4 })
@@ -142,28 +157,30 @@ local function scores_view(ui, ctx, story, args)
   })
 end
 
+-- The plan and what happened, laid over each other: two timetables, then one
+-- bar for each task with the player's guess marked on it.
 local function tasks_view(ui, ctx, story, args)
   local r = story.result
-  local y = layout.TOP
-  y = y - layout.label(ui, y, "Your estimate against the effort each task really needed.", { font = "small", color = theme.muted }) - 6
+  local y = layout.TOP + 6
+  y = y - layout.label(ui, y, "What you planned", { font = "small", color = theme.story }) - 3
+  y = calendar.draw(ui, story.baseline, story.days, y, 58)
+  y = y - layout.label(ui, y, "What happened", { font = "small", color = theme.story }) - 3
+  y = calendar.lived(ui, story, y, 58)
+  y = calendar.legend(ui, y) - 2
+  local most = 60
+  for _, row in ipairs(r.rows) do most = math.max(most, row.need, row.estimate) end
+  local function at(m) return layout.WIDTH * m / most end
   for _, row in ipairs(r.rows) do
-    local line
-    if row.status == "skipped" then
-      line = row.title .. ": never started. Estimated " .. clock.hm(row.estimate) .. "; it would have needed " .. clock.hm(row.need) .. "."
-    else
-      line = row.title .. ": estimated " .. clock.hm(row.estimate) .. ", needed " .. clock.hm(row.need) .. " (" .. row.verdict ..
-        ", off by " .. clock.hm(row.error) .. ")." .. (row.status == "unfinished" and (" Worked " .. clock.hm(row.worked) .. ", unfinished.") or "")
-    end
-    y = y - layout.label(ui, y, line, { font = "small" }) - 6
+    local color = calendar.color(story.baseline, row.key)
+    y = y - layout.label(ui, y, row.title .. ": " .. clock.hm(row.estimate) .. " guessed, " .. clock.hm(row.need) .. " needed" ..
+      (row.status == "skipped" and ", not started" or (row.status == "unfinished" and ", unfinished" or "")), { font = "small" }) - 1
+    ui:box(layout.LEFT + at(row.need) / 2, y - 6, math.max(2, at(row.need)), 10, color)
+    ui:box(layout.LEFT + math.max(2, at(row.estimate) - 2), y - 6, 4, 18, theme.ink)
+    y = y - 18
   end
-  local e = r.estimation
-  y = y - layout.label(ui, y, "Total error on attempted tasks: " .. clock.hm(e.abs_error) .. " (under " .. clock.hm(e.under) ..
-    ", over " .. clock.hm(e.over) .. ").", { font = "small", color = theme.story }) - 4
-  y = y - layout.label(ui, y, "Study outside the timetable: " .. clock.hm(r.pools.unplanned or 0) .. ".",
-    { font = "small" }) - 4
-  y = y - layout.label(ui, y, "Pools: contingency used " .. clock.hm(r.pools.buffer_used) .. " of " .. clock.hm(r.pools.buffer_planned) ..
-    ", free time used for work " .. clock.hm(r.pools.free_used) .. ", given up for other things " .. clock.hm(r.pools.displaced) ..
-    ", freed by finishing early " .. clock.hm(r.pools.freed) .. ".", { font = "small" })
+  y = y - layout.label(ui, y, "Bar: time needed. Dark mark: your guess.", { font = "small", color = theme.muted }) - 2
+  layout.label(ui, y, "Contingency used " .. clock.hm(r.pools.buffer_used) .. " of " .. clock.hm(r.pools.buffer_planned) ..
+    ". Study outside the plan " .. clock.hm(r.pools.unplanned or 0) .. ".", { font = "small" })
   back_row(ui, ctx, args, "results")
 end
 
@@ -194,10 +211,43 @@ local function lessons_view(ui, ctx, story, args)
   local y = layout.TOP
   y = y - layout.label(ui, y, "Lessons from what you did", { font = "head", color = theme.story }) - 6
   for _, line in ipairs(r.lessons) do y = y - layout.label(ui, y, "- " .. line, { font = "small" }) - 5 end
+  local earlier = story.previous and story.previous.measures
   layout.row(ui, layout.BOTTOM + 10, 40, {
-    { label = "Back", id = "perf:back", style = "secondary", run = function() args.view = "results"; ctx.render() end },
+    { label = "Back", id = "perf:back", style = "secondary", weight = 0.6, run = function() args.view = "results"; ctx.render() end },
+    earlier and { label = "Since last time", id = "perf:since", style = "story", font = "small", run = function() args.view = "since"; ctx.render() end } or { gap = true, weight = 0.01 },
     r.final_week and { label = "The final week", id = "perf:final", style = "secondary", run = function() args.view = "final"; ctx.render() end } or nil,
   })
+end
+
+-- This semester against the one before, measured the same way.
+local function since_view(ui, ctx, story, args)
+  local y = layout.TOP
+  local before, now = story.previous and story.previous.measures, compare.measures(story)
+  y = y - layout.label(ui, y, "Since last semester", { font = "head", color = theme.story }) - 6
+  if not before then
+    layout.label(ui, y, "There is no earlier semester to compare with.", { font = "small" })
+    return back_row(ui, ctx, args, "lessons")
+  end
+  ui:text(layout.LEFT + 285, y - 8, "before", { pivot = gui.PIVOT_E, font = "small", color = theme.muted })
+  ui:text(layout.LEFT + 370, y - 8, "now", { pivot = gui.PIVOT_E, font = "small", color = theme.muted })
+  y = y - 26
+  local shade = { better = theme.green, worse = theme.red, similar = theme.muted }
+  for _, row in ipairs(compare.rows(before, now)) do
+    ui:text(layout.LEFT, y - 8, row.label, { pivot = gui.PIVOT_W, font = "small" })
+    ui:text(layout.LEFT + 285, y - 8, row.before, { pivot = gui.PIVOT_E, font = "small" })
+    ui:text(layout.LEFT + 370, y - 8, row.now, { pivot = gui.PIVOT_E, font = "small" })
+    ui:text(layout.RIGHT, y - 8, row.verdict, { pivot = gui.PIVOT_E, font = "small", color = shade[row.verdict] })
+    y = y - 26
+  end
+  y = y - 6
+  local first = story.previous.lessons and story.previous.lessons[1]
+  if first then
+    y = y - layout.label(ui, y, "What you took into this semester:", { font = "small", color = theme.story }) - 2
+    y = y - layout.label(ui, y, first, { font = "small" }) - 8
+  end
+  layout.label(ui, y, "The assignments were different, so small changes may be luck. Look for the same direction over several semesters.",
+    { font = "small", color = theme.muted })
+  back_row(ui, ctx, args, "lessons")
 end
 
 local function final_view(ui, ctx, story, args)
@@ -223,6 +273,7 @@ function M.build(ui, ctx, args)
   if args.view == "scores" then return scores_view(ui, ctx, story, args) end
   if args.view == "tasks" then return tasks_view(ui, ctx, story, args) end
   if args.view == "moments" then return moments_view(ui, ctx, story, args) end
+  if args.view == "since" then return since_view(ui, ctx, story, args) end
   if args.view == "final" then return final_view(ui, ctx, story, args) end
   if args.view == "lessons" then return lessons_view(ui, ctx, story, args) end
   return results_view(ui, ctx, story, args)

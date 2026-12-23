@@ -10,6 +10,7 @@ local timetable = require "story.timetable"
 local content = require "story.content"
 local tips = require "ui.tips"
 local calendar = require "ui.calendar"
+local evaluate = require "story.evaluate"
 
 local M = {}
 
@@ -75,9 +76,14 @@ local function estimates_step(ui, ctx, story, args)
         (ratio > 1 and (math.floor((ratio - 1) * 100 + 0.5) .. "% more than you thought") or
         (math.floor((1 - ratio) * 100 + 0.5) .. "% less than you thought"))
       y = y - layout.label(ui, y, "Last semester" .. (prev.title and prev.title ~= item.title and ("'s " .. prev.title) or "") ..
-        ": you estimated " .. clock.hm(prev.estimate) .. " and it needed " .. clock.hm(prev.need) .. " (" .. lean .. ")." ..
+        ": guessed " .. clock.hm(prev.estimate) .. ", needed " .. clock.hm(prev.need) .. " (" .. lean .. ")." ..
         (prev.finished and "" or (" You finished " .. clock.hm(prev.done) .. " of it.")),
         { font = "small", color = theme.story }) - 2
+    end
+    -- one result is one roll of the dice: the range is the better guide
+    local mid = prev and evaluate.middle(item)
+    if mid and item.estimate < mid - 15 then
+      y = y - layout.label(ui, y, "The middle of that range is " .. clock.hm(mid) .. ". You are below it.", { font = "small" }) - 2
     end
     y = y - 6
     step_row(ui, y - 14, "estimate", clock.hm(item.estimate), function(delta)
@@ -86,9 +92,13 @@ local function estimates_step(ui, ctx, story, args)
     y = y - 38
   end
   if story.previous then
-    y = y - layout.label(ui, y, "Fix these from last semester:", { font = "small", color = theme.story }) - 2
+    y = y - layout.label(ui, y, "To work on, from last semester:", { font = "small", color = theme.story }) - 2
     for i = 1, math.min(2, #story.previous.lessons) do
-      y = y - layout.label(ui, y, "- " .. story.previous.lessons[i], { font = "small", color = theme.story }) - 2
+      local text = "- " .. story.previous.lessons[i]
+      -- the second only where it fits above the button
+      local rows = math.ceil(#text * theme.char_width.small / layout.WIDTH) + 1
+      if i > 1 and y - rows * theme.line_height.small < layout.BOTTOM + 30 then break end
+      y = y - layout.label(ui, y, text, { font = "small", color = theme.story }) - 2
     end
   else
     tips.show(ui, ctx, "plan_estimates", "Step 1. Your estimates will be compared with what really happens. " ..
