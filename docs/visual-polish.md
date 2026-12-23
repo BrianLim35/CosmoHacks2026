@@ -47,9 +47,9 @@ Headless Chrome, one Windows laptop with Intel graphics, same inputs. "Before" i
 |---|---|---|
 | 1280x720, standing | 147 fps, slowest 5% of frames 18 ms | 165 fps, 6 ms |
 | 1280x720, walking | 156 fps | 164 fps |
-| Processor slowed four times, walking | 46-50 fps | 63 fps |
+| Processor slowed four times, walking | 39 fps | 49 fps |
 | No graphics card (software drawing) | 57 fps | 53 fps |
-| First drawn frame | 0.7-0.8 s | 0.8-1.1 s |
+| First drawn frame | 0.7-1.1 s | 0.8-1.3 s |
 
 These are one machine's numbers. A weak laptop has not been tried by anybody.
 
