@@ -32,6 +32,7 @@ function M.world()
     local x, z = locations.sign_point(place)
     circles[#circles + 1] = { x = x, z = z, r = SIGN_RADIUS }
   end
+  for _, p in ipairs(locations.props) do circles[#circles + 1] = { x = p.x, z = p.z, r = p.r } end
   for _, p in ipairs(locations.planters) do circles[#circles + 1] = { x = p.x, z = p.z, r = PLANTER_RADIUS } end
   return { bounds = locations.BOUNDS, boxes = boxes, circles = circles }
 end

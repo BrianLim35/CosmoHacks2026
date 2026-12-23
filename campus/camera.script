@@ -48,6 +48,25 @@ function init(self)
   msg.post("@render:", "use_camera_projection")
 end
 
+-- Standing at a door the view may swing round the building instead of looking
+-- down on its roof. Walking on keeps the new direction, so it never swings back.
+local STAND_SECONDS = 0.35
+local function settle(self, dt)
+  local p = shared.player
+  self.still = p.moving and 0 or (self.still or 0) + dt
+  if shared.camera.panel or (self.still > STAND_SECONDS and self.zoom <= 1.05) then
+    self.settled = door_side(p.x, p.z)
+    if type(self.settled) ~= "table" and not shared.camera.panel then self.settled = nil end
+  else
+    if self.settled and self.offset_target ~= 0 then
+      self.yaw, self.target_yaw = self.yaw + self.offset, self.yaw + self.offset_target
+      self.offset, self.offset_target = 0, 0
+    end
+    self.settled = nil
+  end
+  return self.settled
+end
+
 function update(self, dt)
   local input = shared.input
   if input.turn ~= 0 then
@@ -72,12 +91,13 @@ function update(self, dt)
   local want = shared.camera.panel and PANEL_SHIFT or 0
   self.shift = instant and want or approach(self.shift, want, TURN_RATE, dt)
   -- screen-right on the ground for the current yaw (see view.eye)
+  local settled = settle(self, dt)
   local tx = self.x + math.cos(self.yaw + self.offset) * self.shift
   local tz = self.z - math.sin(self.yaw + self.offset) * self.shift
   local base_x, base_z = self.x + math.cos(self.yaw) * self.shift, self.z - math.sin(self.yaw) * self.shift
   -- raise or draw in the camera when scenery would hide the student
-  local offset, want_pitch, want_distance = occlusion.solve_view(p.x, p.z, shared.camera.panel and base_x or tx, shared.camera.panel and base_z or tz, self.yaw, view.PITCH,
-    view.DISTANCE * self.zoom * (shared.camera.panel and PANEL_ZOOM or 1), self.offset_target, shared.camera.panel and door_side(p.x, p.z))
+  local offset, want_pitch, want_distance = occlusion.solve_view(p.x, p.z, settled and base_x or tx, settled and base_z or tz, self.yaw, view.PITCH,
+    view.DISTANCE * self.zoom * (shared.camera.panel and PANEL_ZOOM or 1), self.offset_target, settled)
   self.offset_target = offset
   if instant then
     self.pitch, self.distance, self.offset = want_pitch, want_distance, offset

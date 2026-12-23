@@ -1,0 +1,138 @@
+-- Draws everybody but the player: the residents who stand by their doors and
+-- the other students (campus/crowd.lua). Each is a game object with its
+-- own small mesh: a pose is built once, kept as a buffer resource and shared,
+-- so walking only moves the object and switches between finished poses.
+local shared = require "campus.shared"
+local crowd = require "campus.crowd"
+local locations = require "campus.locations"
+local figures = require "campus.figures"
+local geometry = require "campus.geometry"
+local mesh_buffer = require "campus.mesh_buffer"
+
+local WAVE_DISTANCE = 5
+local WAVE_SECONDS, WAVE_FRAMES = 2.6, 14 -- a greeting on the way up, then they just face you
+local BUILD_SECONDS = 0.002 -- time a frame may spend on poses not seen before
+local BOX = { -1, 0, -1, 1, 2.2, 1 }
+local FAR_AWAY = vmath.vector3(0, -50, 0)
+local TURN = 2 * math.pi
+
+local POSES = {
+  resident = function(_, person) return { phase = 0, prop = person.prop } end,
+  wave = function(f, person) return { phase = f / WAVE_FRAMES * math.pi, wave = true, prop = nil, look = person.look } end,
+  walk = function(f) return { moving = true, stride = 0.42, phase = f / crowd.FRAMES * TURN } end,
+  run = function(f) return { moving = true, phase = f / crowd.FRAMES * TURN, slump = 0.35 } end,
+  stand = function() return { phase = 0 } end,
+  listen = function() return { phase = 1, prop = "mug" } end,
+  talk = function(f) return { phase = f / crowd.TALK_FRAMES * TURN, act = "talk" } end,
+  sit_read = function() return { sit = "seat", act = "read", prop = "book" } end,
+  sit_phone = function() return { sit = "seat", prop = "phone", slump = 0.4 } end,
+  cafe = function() return { sit = "seat", prop = "mug" } end,
+  lawn = function() return { sit = "lawn", act = "read", prop = "book" } end,
+}
+
+function init(self)
+  self.crowd = crowd.new(os.time() % 100000 + 7)
+  self.poses, self.people, self.clock = {}, {}, 0
+  self.tint, self.haze = vmath.vector4(1, 1, 1, 0), vmath.vector4(0.67, 0.85, 0.95, 1)
+  for i = 1, crowd.SIZE do
+    local id = factory.create("#factory", FAR_AWAY)
+    self.people[i] = { id = id, mesh = msg.url(nil, id, "mesh"), look = crowd.PEOPLE[i][1], shirt = crowd.PEOPLE[i][2] }
+  end
+  self.residents = {}
+  for i, place in ipairs(locations.list) do
+    local x, z, yaw = locations.npc_point(place)
+    local id = factory.create("#factory", FAR_AWAY)
+    self.people[crowd.SIZE + i] = { id = id, mesh = msg.url(nil, id, "mesh"), look = i % 6 + 2, shirt = place.npc.shirt, prop = place.npc.prop }
+    self.residents[i] = { id = place.id, x = x, z = z, home = yaw, yaw = yaw }
+  end
+end
+
+-- The mesh of this person in this pose, or nil while there is no time left
+-- this frame to build it.
+local function mesh_for(self, person, index, pose, frame)
+  local key = index .. "_" .. pose .. "_" .. frame
+  local res = self.poses[key]
+  if res or socket.gettime() > self.build_until then return res end
+  local b = geometry.builder()
+  local p = POSES[pose](frame, person)
+  p.look, p.shirt = person.look, person.shirt
+  figures.person(b, 0, 0, 0, p)
+  local target = mesh_buffer.create(b.count)
+  mesh_buffer.write_slot(target, b, 0, b.count, 0)
+  buffer.set_metadata(target.buffer, hash("AABB"), BOX, buffer.VALUE_TYPE_FLOAT32)
+  res = resource.create_buffer("/crowd/" .. key .. ".bufferc", { buffer = target.buffer })
+  self.poses[key] = res
+  return res
+end
+
+local function show(self, i, x, z, yaw, pose, frame)
+  local person = self.people[i]
+  local res = mesh_for(self, person, i, pose, frame)
+  if res and res ~= person.res then
+    go.set(person.mesh, "vertices", res)
+    person.res = res
+  end
+  if not person.res then return end
+  person.shown = true
+  go.set_position(vmath.vector3(x, 0, z), person.id)
+  go.set_rotation(vmath.quat_rotation_y(yaw), person.id)
+end
+
+local function hide(self, i)
+  local person = self.people[i]
+  if person.shown ~= false then go.set_position(FAR_AWAY, person.id) end
+  person.shown = false
+end
+
+-- A resident greets the student who comes up, then turns to them; one with news
+-- goes on waving until it has been heard.
+local function resident(self, i, r, calm, dt)
+  local p = shared.player
+  local near = (r.x - p.x) ^ 2 + (r.z - p.z) ^ 2 < WAVE_DISTANCE ^ 2
+  local alert = shared.npc.alert[r.id]
+  if not near then r.wave_until = nil elseif not r.wave_until then r.wave_until = self.clock + WAVE_SECONDS end
+  local waving = not calm and (alert or (near and self.clock < r.wave_until))
+  local want = (near or alert) and math.atan2(p.x - r.x, p.z - r.z) or r.home
+  local turn = (want - r.yaw + math.pi) % (2 * math.pi) - math.pi
+  r.yaw = r.yaw + turn * (calm and 1 or math.min(1, 6 * dt))
+  local sway = calm and 0 or math.sin(self.clock * 0.6 + i * 1.7) * 0.06 + math.sin(self.clock * 0.23 + i) * 0.09
+  show(self, crowd.SIZE + i, r.x, r.z, r.yaw + sway, waving and "wave" or "resident", waving and math.floor(self.clock * 14) % WAVE_FRAMES or 0)
+end
+
+function update(self, dt)
+  dt = math.min(dt, 0.1)
+  self.clock = self.clock + dt
+  self.build_until = socket.gettime() + BUILD_SECONDS
+  local calm = shared.settings.reduced_motion
+  local now = shared.time
+  local count, runner = crowd.about(now.minute, now.weekend)
+  if calm then count, runner = 0, false end
+  crowd.step(self.crowd, dt, count, runner, shared.player.x, shared.player.z)
+  for i, w in ipairs(self.crowd.walkers) do
+    if w.shown and not calm then
+      show(self, i, w.draw_x, w.draw_z, w.yaw, w.runs and "run" or "walk", math.floor(w.phase / TURN * crowd.FRAMES) % crowd.FRAMES)
+    else hide(self, i) end
+  end
+  for k, entry in ipairs(crowd.SPOTS) do
+    local i, spot = crowd.WALKERS + k, entry[3]
+    if crowd.spot_taken(entry, now.minute, now.weekend) then
+      local pose, frame = crowd.settled_pose(spot, calm and 0 or self.clock)
+      if calm then frame = 0 end
+      -- nobody sits like a statue
+      local sway = calm and 0 or math.sin(self.clock * 0.5 + k * 2) * 0.05 + math.sin(self.clock * 0.19 + k) * 0.06
+      show(self, i, spot.x, spot.z, spot.yaw + sway, pose, frame)
+    else hide(self, i) end
+  end
+  for i, r in ipairs(self.residents) do resident(self, i, r, calm, dt) end
+end
+
+function on_message(self, message_id, message)
+  if message_id == hash("daylight") then
+    local tint = vmath.vector4(message.tint[1], message.tint[2], message.tint[3], message.glow or 0)
+    local haze = vmath.vector4(message.haze[1], message.haze[2], message.haze[3], 1)
+    for _, p in ipairs(self.people) do
+      go.set(p.mesh, "tint", tint)
+      go.set(p.mesh, "haze", haze)
+    end
+  end
+end

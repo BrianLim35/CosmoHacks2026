@@ -130,8 +130,11 @@ local function post_daylight(self, minute)
   local key = string.format("%.2f", minute)
   if key == self.light_key then return end
   self.light_key = key
+  local story = self.data.story
+  shared.time.minute, shared.time.weekend = minute % 1440, story and story.phase == "locked" and clock.is_weekend(story.day) or false
   msg.post("/world#world", "daylight", { tint = tint, haze = haze, glow = clock.glow(minute % 1440) })
   msg.post("/actors#actors", "daylight", { tint = tint, haze = haze, glow = clock.glow(minute % 1440) })
+  msg.post("/crowd#crowd", "daylight", { tint = tint, haze = haze, glow = clock.glow(minute % 1440) })
 end
 
 local function hud_text(self, minute)
@@ -213,13 +216,15 @@ end
 -- For a few seconds after an activity the student shows what it was: a book
 -- from the library, a ball from the gym, arms up when a piece of work is done.
 local SHOW_SECONDS = 6
-local HOLDS = { library = "book", lecture = "folder", student = "phone", career = "folder", work = "mug", home = "mug", rec = "ball" }
+local HOLDS = { library = "book", lecture = "book", career = "folder", work = "mug", home = "mug" }
+local ACTS = { library = "read", lecture = "read", student = "talk", career = "talk", work = "drink", home = "drink", rec = "run" }
 local function show_activity(self, res, place_id)
   local did = res.reason == "done" or res.reason == "event" or res.reason == "task_done" or res.follow
   if not did then return end
   local finished = res.reason == "task_done" or (res.follow and #res.follow.finished > 0)
   shared.pose.cheer = finished and true or false
   shared.pose.prop = not finished and HOLDS[place_id] or nil
+  shared.pose.act = not finished and ACTS[place_id] or nil
   self.show_until = socket.gettime() + SHOW_SECONDS
 end
 
@@ -776,7 +781,7 @@ function update(self, dt)
     render(self)
   end
   if self.show_until and now > self.show_until then
-    self.show_until, shared.pose.cheer, shared.pose.prop = nil, false, nil
+    self.show_until, shared.pose.cheer, shared.pose.prop, shared.pose.act = nil, false, nil, nil
   end
   if self.trans then
     local tr = self.trans
