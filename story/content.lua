@@ -3,20 +3,24 @@
 -- minutes since midnight; effort is in minutes. Real effort is hidden from the
 -- player: it is the typical time times a seeded factor within `spread`.
 --
+-- `opens` is the day the assignment is handed out: it cannot be planned or
+-- worked on before then, so the work arrives through the semester the way it
+-- does on a real course instead of all being available on day 1.
+--
 -- The spreads are PROVISIONAL tuning (see docs/minute-clock-semester.md).
 local M = {}
 
 M.COURSEWORK = {
-  { key = "problem_set", title = "Problem set", place = "lecture", typical = 180, due = 3, important = true,
+  { key = "problem_set", title = "Problem set", place = "lecture", typical = 180, opens = 1, due = 3, important = true,
     spread = { 0.8, 1.3 }, clue = "Problem sets look short, then one hard question eats an evening." },
-  { key = "essay", title = "Essay draft", place = "library", typical = 360, due = 6, important = true,
+  { key = "essay", title = "Essay draft", place = "library", typical = 360, opens = 1, due = 6, important = true,
     spread = { 1.0, 1.7 }, clue = "Essays usually run long: reading, outlining, drafting and editing all take time." },
-  { key = "lab", title = "Lab report", place = "library", typical = 300, due = 10, important = true,
+  { key = "lab", title = "Lab report", place = "library", typical = 300, opens = 5, due = 10, important = true,
     spread = { 0.9, 1.5 }, loads = { standard = true, heavy = true },
     clue = "Lab reports depend on getting the data right first." },
-  { key = "group", title = "Group project slides", place = "student", typical = 240, due = 12,
+  { key = "group", title = "Group project slides", place = "student", typical = 240, opens = 7, due = 12,
     spread = { 0.8, 1.6 }, clue = "Group work always needs coordination time on top of the work itself." },
-  { key = "quiz", title = "Revise for quiz", place = "library", typical = 180, due = 13, important = true,
+  { key = "quiz", title = "Revise for quiz", place = "library", typical = 180, opens = 9, due = 13, important = true,
     spread = { 0.7, 1.2 }, loads = { heavy = true }, clue = "Revision feels shorter than it is. Test yourself, don't just reread." },
 }
 

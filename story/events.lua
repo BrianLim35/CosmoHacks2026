@@ -21,7 +21,7 @@ local M = {}
 
 local function open_task(state, key)
   for _, t in ipairs(state.tasks) do
-    if t.key == key and t.status ~= "done" then return t end
+    if t.key == key and t.status ~= "done" and state.day >= (t.opens or 1) then return t end
   end
   return nil
 end

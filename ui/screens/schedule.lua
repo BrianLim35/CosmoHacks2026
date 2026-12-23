@@ -51,7 +51,8 @@ local function estimates_step(ui, ctx, story, args)
   for _, item in ipairs(tasks) do
     local selected = args.sel == item.key
     ui:button(theme.PANEL_X, y - 15, layout.WIDTH, 30,
-      item.title .. "    " .. clock.hm(item.estimate) .. "    due day " .. item.due,
+      item.title .. "    " .. clock.hm(item.estimate) .. "    " ..
+        ((item.opens or 1) > 1 and ("days " .. item.opens .. "-" .. item.due) or ("due day " .. item.due)),
       function() args.sel = item.key; ctx.render() end,
       { id = "est:" .. item.key, style = selected and "selected" or "secondary", font = "small" })
     y = y - 34
@@ -183,11 +184,11 @@ local function timetable_step(ui, ctx, story, args)
     { label = "Add to day " .. args.day, id = "add:one", style = "story", font = "small", run = function() add({ args.day }) end },
     { label = "Weekly", id = "add:weekly", style = "secondary", font = "small", weight = 0.6, run = function()
       local days = {}
-      for d = args.day, story.days, 7 do days[#days + 1] = d end
+      for d = args.day, story.days, 7 do if not timetable.too_early(item, d) then days[#days + 1] = d end end
       add(days) end },
     { label = "Mon-Fri", id = "add:weekdays", style = "secondary", font = "small", weight = 0.6, run = function()
       local days = {}
-      for d = 1, story.days do if clock.weekday(d) <= 5 then days[#days + 1] = d end end
+      for d = 1, story.days do if clock.weekday(d) <= 5 and not timetable.too_early(item, d) then days[#days + 1] = d end end
       add(days) end },
   }, { gap = 4 })
   y = y - 38

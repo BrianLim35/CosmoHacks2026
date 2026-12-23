@@ -85,7 +85,7 @@ end
 
 local function add_task(state, t)
   local task = { id = state.next_task_id, key = t.key, title = t.title, place = t.place, need = t.need, done = 0,
-    due = t.due, base_due = t.due, status = "open", estimate = t.estimate, important = t.important,
+    opens = t.opens, due = t.due, base_due = t.due, status = "open", estimate = t.estimate, important = t.important,
     unplanned = t.unplanned }
   state.next_task_id = state.next_task_id + 1
   state.tasks[#state.tasks + 1] = task
@@ -98,6 +98,7 @@ end
 -- opts.exact_need: real effort equals the typical time (deterministic tests).
 -- opts.previous: summary of an earlier semester, shown as hints while planning.
 -- opts.no_events: a semester without situations (tests).
+-- opts.all_open: every assignment is available from day 1 (tests).
 function M.new(profile, seed, opts)
   opts = opts or {}
   local clean, reason = profile_mod.validate(profile)
@@ -140,6 +141,7 @@ function M.new(profile, seed, opts)
       local factor = opts.exact_need and 1 or (t.spread[1] + next_random(state) * (t.spread[2] - t.spread[1]))
       state.need[t.key] = math.max(clock.STEP, snap(t.typical * factor))
       items[#items + 1] = { key = t.key, title = t.title, kind = "task", place = t.place, estimate = t.typical, due = t.due,
+        opens = not opts.all_open and t.opens or 1,
         important = t.important, clue = t.clue,
         typical = { lo = snap(t.typical * t.spread[1]), hi = snap(t.typical * t.spread[2]) } }
     end
@@ -549,11 +551,15 @@ end
 ---------------------------------------------------------------------------
 -- Actions
 ---------------------------------------------------------------------------
+-- Has this assignment been handed out yet?
+function M.handed_out(state, task) return state.day >= (task.opens or 1) end
+
+-- Unfinished work the student can do now, most urgent first.
 function M.open_tasks(state)
   local out = {}
   if state.phase == "planning" then return out end
   for _, t in ipairs(state.tasks) do
-    if t.status ~= "done" then out[#out + 1] = t end
+    if t.status ~= "done" and M.handed_out(state, t) then out[#out + 1] = t end
   end
   table.sort(out, function(a, b) if a.due ~= b.due then return a.due < b.due end return a.id < b.id end)
   return out
@@ -564,6 +570,7 @@ function M.work(state, key)
   local ok, reason = guard(state); if not ok then return nil, reason end
   local task = M.find_task(state, key)
   if not task or task.status == "done" then return nil, "Nothing to work on." end
+  if not M.handed_out(state, task) then return nil, task.title .. " is handed out on day " .. task.opens .. "." end
   local early = pre_event(state); if early then return early end
   local b = block_at(state, state.minute)
   if b and effective_kind(state, b) == "fixed" then
@@ -1328,6 +1335,9 @@ function M.end_day(state, confirmed)
     return state.last
   end
   begin_day(state)
+  for _, t in ipairs(state.tasks) do
+    if t.opens == state.day and t.opens > 1 then notes[#notes + 1] = t.title .. " is handed out today (due day " .. t.due .. ")" end
+  end
   state.last = { reason = "new_day", day = state.day, notes = notes, from = clock.MIDNIGHT, to = state.minute }
   return state.last
 end
@@ -1344,7 +1354,7 @@ function M.confirm_plan(state)
   state.phase = "locked"
   for _, item in ipairs(state.baseline.items) do
     if item.kind == "task" then
-      add_task(state, { key = item.key, title = item.title, place = item.place, due = item.due, need = state.need[item.key],
+      add_task(state, { key = item.key, title = item.title, place = item.place, opens = item.opens, due = item.due, need = state.need[item.key],
         estimate = item.estimate, important = item.important })
     end
   end
