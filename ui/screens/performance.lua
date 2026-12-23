@@ -164,9 +164,10 @@ local function tasks_view(ui, ctx, story, args)
   local r = story.result
   local y = layout.TOP + 6
   y = y - layout.label(ui, y, "What you planned", { font = "small", color = theme.story }) - 3
-  y = calendar.draw(ui, story.baseline, story.days, y, 58)
+  local tall = #r.rows > 4 and 46 or 58
+  y = calendar.draw(ui, story.baseline, story.days, y, tall)
   y = y - layout.label(ui, y, "What happened", { font = "small", color = theme.story }) - 3
-  y = calendar.lived(ui, story, y, 58)
+  y = calendar.lived(ui, story, y, tall)
   y = calendar.legend(ui, y) - 2
   local most = 60
   for _, row in ipairs(r.rows) do most = math.max(most, row.need, row.estimate) end
@@ -179,9 +180,11 @@ local function tasks_view(ui, ctx, story, args)
     ui:box(layout.LEFT + math.max(2, at(row.estimate) - 2), y - 6, 4, 18, theme.ink)
     y = y - 18
   end
-  y = y - layout.label(ui, y, "Bar: time needed. Dark mark: your guess.", { font = "small", color = theme.muted }) - 2
-  layout.label(ui, y, "Contingency used " .. clock.hm(r.pools.buffer_used) .. " of " .. clock.hm(r.pools.buffer_planned) ..
-    ". Study outside the plan " .. clock.hm(r.pools.unplanned or 0) .. ".", { font = "small" })
+  -- a heavy semester fills the panel: the notes give way before the button does
+  local room = layout.BOTTOM + 32
+  if y - 19 > room then y = y - layout.label(ui, y, "Bar: time needed. Dark mark: your guess.", { font = "small", color = theme.muted }) - 2 end
+  if y - 38 > room then layout.label(ui, y, "Contingency used " .. clock.hm(r.pools.buffer_used) .. " of " .. clock.hm(r.pools.buffer_planned) ..
+    ". Study outside the plan " .. clock.hm(r.pools.unplanned or 0) .. ".", { font = "small" }) end
   back_row(ui, ctx, args, "results")
 end
 

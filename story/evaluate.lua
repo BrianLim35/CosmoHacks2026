@@ -267,13 +267,14 @@ M.EXCESS_FROM, M.EXCESS_TO, M.EXCESS_FLOOR = 3, 6, 0.7
 
 local function contingency(state)
   local usable, planned = usable_contingency(state.baseline)
-  local overrun = 0
+  local overrun, helped = 0, 0
   for _, item in ipairs(state.baseline.items) do
     if item.kind == "task" then
       local t = find_task(state, item.key)
-      if t then overrun = overrun + math.max(0, t.need - item.estimate) end
+      if t then overrun = overrun + math.max(0, t.need - item.estimate); helped = helped + (t.helped or 0) end
     end
   end
+  local after_help = helped > 0 and ", after the help you got" or ""
   local used = totals(state).buffer_used
   local score, summary
   local where = ""
@@ -284,7 +285,7 @@ local function contingency(state)
     score, summary = nil, "Not assessed: nothing was planned and no work ran over."
   elseif overrun <= 0 then
     score = usable > 0 and 100 or 70
-    summary = "No task needed more than its estimate; " .. hm(planned) .. " of contingency was reserved." .. where
+    summary = "No task needed more than its estimate" .. after_help .. "; " .. hm(planned) .. " of contingency was reserved." .. where
   else
     local ratio = usable / overrun
     local value = math.min(1, ratio)
@@ -293,7 +294,7 @@ local function contingency(state)
       value = 1 - over * (1 - M.EXCESS_FLOOR)
     end
     score = pct(value)
-    summary = "Work needed " .. hm(overrun) .. " more than estimated; " .. hm(planned) .. " of contingency was reserved and " ..
+    summary = "Work needed " .. hm(overrun) .. " more than estimated" .. after_help .. "; " .. hm(planned) .. " of contingency was reserved and " ..
       hm(used) .. " was used." .. where
     if ratio > M.EXCESS_FROM then
       summary = summary .. " Little ran over this time, so most of it went unused."
@@ -524,7 +525,7 @@ function M.review(state, week)
     local estimate = item and item.estimate or t.estimate
     if t.due >= first and t.due <= last then due = true end
     if t.status == "done" and t.finished_day >= first and t.finished_day <= last then
-      lines[#lines + 1] = t.title .. ": estimated " .. hm(estimate) .. ", took " .. hm(t.need) .. "."
+      lines[#lines + 1] = t.title .. ": estimated " .. hm(estimate) .. ", took " .. hm(t.need) .. ((t.helped or 0) > 0 and " with help." or ".")
       if t.need >= estimate + 60 then note(t.title .. " took " .. hm(t.need - estimate) .. " longer than you estimated.") end
     elseif t.status == "overdue" and t.due >= first and t.due <= last then
       lines[#lines + 1] = t.title .. " missed its deadline (" .. hm(t.done) .. " worked)."

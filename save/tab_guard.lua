@@ -11,9 +11,11 @@ local SETUP = "(function(){if(window.atlasSave)return;var s=window.atlasSave={id
   "s.state=function(){try{var t=localStorage.getItem('atlas-tab');if(t&&t!==s.id)return 'other'}catch(e){}return s.store}})();"
 
 M.NOTICE = {
-  other = "The game is open in another tab, and that one keeps the save. Reload this page to carry on here.",
+  other = "The game was opened in another tab, and that one now keeps the save. Reload this page to carry on from there.",
   blocked = "This browser is not keeping saves (a private window, or storage is off). Your semester lasts until the page closes.",
 }
+
+M.SHORT = { other = "NOT SAVING: other tab", blocked = "NOT SAVING" }
 
 function M.claim() if html5 then html5.run(SETUP) end end
 

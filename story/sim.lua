@@ -1316,17 +1316,17 @@ local function settle_day(state)
         if task.finished_day < day then freed = len
         elseif task.finished_day == day then freed = math.max(0, slot.finish - math.max(slot.start, task.finished_minute)) end
       end
+      local clash = 0
       for _, o in ipairs(state.overlays) do
-        if o.day == day then
-          local clash = math.max(0, math.min(slot.finish, o.finish) - math.max(slot.start, o.start))
-          other, s.overlay = other + clash, (s.overlay or 0) + clash
-        end
+        if o.day == day then clash = clash + math.max(0, math.min(slot.finish, o.finish) - math.max(slot.start, o.start)) end
       end
+      other = other + clash
       freed = math.min(freed, len - own)
       local lost = len - own - freed
       ev_u = math.min(ev_u, lost)
       ev_v = math.min(ev_v, lost - ev_u)
       other = math.min(other, lost - ev_u - ev_v)
+      s.overlay = (s.overlay or 0) + math.min(clash, other)
       local pause = math.min(sum(slot.id, function(g) return g.pool == "break" end), lost - ev_u - ev_v - other)
       s.breaks = s.breaks + pause
       local missed = lost - ev_u - ev_v - other - pause

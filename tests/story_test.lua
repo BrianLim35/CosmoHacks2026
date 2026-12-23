@@ -1753,6 +1753,23 @@ suite:test("making up time an unavoidable disruption took is not held against th
   check.truthy(disrupted >= before - 2, "about as good as without it: " .. disrupted .. " against " .. before)
 end)
 
+suite:test("an extra shift in time already free does not hide a real sacrifice", function()
+  local s = planning()
+  assert(sim.plan_clear(s))
+  local first, second
+  for _, item in ipairs(s.plan.items) do
+    if item.kind == "task" and not first then first = item.key elseif item.kind == "task" and not second then second = item.key end
+  end
+  assert(sim.plan_add_slot(s, first, 3, 1020, 1260))
+  lock(s, 2)
+  local t = sim.find_task(s, first)
+  t.status, t.finished_day, t.finished_minute, t.done = "done", 2, 600, t.need
+  s.overlays[1] = { id = "o1", day = 3, start = 1020, finish = 1260, title = "Extra shift" }
+  while s.phase == "locked" do assert(sim.end_day(s, true)) end
+  check.equal(s.exec.settled[3].overlay, 0, "nothing planned was lost to it")
+  check.equal(s.exec.settled[3].displaced, 0)
+end)
+
 suite:test("a token guess does not count as a fully booked semester", function()
   local s = planning({ load = "standard" })
   for _, item in ipairs(s.plan.items) do if item.kind == "task" then assert(sim.plan_set_estimate(s, item.key, 15)) end end
