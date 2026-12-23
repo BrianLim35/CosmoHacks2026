@@ -130,6 +130,7 @@ function M.sanitize(raw, story_sanitizer)
   local settings = is_table(raw.settings) and raw.settings or {}
   data.settings.reduced_motion = settings.reduced_motion == true
   data.settings.tips_off = settings.tips_off == true
+  data.settings.sound_off = settings.sound_off == true or nil
   data.settings.tutorial_seen = settings.tutorial_seen == true or nil
   data.settings.tips_seen = {}
   for id, seen in pairs(is_table(settings.tips_seen) and settings.tips_seen or {}) do

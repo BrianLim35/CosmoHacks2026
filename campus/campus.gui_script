@@ -15,6 +15,7 @@ local story_sim = require "story.sim"
 local clock = require "story.clock"
 local moments = require "story.moments"
 local story_text = require "ui.story_text"
+local cues = require "ui.cues"
 local skin = require "ui.skin"
 local tutorial = require "ui.tutorial"
 local page_text = require "ui.page_text"
@@ -99,9 +100,14 @@ local function open_root(self, screen, args)
   open(self, screen, args)
 end
 
+local function play(self, cue)
+  if cue and not self.data.settings.sound_off then sound.play("#" .. cue) end
+end
+
 local function toast(self, text, bad)
   if not text or text == "" then return end
   self.toast, self.toast_bad = text, bad
+  self.toast_h = self.toast_h or 36
   self.toast_until = socket.gettime() + TOAST_SECONDS
 end
 
@@ -215,6 +221,7 @@ local function show_activity(self, res, place_id)
 end
 
 local function sync_story(self)
+  self.tasks_done = self.data.story and cues.tasks_done(self.data.story) or 0
   local story = self.data.story
   local active = story and story.phase == "locked"
   local pose = active and story_sim.pose(story) or { slump = 0, speed = 1 }
@@ -270,6 +277,7 @@ local function context(self)
     if res.reason == "semester_over" then from, to = nil, nil end
     if from and to and from ~= to then story_changed_light(self, from, to) end
     show_activity(self, res, went_to)
+    play(self, cues.after(st, self.tasks_done or 0))
     changed(self)
     -- Activities shows what just happened itself; elsewhere it needs a message
     if self.screen ~= "activities" or st.decision or st.phase == "finished" then
@@ -459,6 +467,11 @@ local function context(self)
       shared.settings.reduced_motion = not shared.settings.reduced_motion
       changed(self)
     end,
+    toggle_sound = function()
+      self.data.settings.sound_off = not self.data.settings.sound_off or nil
+      changed(self)
+      play(self, "tap")
+    end,
     toggle_tips = function()
       local s = self.data.settings
       s.tips_off = not s.tips_off
@@ -502,6 +515,7 @@ local function top_bar(self)
       { pivot = gui.PIVOT_NW, width = width - 28, font = "small", color = theme.white })
     local box = ui:card(x, theme.H - theme.TOP_HEIGHT - 8 - (h + 16) / 2, width, h + 16, self.toast_bad and theme.red or theme.green)
     gui.move_below(box, ui.nodes[#ui.nodes - 1])
+    self.toast_h = h + 16 -- building labels keep clear of it
   end
 end
 
@@ -662,7 +676,7 @@ local function update_labels(self)
   local right = self.screen and (theme.PANEL_X - theme.PANEL_W / 2) or theme.W
   local bottom = self.guide_top or (theme.NAV_HEIGHT + (self.screen and 4 or 58))
   local placed = labels.arrange(entries, { left = 0, right = right, bottom = bottom,
-    top = theme.H - theme.TOP_HEIGHT - (self.toast and 44 or 0) })
+    top = theme.H - theme.TOP_HEIGHT - (self.toast and self.toast_h + 8 or 0) })
   for id, tag in pairs(placed) do
     local label = names[id]
     gui.set_position(label.node, vmath.vector3(tag.x, tag.y, 0))
@@ -800,6 +814,7 @@ local function handle_click(self, action)
   local item = ui:item_at(action.x, action.y)
   if item then
     ui.keyboard = false
+    play(self, "tap")
     ui:activate(item)
     render(self)
     return
@@ -863,6 +878,7 @@ function on_input(self, action_id, action)
       if item then ui.keyboard = true end
     end
     if item then
+      play(self, "tap")
       ui:activate(item)
       render(self)
     elseif not self.screen and self.near then
