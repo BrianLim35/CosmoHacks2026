@@ -39,7 +39,16 @@ local function hours(ui, y, h)
   for _, m in ipairs({ 720, 1080 }) do ui:box(layout.LEFT + layout.WIDTH / 2, y - (m - FROM) / (TO - FROM) * h, layout.WIDTH, 1, LINE) end
 end
 
--- Whole timetable. opts: day (chosen), today, numbers. Returns the next y.
+-- The day and minute under a point of a timetable drawn at `y`, `h` tall.
+function M.at(px, py, days, y, h)
+  local day = math.floor((px - layout.LEFT) / (layout.WIDTH + 2) * days) + 1
+  local minute = FROM + (y - py) / h * (TO - FROM)
+  return math.max(1, math.min(days, day)), math.max(FROM, math.min(TO, minute))
+end
+
+-- Whole timetable. opts: day (chosen), today, numbers, ghost (a block about to
+-- be booked: start, finish), pick (called with the day and minute clicked).
+-- Returns the next y.
 function M.draw(ui, plan, days, y, h, opts)
   opts = opts or {}
   local gap = 2
@@ -63,8 +72,19 @@ function M.draw(ui, plan, days, y, h, opts)
       if item.kind == "task" and item.due == day then ui:box(x, y - h - 2, w, 3, theme.red) end
     end
     if day == opts.today then ui:box(x, y + 2, w, 3, theme.story) end
+    if day == opts.day and opts.ghost then
+      local top = (math.max(FROM, opts.ghost.start) - FROM) / (TO - FROM) * h
+      local bottom = (math.min(TO, opts.ghost.finish) - FROM) / (TO - FROM) * h
+      if bottom > top then -- an outline, since nothing is booked yet
+        for _, at in ipairs({ top, bottom }) do ui:box(x, y - at, w, 2, theme.story) end
+        for _, side in ipairs({ -1, 1 }) do ui:box(x + side * (w / 2 - 1), y - (top + bottom) / 2, 2, bottom - top, theme.story) end
+      end
+    end
   end
   hours(ui, y, h)
+  if opts.pick then
+    ui:spot(layout.LEFT + layout.WIDTH / 2, y - h / 2, layout.WIDTH, h, "calendar", function(px, py) opts.pick(M.at(px, py, days, y, h)) end)
+  end
   return y - h - 8
 end
 

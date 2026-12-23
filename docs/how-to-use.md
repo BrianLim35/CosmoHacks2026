@@ -10,7 +10,7 @@ Short sounds mark a finished task, a surprise and the results. **Sound** in Prof
 
 **Estimates.** Choose each task and set how many hours of focused work you think it needs. The game shows how long the same task took five other (made-up) students, as bars, with your guess drawn across them. The one in the middle is a sound first guess. How long it will take *you* is hidden, changes every semester, and is only revealed in the results. Your estimate is your guess; it is never changed afterwards.
 
-**Timetable.** Pick a day (the row of numbers), then use **<** and **>** until the button between them shows what you want to schedule. Set the start time and length, then **Add to day N**, **Weekly** (the same day each week) or **Mon-Fri**. Press **x** to remove a block. Lectures, shifts, pickups and commutes come from the student's circumstances and cannot be moved. **Quick plan** fills in a starting timetable you can change.
+**Timetable.** With the mouse, click a time in the picture and click it again to book the outlined block. With buttons, pick a day (the row of numbers), use **<** and **>** until the button between them shows what you want to schedule, set the start time and length, then **Add to day N**. The game suggests a length that fits the hours still missing, and moves on to the next assignment when one is fully booked. How much contingency to keep is up to you. **Weekly** adds the block on the same weekday each week, and **Mon-Fri** on every weekday. Press **x** to remove a block. Lectures, shifts, pickups and commutes come from the student's circumstances and cannot be moved. **Quick plan** fills in a starting timetable you can change.
 
 What you can schedule:
 

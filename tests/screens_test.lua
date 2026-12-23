@@ -41,6 +41,7 @@ local function fake_ui()
   function ui:box() self.nodes[#self.nodes + 1] = true end
   function ui:card() self.nodes[#self.nodes + 1] = true; return true end
   function ui:field() end
+  function ui:spot(_, _, _, _, id, fn) self.spots = self.spots or {}; self.spots[id] = fn end
   function ui:button(x, y, w, h, label, _, opts)
     local room = math.floor((w - 12) / theme.char_width[opts.font or "body"])
     check.truthy(#label <= room, "label cut short: " .. label)
@@ -104,6 +105,96 @@ suite:test("planning controls do not move as a day fills up", function()
   local after = draw()
   for _, id in ipairs({ "item", "start:+b", "dur:+b", "add:one", "plan:to_confirm" }) do
     check.equal(after[id].y, before[id].y, id)
+  end
+end)
+
+-- A screen whose buttons can be pressed, booking into a real plan.
+local function booking(s)
+  local args, ui = { step = "timetable" }, nil
+  local ctx = ctx_for(s)
+  local function draw()
+    ui = fake_ui()
+    local plain = ui.button
+    ui.runs = {}
+    function ui:button(x, y, w, h, label, fn, opts) self.runs[opts.id] = fn; return plain(self, x, y, w, h, label, fn, opts) end
+    schedule.build(ui, ctx, args)
+  end
+  ctx.render = draw
+  ctx.story_plan_add = function(key, days, start, finish)
+    local ok, reason
+    if #days == 1 then ok, reason = sim.plan_add_slot(s, key, days[1], start, finish) else ok, reason = sim.plan_add_recurring(s, key, days, start, finish) end
+    return not ok and reason or nil
+  end
+  draw()
+  return args, function(id) assert(ui.runs[id], id)() end, function(...) ui.spots.calendar(...) end, function() return ui end
+end
+
+suite:test("adding again and again books every guess, then asks about contingency", function()
+  local timetable = require "story.timetable"
+  local s = story()
+  local args, press = booking(s)
+  local presses = 0
+  for _ = 1, 60 do
+    local before = #s.plan.slots
+    if args.note and args.note:find("contingency") then break end
+    press("add:one"); presses = presses + 1
+    if #s.plan.slots == before then press("day:" .. args.day + 1); presses = presses + 1 end
+  end
+  for _, item in ipairs(s.plan.items) do
+    if item.kind == "task" then
+      check.equal(timetable.scheduled(s.plan, item.key), item.estimate, item.title .. " booked exactly")
+      for _, slot in ipairs(s.plan.slots) do
+        if slot.item == item.key then check.truthy(slot.day >= (item.opens or 1) and slot.day <= item.due, "on a day it is open") end
+      end
+    elseif item.kind == "buffer" then check.equal(timetable.scheduled(s.plan, item.key), 0, "contingency is the player's choice") end
+  end
+  check.truthy(presses < 25, "presses: " .. presses)
+end)
+
+suite:test("a click on the timetable picks a time, and a second click books it", function()
+  local calendar = require "ui.calendar"
+  local layout = require "ui.layout"
+  local s = story()
+  local args, _, click = booking(s)
+  local top, tall = layout.TOP - 34, 90
+  if require("ui.tips").wanted(ctx_for(s), "plan_timetable") then tall = 64 end
+  for day = 1, 14 do -- the middle of each column is that day
+    local d = calendar.at(layout.LEFT + (day - 0.5) * (layout.WIDTH + 2) / 14, top - 5, 14, top, tall)
+    check.equal(d, day)
+  end
+  local _, m = calendar.at(layout.LEFT + 5, top - tall / 2, 14, top, tall)
+  check.equal(m, (420 + 1440) / 2)
+  local before = #s.plan.slots
+  local x = layout.LEFT + 1.5 * (layout.WIDTH + 2) / 14
+  local y = top - (960 - 420) / (1440 - 420) * tall - 0.5
+  click(x, y)
+  check.equal(#s.plan.slots, before, "one click books nothing")
+  check.equal(args.day, 2)
+  local start = args.start
+  check.truthy(math.abs(start - 960) <= 60, "near 16:00: " .. start)
+  click(x, y)
+  check.equal(#s.plan.slots, before + 1, "the second books it")
+  click(x, y)
+  check.equal(#s.plan.slots, before + 1, "a third click only picks again")
+end)
+
+suite:test("a full day with notes and a message stays above the bottom buttons", function()
+  local s = story()
+  local args = { step = "timetable", day = 2, item = 1, dur = 60, start = 540, note = "Problem set is booked. Next: Group project slides, and more." }
+  for i = 0, 6 do sim.plan_add_slot(s, "essay", 2, 540 + i * 60, 600 + i * 60) end
+  require("story.timetable").set_estimate(s.plan, "problem_set", 60)
+  for page = 0, 2 do
+    for _, off in ipairs({ true, false }) do
+      local ctx = ctx_for(s)
+      ctx.data.settings = { tips_off = off, tips_seen = {} }
+      args.page = page
+      local ui = fake_ui()
+      schedule.build(ui, ctx, args)
+      local button = ui.buttons["plan:to_confirm"]
+      for _, t in ipairs(ui.texts) do
+        check.truthy(t.bottom >= button.y + button.h / 2, (off and "no tip" or "tip") .. ", page " .. page .. ": " .. t.text)
+      end
+    end
   end
 end)
 
