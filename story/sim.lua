@@ -110,8 +110,31 @@ function M.new(profile, seed, opts)
     stats = { on_time = 0, late = 0, missed = 0, rest_days = 0, late_nights = 0, decisions = 0, peak_stress = 2 },
     exec = { segments = {}, attended = {}, events = {}, choices = {}, settled = {}, rested = {}, optional_done = {}, pushed = {} },
   }
+  state.semester = math.max(1, math.floor(tonumber(opts.semester) or 1))
+  -- variety draws use their own sequence, so the hidden effort and events of
+  -- a seed do not depend on whether the semester varies
+  local vary
+  if state.semester > 1 then
+    -- a string hash of the seed, so neighbouring seeds give unrelated semesters
+    local h, text = 5381, "variety:" .. seed .. ":" .. state.semester
+    for i = 1, #text do h = (h * 33 + text:byte(i)) % 2147483629 end
+    vary = { rng = h + 1 }
+    next_random(vary)
+  end
   local items = {}
-  for _, t in ipairs(content.COURSEWORK) do
+  for _, base in ipairs(content.COURSEWORK) do
+    local t = base
+    if vary then
+      t = {}
+      for k, v in pairs(base) do t[k] = v end
+      local options = content.VARIANTS[base.key] or {}
+      local pick = math.floor(next_random(vary) * (#options + 1))
+      if pick > 0 then
+        local o = options[pick]
+        t.title, t.typical, t.clue = o.title, o.typical, o.clue
+      end
+      t.due = math.max(3, math.min(M.DAYS - 1, base.due + math.floor(next_random(vary) * 3) - 1))
+    end
     if not t.loads or t.loads[clean.load] then
       local factor = opts.exact_need and 1 or (t.spread[1] + next_random(state) * (t.spread[2] - t.spread[1]))
       state.need[t.key] = math.max(clock.STEP, snap(t.typical * factor))
@@ -700,6 +723,18 @@ local function task_facts(state, task, at)
   return line, later, s
 end
 
+-- Event text names assignments by key ("{essay}"), filled in with this
+-- semester's title in lower case, since titles vary between semesters.
+local function fill(state, text)
+  if not text then return nil end
+  return (text:gsub("{([%w_]+)}", function(key)
+    local t = M.find_task(state, key)
+    local title = t and t.title or key
+    return title:sub(1, 1):lower() .. title:sub(2)
+  end))
+end
+M.fill = fill
+
 -- What choosing an event option does, built from its effects so the words
 -- can never disagree with what happens: time spent now, new commitments,
 -- new or changed work, moved deadlines and stress.
@@ -740,7 +775,7 @@ function M.decision_info(state)
     local ev = events.get(d.event)
     local options = {}
     for _, o in ipairs(ev.options) do
-      local entry = { id = o.id, label = o.label, minutes = o.minutes or 0, outcome = o.outcome,
+      local entry = { id = o.id, label = fill(state, o.label), minutes = o.minutes or 0, outcome = fill(state, o.outcome),
         consequence = consequences(state, o) }
       if ev.kind == "optional" and (o.minutes or 0) > 0 then
         local clash = commitment_clash(state, state.minute, o.minutes)
@@ -755,7 +790,7 @@ function M.decision_info(state)
       end
       options[#options + 1] = entry
     end
-    return { kind = "event", title = ev.title, text = ev.text, unavoidable = ev.kind == "unavoidable", options = options,
+    return { kind = "event", title = ev.title, text = fill(state, ev.text), unavoidable = ev.kind == "unavoidable", options = options,
       note = ev.kind == "unavoidable" and "This is a disruption, not an invitation. Decide how to respond." or
         "An invitation. You can decline." }
   end
@@ -897,7 +932,7 @@ function M.decide(state, option_id)
       state.decision = { kind = "resume", key = task.key, at = state.minute }
     end
     state.last = { reason = "event_done", from = at, to = state.minute, day = state.day, type = "event", active = 0,
-      outcome = option.outcome }
+      outcome = fill(state, option.outcome) }
     return state.last
   end
   if d.kind == "resume" then
@@ -1396,7 +1431,7 @@ end
 -- means new hidden effort and new surprises, so a restart cannot be used to
 -- learn the answers. Hints from the last finished semester carry over.
 function M.restart(st, seed)
-  return M.new(st.profile, seed or (st.seed + 7919), { previous = st.previous })
+  return M.new(st.profile, seed or (st.seed + 7919), { previous = st.previous, semester = st.semester })
 end
 
 -- Builds a fresh planning state for the next semester, carrying a short
@@ -1408,10 +1443,11 @@ function M.next_semester(old, seed)
   for _, item in ipairs(old.baseline.items) do
     if item.kind == "task" then
       local t = M.find_task(old, item.key)
-      if t then estimates[item.key] = { estimate = item.estimate, need = t.need, done = t.done, finished = t.status == "done" } end
+      if t then estimates[item.key] = { estimate = item.estimate, need = t.need, done = t.done, finished = t.status == "done",
+        title = item.title } end
     end
   end
-  return M.new(old.profile, seed or (old.seed + 1), { previous = { overall = old.result.overall,
+  return M.new(old.profile, seed or (old.seed + 1), { semester = (old.semester or 1) + 1, previous = { overall = old.result.overall,
     bias = old.result.bias, lessons = old.result.lessons, estimates = estimates } })
 end
 

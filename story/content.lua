@@ -20,6 +20,32 @@ M.COURSEWORK = {
     spread = { 0.7, 1.2 }, loads = { heavy = true }, clue = "Revision feels shorter than it is. Test yourself, don't just reread." },
 }
 
+-- From the second semester on, each assignment is drawn from its variants
+-- (same key, so events and lessons still apply), its due day may move a day
+-- either way, and its typical effort changes, so a plan cannot be replayed
+-- from memory. The first semester always uses the entries above.
+M.VARIANTS = {
+  problem_set = {
+    { title = "Statistics worksheet", typical = 150, clue = "Worksheets look routine until one dataset will not behave." },
+    { title = "Coding exercise", typical = 210, clue = "Code takes longest when it almost works: debugging is the hidden cost." },
+  },
+  essay = {
+    { title = "Case study", typical = 330, clue = "Case studies need the facts straight before any analysis can start." },
+    { title = "Literature review", typical = 390, clue = "Finding and reading the sources usually takes longer than writing." },
+  },
+  lab = {
+    { title = "Field study write-up", typical = 300, clue = "Field notes have gaps; filling them in takes time you did not plan." },
+    { title = "Data analysis report", typical = 270, clue = "Cleaning the data often takes as long as analysing it." },
+  },
+  group = {
+    { title = "Group poster", typical = 210, clue = "A poster is quick to lay out and slow to agree on." },
+    { title = "Team pitch", typical = 270, clue = "Pitches need rehearsal, and rehearsals need everyone at once." },
+  },
+  quiz = {
+    { title = "Revise for midterm", typical = 240, clue = "A midterm covers more than it seems. Spread revision out." },
+  },
+}
+
 M.OPTIONAL = {
   { key = "exercise", title = "Exercise", place = "rec", minutes = 60, stress = -2 },
   { key = "social", title = "Time with friends", place = "student", minutes = 90, stress = -1.5 },

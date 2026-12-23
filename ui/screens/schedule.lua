@@ -67,8 +67,13 @@ local function estimates_step(ui, ctx, story, args)
       { font = "small" }) - 2
     local prev = story.previous and story.previous.estimates[item.key]
     if prev then
-      y = y - layout.label(ui, y, "Last semester: you estimated " .. clock.hm(prev.estimate) .. " and it needed " ..
-        clock.hm(prev.need) .. (prev.finished and "." or (" (you finished " .. clock.hm(prev.done) .. ").")),
+      local ratio = prev.estimate > 0 and prev.need / prev.estimate or 1
+      local lean = math.abs(ratio - 1) < 0.08 and "about right" or
+        (ratio > 1 and (math.floor((ratio - 1) * 100 + 0.5) .. "% more than you thought") or
+        (math.floor((1 - ratio) * 100 + 0.5) .. "% less than you thought"))
+      y = y - layout.label(ui, y, "Last semester" .. (prev.title and prev.title ~= item.title and ("'s " .. prev.title) or "") ..
+        ": you estimated " .. clock.hm(prev.estimate) .. " and it needed " .. clock.hm(prev.need) .. " (" .. lean .. ")." ..
+        (prev.finished and "" or (" You finished " .. clock.hm(prev.done) .. " of it.")),
         { font = "small", color = theme.story }) - 2
     end
     y = y - 6
