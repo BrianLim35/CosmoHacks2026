@@ -51,6 +51,19 @@ local function fake_ui()
   return ui
 end
 
+suite:test("Tab reaches a panel's choices before Close", function()
+  local widgets = require "ui.widgets"
+  local ui = widgets.new()
+  ui.items = { { id = "close" }, { id = "choice:1" }, { id = "choice:2" } }
+  ui:focus_last("close")
+  ui:move_focus(1)
+  check.equal(ui.focus_id, "choice:1")
+  ui:move_focus(-1)
+  check.equal(ui.focus_id, "close")
+  ui:focus_last("missing")
+  check.equal(#ui.items, 3)
+end)
+
 local function story()
   local p = profile.default()
   p.load, p.job, p.care, p.commute = "light", "none", "none", "campus"
