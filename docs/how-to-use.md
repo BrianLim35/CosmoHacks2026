@@ -21,6 +21,10 @@ What you can schedule:
 
 The big **Start** button does the next thing on the timetable and moves the clock to the next point that needs you: the task is finished, a commitment starts, your planned time ends, a break is due, or something happens. Reading and deciding cost no time. The smaller **Work on ...** buttons start any open task now.
 
+**Follow the plan until something needs you** presses Start for you, step after step, and stops at the first question, event, the end of the day, or a gap in the timetable while a task is due within a day. The summary says what ran ("Followed the plan 07:00-19:30 (Lecture, Essay draft...)") and reports any task that was finished on the way, with its real time against your estimate.
+
+**Enter** presses the panel's main (purple) button when nothing is selected, so a semester can be played with Enter, Tab and the number keys alone.
+
 When planned time ends before the work is done, the game stops and asks. The options depend on what comes next:
 
 | Question | When |
@@ -31,6 +35,9 @@ When planned time ends before the work is done, the game stops and asks. The opt
 | Reserved time ahead | Work in unplanned time has reached a reserved block |
 | Past your estimate | You have worked as long as you estimated |
 | Time for a break? | Three hours without a real pause |
+| Past your estimate, and time for a break | Both at the same minute: one question instead of two |
+
+A planned session that ends while the task is still on track (enough of its planned time is still ahead) simply ends: the game does not ask about contingency you do not need.
 
 Each answer covers exactly the time it names. "Use contingency time until 15:00" stops at 15:00 and asks again. **Stop here** spends nothing; the work waits for you. The locked timetable never changes; what really happens is recorded separately.
 
@@ -54,3 +61,9 @@ Reviews appear after days 7 and 14. The results compare your **original** plan w
 | Handling surprises | How well did you respond? |
 
 A score with nothing to judge shows "n/a" and is left out of the total. **Tasks** shows each estimate against what the work needed. **Lessons** lists the mistakes that mattered most; they appear again when you **Plan the next semester**.
+
+## 4. Again (Next semester, Profile, key 5)
+
+**Next semester** keeps the same student. From the second semester the assignments change (a statistics worksheet instead of a problem set, a team pitch instead of slides...) and the deadlines move by up to a day, so a copied plan does not fit. The planner shows how far off your estimate for similar work was last time.
+
+**Restart semester** starts the same student over with a new seed; **New student** goes back to student creation. If a semester is in progress, the game asks first. A semester you leave is kept in Performance as "not finished", with no score, and cannot be resumed. Finished semesters are never removed by a restart.
