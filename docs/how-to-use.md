@@ -8,9 +8,9 @@ Short sounds mark a finished task, a surprise and the results. **Sound** in Prof
 
 ## 1. Plan (Schedule, key 2)
 
-**Estimates.** Choose each task and set how many hours of focused work you think it needs. The game shows a typical range. The real effort is hidden, is different for each new student, and is only revealed in the results. Your estimate is your guess; it is never changed afterwards.
+**Estimates.** Choose each task and set how many hours of focused work you think it needs. The game shows a typical range. The middle of that range is a sound first guess. The real effort is hidden, is different for each new student, and is only revealed in the results. Your estimate is your guess; it is never changed afterwards.
 
-**Timetable.** Pick a day (the row of numbers), then press the wide activity button until it shows what you want to schedule. Set the start time and length, then **Add to day N**, **Weekly** (the same day each week) or **Mon-Fri**. Press **x** to remove a block. Lectures, shifts, pickups and commutes come from the student's circumstances and cannot be moved. **Quick plan** fills in a starting timetable you can change.
+**Timetable.** Pick a day (the row of numbers), then use **<** and **>** until the button between them shows what you want to schedule. Set the start time and length, then **Add to day N**, **Weekly** (the same day each week) or **Mon-Fri**. Press **x** to remove a block. Lectures, shifts, pickups and commutes come from the student's circumstances and cannot be moved. **Quick plan** fills in a starting timetable you can change.
 
 What you can schedule:
 
@@ -60,7 +60,7 @@ Reviews appear after days 7 and 14. The results compare your **original** plan w
 | Score | Question |
 |---|---|
 | Estimation accuracy | How close were your estimates, for the work you attempted? |
-| Planning coverage | Did the timetable hold the time you estimated, before each deadline? |
+| Study time booked | Did the timetable hold the time each task called for before its deadline? A guess below the usual range is counted as the bottom of the range. |
 | Following the plan | Did the work happen in its planned time? With no study planned, work done anyway scores 0 here. |
 | Work completed | Was the work finished on time? Priority work counts double. |
 | Commitments attended | Did you turn up to classes and shifts? |
@@ -68,7 +68,7 @@ Reviews appear after days 7 and 14. The results compare your **original** plan w
 | Sustainable workload | Late nights, very long days, skipped breaks, rest, for the share of work you did |
 | Handling surprises | How well did you respond? |
 
-A score with nothing to judge shows "n/a" and is left out of the total. **Tasks** shows each estimate against what the work needed. **Lessons** lists the mistakes that mattered most; they appear again when you **Plan the next semester**.
+A score with nothing to judge shows "n/a" and is left out of the total. The right-hand column says how many points each score cost, and **Work on first** names the most useful change. **Compare** draws the plan next to what happened, with your guess marked on each task. **Lessons** lists the mistakes that mattered most; they appear again when you plan the next semester. From the second semester, **Lessons > Since last time** compares the two.
 
 ## 4. Again (Next semester, Profile, key 5)
 

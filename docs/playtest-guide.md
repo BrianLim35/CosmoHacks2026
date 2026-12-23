@@ -1,34 +1,107 @@
 # Playtest guide
 
-A protocol for watching someone play, not a record of completed tests. Ask for voluntary participation. Everything in the game is fictional, so there is no need to discuss anyone's real timetable. Do not record names, health, finances or real schedules.
+How to watch someone play and learn from it. It is a plan, not a record: **nobody has been tested with it yet.** The first round is Guo Hao, Brian, and three to five students.
 
-## Session (about 20 minutes)
+Taking part is voluntary, and a player may stop at any time. Everything in the game is made up, so nobody needs to talk about their real timetable. Use a letter for each player (P1, P2...). Do not write down names, contact details, health, money or real schedules. For anyone under 18, follow your school's rules on permission first.
 
-1. Open the game in a private browser window, so it starts with no save.
-2. Say only: "Plan a semester for a made-up student, then live through it." Do not explain the controls.
-3. Watch and note, without helping:
-   - how long it takes to find **Create a student** and the planner;
-   - whether they change the estimates or keep the typical values;
-   - whether they add contingency or free time, and why;
-   - what they do at the first "Scheduled time used up" or "Past your estimate" question;
-   - how they react to the first event, and whether they tell invitations from disruptions;
-   - whether they read the weekly review and the results;
-   - whether they find **Follow the plan**, and whether they read its summary or click past it;
-   - whether a second semester (different assignments) feels new or repetitive.
-4. If they get stuck for over a minute, give the smallest possible hint and record it.
-5. Let them finish at least week 1. Skipping days with **End the day early** is allowed; note it. A full semester with **Follow the plan** takes about 10-15 minutes.
-6. Between players, use **Profile > New student** or a fresh private window. Restarting keeps the previous attempt in Performance as unfinished, so a private window is cleaner.
+## Before the session (5 minutes)
 
-## Questions afterwards
+1. Build and open the game: `bash scripts/build_html5.sh`, then `python scripts/package_web.py`, then `python scripts/package_web.py serve`, and open the address it prints. Keep to one build for the whole round, and note the line in `version.txt` (inside the ZIP).
+2. Open a **new private window for each player**, so nobody inherits a save.
+3. Check that the sound is on and the window is at least 1280 pixels wide.
 
-1. What was the goal of the game?
-2. What does contingency time do?
-3. What happened the first time work ran over? Was the choice clear?
-4. Which event did you get, and what did it cost?
-5. Did the score feel fair? What was the biggest lesson?
-6. Would you plan differently in a second semester? How?
-7. On a 1-5 scale: how clear, how enjoyable? What was most confusing?
+## What to say
 
-## After several sessions
+Read this out, and nothing more:
 
-Count how many players could explain contingency, named a lesson, and planned differently the second time. Pick the most common confusion, change one thing, and test again. A handful of sessions shows usability problems; it does not show that the game changes real planning habits.
+> This is a game about planning a semester for a made-up student. I am testing the game, not you. Please think out loud: tell me what you are looking at and what you expect to happen. I will not be able to help, because I want to see where the game is unclear. You can stop whenever you like.
+
+If they ask how something works, say "What would you try?" If they are stuck for a full minute, give the smallest hint you can and **write it down as a hint**. Do not say that the game is about estimating, or what contingency is for: that is what you are testing.
+
+## While they play (20-30 minutes)
+
+Write the minute, what they did, and their own words. Tick what happens without a hint.
+
+| Watch for | P__ |
+|---|---|
+| Finds how to begin (minutes: ___) | |
+| Takes the practice semester, or skips it | |
+| Changes at least one estimate from the first figure, and says why | |
+| Reads the usual range | |
+| Adds or moves contingency on purpose | |
+| Reads the warnings before locking | |
+| Understands the first "time used up" question before answering | |
+| Tells an invitation from a disruption | |
+| Finds Follow the plan, and reads what it reports | |
+| Does something on campus by choice | |
+| Reads "Work on first" in the results | |
+| Opens Compare or Lessons | |
+| Starts a second semester without being asked | |
+
+Also note every place where they sigh, misread, press the wrong thing, or press without reading.
+
+## Questions afterwards (5 minutes)
+
+Ask these before showing or explaining anything.
+
+**Did it teach?**
+
+1. In your own words, what was the game about?
+2. Why did you get that score? What cost you the most?
+3. What is contingency time for? When does it not help?
+4. An essay usually takes 4 to 8 hours. Your last one took 7. What would you guess for the next one, and why? *(Listen for "about the middle, 6" or a reason that uses the range; "7, because it took 7" is the mistake the game tries to correct.)*
+5. What would you do differently in a second semester?
+
+**Was it any good?** From 1 (not at all) to 5 (very):
+
+| | 1-5 |
+|---|---|
+| I knew what to do next | |
+| The decisions felt like real choices | |
+| The score felt fair | |
+| I enjoyed it | |
+| I would play another semester | |
+
+6. What was the most confusing moment?
+7. What would you remove?
+
+## Comparing a first and second semester
+
+Ask players who have time to play again, **without telling them what to change**. From Performance, copy for each semester:
+
+| | Semester 1 | Semester 2 |
+|---|---|---|
+| Score | | |
+| Estimates off by (%) | | |
+| Deadlines missed | | |
+| Study outside the plan | | |
+| Contingency reserved and used | | |
+| "Work on first" says | | |
+
+After a second semester, **Performance > Lessons > Since last time** shows most of this side by side.
+
+How to read it:
+
+- Look at what the player **changed in the plan** first (guesses, contingency, spread) and the score last. The two semesters have different work and luck: in simulation, the same student's score can move by ten points for no reason of their own.
+- Compare the "Work on first" advice from semester 1 with their semester 2 plan. Did they act on it? Did they mean to?
+- Someone who improves may just have learned the buttons. Question 4 above is the better sign of understanding.
+- Three to five people can show what is confusing. They cannot show that the game improves planning, so do not say so in the submission.
+
+## Writing up a problem
+
+One per problem, in the repository's issues or a shared note:
+
+```
+Title:      what went wrong, in one line
+Player:     P2, first semester, day 4
+Build:      the line in version.txt
+Browser:    Chrome 143, Windows 11, 1366 x 768
+Did:        what they pressed, in order
+Expected:   in their words if possible
+Happened:   what the game did (add a picture)
+Hint given: yes / no
+How bad:    stopped them / slowed them / annoyed them
+Seen by:    how many players so far
+```
+
+After the round, fix what stopped anyone and what two or more people tripped on. Change as little as possible, then test again.

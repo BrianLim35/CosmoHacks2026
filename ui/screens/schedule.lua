@@ -300,7 +300,7 @@ local function locked_view(ui, ctx, story, args)
   for _, o in ipairs(story.overlays) do
     if o.day == args.day then
       y = y - layout.label(ui, y, "Added during the semester: " .. o.title .. " " .. clock.fmt(o.start) .. "-" .. clock.fmt(o.finish) ..
-        " (not part of the original plan).", { font = "small", color = theme.amber }) - 2
+        " (not part of the original plan).", { font = "small", color = theme.ochre }) - 2
     end
   end
   y = y - layout.label(ui, y, "Contingency reserved: " .. clock.hm(timetable.total_of_kind(story.baseline, "buffer")) ..

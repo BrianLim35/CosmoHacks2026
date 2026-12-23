@@ -12,6 +12,7 @@ M.panel_alt = vmath.vector4(0.94, 0.91, 0.84, 1)
 M.bar = vmath.vector4(0.07, 0.16, 0.27, 0.94)
 M.blue = vmath.vector4(0.14, 0.37, 0.88, 1)
 M.amber = vmath.vector4(0.98, 0.73, 0.34, 1)
+M.ochre = vmath.vector4(0.55, 0.35, 0.02, 1)  -- amber, dark enough to read as text on a panel
 M.red = vmath.vector4(0.74, 0.23, 0.19, 1)
 M.green = vmath.vector4(0.15, 0.50, 0.30, 1)
 M.white = vmath.vector4(1, 1, 1, 1)

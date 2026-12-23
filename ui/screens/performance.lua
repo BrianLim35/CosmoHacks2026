@@ -22,7 +22,7 @@ end
 local function bar(ui, x, y, w, score)
   ui:box(x + w / 2, y, w, 10, vmath.vector4(0.85, 0.85, 0.82, 1))
   if score > 0 then
-    local color = score >= 70 and theme.green or (score >= 45 and theme.amber or theme.red)
+    local color = score >= 70 and theme.green or (score >= 45 and theme.ochre or theme.red)
     ui:box(x + w * score / 200, y, w * score / 100, 10, color)
   end
 end
