@@ -1,4 +1,4 @@
-# Campus visual polish (first pass)
+# Campus visual polish
 
 Rendering only: the layout of places, paths and doors, movement, collision and
 all gameplay are unchanged. Before/after screenshots are in `docs/screenshots/`
@@ -28,12 +28,30 @@ all gameplay are unchanged. Before/after screenshots are in `docs/screenshots/`
 
 ## Budget
 
-Static campus about 44k vertices (48k at full progress), up from 8k; a person about
-780 vertices, up from 240. Both are inside the test budgets.
+First pass: static campus about 44k vertices, up from 8k; a person about 780, up from 240.
+Second pass (batch 4.6): tests allow 110k for the campus and 1500 for a person. A frame
+draws about 80k vertices in 48-52 draw calls, up from 55k in 34.
+
+## Second pass (batch 4.6)
+
+Rounded figures with idle movement and props; tiled roofs, shrubs, benches, picture signs
+and a compass in the plaza; shadows that follow the sun; windows and lamps that light in the
+evening; rounded panels and a drawn timetable. All geometry and textures are made in code.
+
+## Measured (headless Chrome, Intel graphics, one Windows laptop, 1280x720)
+
+| | Before | After |
+|---|---|---|
+| Standing | 136 fps, 95% of frames under 22.7 ms | 131 fps, 22.8 ms |
+| Walking | 90 fps, 30.2 ms | 81 fps, 30.3 ms |
+| Turning the camera | 137 fps, 12.3 ms | 130 fps, 18.0 ms |
+| First drawn frame | 1.6 s | 1.5 s |
+
+With the processor slowed four times, walking stays at 65-67 fps (before: 70-77); one of four
+runs dropped to 47 fps while turning. These are one machine's numbers, not a guarantee.
 
 ## Known limits
 
 * Buildings can still hide the student when the camera looks over a roof; Q/E turns
   the view.
 * Residents are drawn every frame, so eight detailed people cost more than before.
-* Frame rate of the release build has not been measured.

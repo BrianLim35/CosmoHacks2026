@@ -23,16 +23,19 @@ The game saves in the browser (IndexedDB). A private window starts fresh.
 | Tab / arrows, Enter | Move between buttons and press them; Enter alone presses the panel's main button |
 | Esc | Back; on the campus, the pause menu |
 
+New players are offered a three-day **practice semester** with a guide. It never touches the real save, and Esc on the campus opens it again.
+
 1. **Create a student** (Activities, or the Atlas Board). Course load, job, commute and family duties decide the fixed commitments.
 2. **Estimate** each task. The game shows a typical range; the real effort is hidden and differs from it.
 3. **Build the timetable** (Schedule): pick a day, an activity, a start time and a length, then add it. **Quick plan** makes a starting point. Add **Contingency** blocks (spare time for work that runs long) and **Free time**.
 4. **Review and lock.** Warnings never block you. Once locked, the timetable never changes.
 5. **Live it** (Activities). **Start** runs time to the next point that needs you; **Follow the plan** keeps going until something needs you. When work runs past its planned time, the game stops and asks: use contingency or free time, give up another planned activity, keep going in unplanned time, or stop. Every choice ends exactly where it says.
+   In free time, **campus activities** (friends, feedback, a mock interview) are there to find. They are never scored.
 6. **Events** happen by chance from day 2: invitations you can decline, and disruptions you cannot. Each option says what it costs now and what it adds later.
-7. **Weekly reviews** on days 7 and 14, then **semester results**: eight scores, your estimates against what each task needed, and ranked lessons that appear when you plan the next semester.
+7. **Weekly reviews** on days 7 and 14, then **semester results**: eight scores, your estimates against what each task needed, ranked lessons, and the moments worth remembering. The lessons appear when you plan the next semester.
 8. **Next semester** brings different assignments and dates. **Restart semester** and **New student** (Profile) ask before leaving a semester in progress and keep it in the history as unfinished.
 
-See [how to use](docs/how-to-use.md) for a fuller guide, [minute-clock semester](docs/minute-clock-semester.md) for the exact rules, and the [playtest guide](docs/playtest-guide.md).
+See [how to use](docs/how-to-use.md) for a fuller guide, [minute-clock semester](docs/minute-clock-semester.md) for the exact rules, the [playtest guide](docs/playtest-guide.md) and the [roadmap](docs/roadmap.md).
 
 ## Architecture
 
@@ -54,7 +57,7 @@ There is no account, backend, analytics or external API call.
 
 **Momen:** An optional companion could let a player edit and save their plan, but that would add account and privacy complexity. No Momen page is claimed. The in-game plan remains available without it.
 
-**Building with AI:** Codex assisted with research, architecture, code, and draft copy. Claude Code (Anthropic) assisted with the minute-clock semester, its tests and documentation. The builder must review and be able to explain these parts. No generated art or external asset has been used. Defold built-in font and materials are used.
+**Building with AI:** Codex assisted with research, architecture, code, and draft copy. Claude Code (Anthropic) assisted with the minute-clock semester, the campus art and interface code, the practice semester, the tests and the documentation. The builder must review and be able to explain these parts. No generated art or external asset has been used. Defold built-in font and materials are used.
 
 ProtoFlow and Doriax are not in the game because this scenario needs neither hardware nor a second engine. Workshop attendance bonus depends on the event's attendance rules, not use in code.
 

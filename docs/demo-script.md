@@ -5,12 +5,13 @@ A suggested order for the submission video. The rules ask for the division to be
 | Time | Show | Say (roughly) |
 |---|---|---|
 | 0:00-0:15 | Title bar and campus | Name, division. "Students plan a semester, then find out how good the plan was. The Opportunity Atlas makes that loop a game." |
+| | *(option)* **Show me** on the opening screen: the practice semester reaches results in about a dozen presses, which suits a live demo better than a full semester | "Three practice days teach the loop by playing it." |
 | 0:15-0:40 | Create a student (Activities), the profile summary | "You build a fictional student: course load, a weekend job, a commute. These become fixed commitments." |
 | 0:40-1:10 | Estimates, then the timetable: Quick plan, add a contingency block, Review and lock | "You guess how long each task takes; the real effort is hidden. You build a day-by-day timetable, add contingency for overruns, and lock it. Warnings never stop you." |
 | 1:10-1:45 | Activities: Follow the plan; a "Scheduled time used up" question; one event with its cost lines | "Then you live it on a minute clock. When work runs over, you choose: contingency, free time, borrowed time, or stop. Surprises arrive, and each option says what it costs." |
 | 1:45-2:20 | Semester results: the 8 scores, Tasks, Lessons | "At the end it compares your original plan with what happened: estimation, coverage, following the plan, contingency placement, sustainability. The lessons carry into the next plan." |
 | 2:20-2:45 | Next semester: a changed assignment and the "last time" hint | "The next semester changes the work, so you apply the lesson rather than copy the plan." |
-| 2:45-3:00 | Campus again | "Built in Defold, pure Lua simulation, tested over thousands of simulated students, saved only in the browser. No accounts, no real data." |
+| 2:45-3:00 | Campus again, in the evening (lit windows and lamps), and one campus activity | "Built in Defold, pure Lua simulation, tested over thousands of simulated students, saved only in the browser. No accounts, no real data." |
 
 ## Preparing
 

@@ -26,11 +26,11 @@ Nothing here has been submitted, published or deployed. Every box is for the ent
 
 | Category | Strengths | Gaps |
 |---|---|---|
-| Creativity / originality | Plan-then-live loop; the locked plan is scored against reality; hidden true effort; contingency placement matters | Theme of planning is familiar; the hook must be shown quickly in the video |
-| Functionality | Full 14-day semester, events, reviews, results, next semester, restart; saves; keyboard and mouse | No human playtest recorded yet |
-| Technical implementation | Pure-Lua deterministic simulation on a minute clock, checksummed locked timetable, over 150 headless tests, each run on Lua 5.1 and LuaJIT, a 20-strategy balance simulator over 1000 seeds | Procedural low-poly campus is simple next to the simulation |
+| Creativity / originality | Plan-then-live loop; the locked plan is scored against reality; hidden true effort; contingency placement matters; a student's hope and remembered visits | Theme of planning is familiar; the hook must be shown quickly in the video |
+| Functionality | Full 14-day semester, events, reviews, results, next semester, restart; saves; keyboard and mouse; a guided practice semester | No human playtest recorded yet |
+| Technical implementation | Pure-Lua deterministic simulation on a minute clock, checksummed locked timetable, over 150 headless tests, each run on Lua 5.1 and LuaJIT, a 20-strategy balance simulator over 1000 seeds; procedural campus with day and night, measured at 80-130 fps on one Windows laptop; panel text mirrored for screen readers | Measured in Chrome on one machine only |
 | Impact / theme fit | Teaches estimation, contingency and sustainable pacing with concrete feedback; no personal data | No evidence yet that it changes real habits; say so honestly |
-| Presentation | Readable panels, consistent wording, day-night lighting, clear results | Campus art is basic; the video carries most of the presentation |
+| Presentation | Readable panels, consistent wording, day-night lighting, a drawn timetable, clear results | Campus is still low-poly by design; little sound; the video carries most of the presentation |
 
 ## AI-use disclosure (draft for the entrants to edit)
 
