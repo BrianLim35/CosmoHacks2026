@@ -697,6 +697,37 @@ local function task_facts(state, task, at)
   return line, later, s
 end
 
+-- What choosing an event option does, built from its effects so the words
+-- can never disagree with what happens: time spent now, new commitments,
+-- new or changed work, moved deadlines and stress.
+local function consequences(state, o)
+  local parts = {}
+  parts[#parts + 1] = (o.minutes or 0) > 0 and ("takes " .. clock.hm(o.minutes) .. " now") or "takes no time now"
+  if o.overlay then
+    local day = state.day + o.overlay.day_offset
+    parts[#parts + 1] = "adds a commitment " .. (o.overlay.day_offset == 1 and "tomorrow" or ("on day " .. day)) .. ", " ..
+      clock.fmt(o.overlay.start) .. "-" .. clock.fmt(o.overlay.finish)
+  end
+  if o.task then
+    parts[#parts + 1] = "adds " .. clock.hm(o.task.minutes) .. " of new work (" .. o.task.title .. "), due day " ..
+      math.min(state.days, state.day + o.task.due_in)
+  end
+  if o.need_delta then
+    local t = M.find_task(state, o.need_delta.key)
+    if t and t.status ~= "done" then parts[#parts + 1] = t.title .. " will take about " .. clock.hm(o.need_delta.minutes) .. " longer" end
+  end
+  if o.move_due then
+    local t = M.find_task(state, o.move_due.key)
+    if t and t.status ~= "done" then
+      parts[#parts + 1] = t.title .. " deadline moves to day " .. math.max(state.day, t.due + o.move_due.days)
+    end
+  end
+  if o.stress and o.stress > 0 then parts[#parts + 1] = "raises stress"
+  elseif o.stress and o.stress < 0 then parts[#parts + 1] = "lowers stress" end
+  local text = table.concat(parts, "; ")
+  return text:sub(1, 1):upper() .. text:sub(2) .. "."
+end
+
 -- Describes the pending decision for the interface: text, progress and the
 -- available options with their costs. It never reveals the hidden effort.
 function M.decision_info(state)
@@ -706,11 +737,18 @@ function M.decision_info(state)
     local ev = events.get(d.event)
     local options = {}
     for _, o in ipairs(ev.options) do
-      local entry = { id = o.id, label = o.label, minutes = o.minutes or 0, outcome = o.outcome }
+      local entry = { id = o.id, label = o.label, minutes = o.minutes or 0, outcome = o.outcome,
+        consequence = consequences(state, o) }
       if ev.kind == "optional" and (o.minutes or 0) > 0 then
         local clash = commitment_clash(state, state.minute, o.minutes)
         if clash then entry.disabled = "Clashes with " .. clash.title .. " at " .. clock.fmt(clash.start) end
         if state.minute + o.minutes > clock.MIDNIGHT then entry.disabled = "Not enough of the day left" end
+      end
+      -- an extension is no help for work that is finished or already overdue
+      if o.move_due and o.move_due.days > 0 then
+        local t = M.find_task(state, o.move_due.key)
+        if not t or t.status == "done" then entry.disabled = "No use: that work is already finished"
+        elseif t.status == "overdue" then entry.disabled = "No use: " .. t.title .. " is already overdue" end
       end
       options[#options + 1] = entry
     end
@@ -837,8 +875,12 @@ function M.decide(state, option_id)
       unavoidable = unavoidable, minutes = state.minute - at }
     choice_log(state, "event", ev.id .. ":" .. option.id)
     log(state, ev.title .. ": " .. option.label)
+    -- offer to pick the work up again only if it can be: not at midnight
+    -- and not when the interruption ran into a commitment
     local task = d.resume and M.find_task(state, d.resume)
-    if task and task.status ~= "done" and state.minute < clock.MIDNIGHT then
+    local now = state.minute < clock.MIDNIGHT and block_at(state, state.minute)
+    if task and task.status ~= "done" and state.minute < clock.MIDNIGHT
+      and not (now and effective_kind(state, now) == "fixed") then
       state.decision = { kind = "resume", key = task.key, at = state.minute }
     end
     state.last = { reason = "event_done", from = at, to = state.minute, day = state.day, type = "event", active = 0,
@@ -849,7 +891,11 @@ function M.decide(state, option_id)
     if option_id ~= "resume" and option_id ~= "stop" then return nil, "Unknown choice." end
     state.decision = nil
     choice_log(state, "resume", option_id)
-    if option_id == "resume" then return M.work(state, d.key) end
+    if option_id == "resume" then
+      local res = M.work(state, d.key)
+      if res then return res end
+      -- nothing can be resumed right now (an older save): just stop
+    end
     state.last = { reason = "stopped", from = state.minute, to = state.minute, day = state.day, type = "work", key = d.key, active = 0 }
     return state.last
   end

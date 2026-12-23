@@ -1253,4 +1253,86 @@ suite:test("decision text separates estimate, schedule, work done and what is le
   check.truthy(info.options[2].note, "stopping explains its consequence")
 end)
 
+suite:test("an interruption that runs into a commitment does not offer to resume the work", function()
+  local s = planning()
+  slot(s, "essay", 2, t(9), t(10))
+  timetable.add_fixed(s.plan, "lecture", 2, t(10), t(11), "test")
+  assert(sim.plan_set_estimate(s, "essay", 60)); s.need.essay = 300
+  lock(s, 2)
+  assert(sim.skip(s))
+  sim.schedule_event_at(s, "train_delay", t(9, 30))
+  assert(sim.work(s, "essay"))
+  assert(sim.decide(s, "read"))
+  check.equal(s.minute, t(10, 30), "the hour ran into the lecture")
+  check.equal(s.decision, nil, "no impossible 'carry on' question")
+  check.equal(sim.view(s).action.id, "attend")
+end)
+
+suite:test("a calm pace only earns credit for the coursework actually done", function()
+  local s = planning({ load = "standard" })
+  slot(s, "problem_set", 1, t(13), t(14))
+  lock(s, 1)
+  s.minute = t(13)
+  assert(sim.work(s, "problem_set"))
+  local r = finish(s)
+  local m = metric(r, "sustainability")
+  check.truthy(m.score <= 15, "a semester with an hour of work is not a sustainable workload: " .. m.score)
+  check.contains(m.summary, "% of the semester's coursework was done")
+end)
+
+suite:test("doing all the work with no plan and no contingency scores contingency zero, not 'not assessed'", function()
+  local s = planning({ load = "standard" })
+  lock(s, 1)
+  for key in pairs(s.need) do s.need[key] = s.need[key] * 2 end
+  for _, task in ipairs(s.tasks) do task.need = task.need * 2 end
+  local r = finish(s)
+  check.equal(metric(r, "contingency").score, 0)
+end)
+
+suite:test("hackathon kickoff: 10 minutes pass now and two hours of new work appear, and the text says exactly that", function()
+  local s = planning()
+  lock(s, 3)
+  s.minute = t(20)
+  sim.schedule_event_at(s, "hackathon", t(20))
+  assert(sim.skip(s))
+  local info = sim.decision_info(s)
+  local kickoff
+  for _, o in ipairs(info.options) do if o.id == "kickoff" then kickoff = o end end
+  check.equal(kickoff.consequence, "Takes 10 min now; adds 2 h of new work (Hackathon kickoff), due day 5.")
+  check.falsy(kickoff.label:find("2 h", 1, true), "the label does not suggest two hours pass now")
+  local res = assert(sim.decide(s, "kickoff"))
+  check.equal(s.minute, t(20, 10))
+  check.equal(sim.find_task(s, "kickoff").need, 120)
+  check.falsy(res.outcome:lower():find("for two hours", 1, true), "no claim that two hours were spent")
+end)
+
+suite:test("every event option's description matches its effects", function()
+  local s = planning({ job = "weekday", commute = "long" })
+  lock(s, 3)
+  for _, ev in ipairs(events.list) do
+    s.decision = { kind = "event", event = ev.id, at = s.minute }
+    for i, o in ipairs(sim.decision_info(s).options) do
+      local spec = ev.options[i]
+      local now = (spec.minutes or 0) > 0 and ("Takes " .. clock.hm(spec.minutes) .. " now") or "Takes no time now"
+      check.equal(o.consequence:sub(1, #now), now, ev.id .. ":" .. o.id)
+      if spec.task then check.contains(o.consequence, clock.hm(spec.task.minutes) .. " of new work", ev.id) end
+      if spec.overlay then check.contains(o.consequence, "adds a commitment", ev.id) end
+      check.falsy(o.label:find("%(%d"), ev.id .. ": durations live in the description, not the label")
+    end
+  end
+  s.decision = nil
+end)
+
+suite:test("an extension is unavailable for work that is already overdue", function()
+  local s = planning()
+  lock(s, 7)
+  check.equal(sim.find_task(s, "essay").status, "overdue")
+  sim.schedule_event_at(s, "ankle", s.minute)
+  assert(sim.skip(s))
+  local info = sim.decision_info(s)
+  check.contains(info.options[1].disabled, "already overdue")
+  check.falsy(sim.decide(s, "extension"))
+  assert(sim.decide(s, "rest"))
+end)
+
 return suite:run()

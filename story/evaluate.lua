@@ -197,8 +197,8 @@ local function contingency(state)
   end
   local used = totals(state).buffer_used
   local score, summary
-  if study_planned(state) == 0 and planned == 0 then
-    score, summary = nil, "Not assessed: nothing was planned."
+  if overrun <= 0 and study_planned(state) == 0 and planned == 0 then
+    score, summary = nil, "Not assessed: nothing was planned and no work ran over."
   elseif overrun <= 0 then
     score = planned > 0 and 100 or 70
     summary = "No task needed more than its estimate; " .. hm(planned) .. " of contingency was reserved."
@@ -229,9 +229,23 @@ local function sustainability(state)
   end
   local score = 100 - 12 * s.late_nights - 10 * math.max(0, s.peak_stress - 6.5) - 12 * long - 8 * pushed
   if s.rest_days < state.days / 4 then score = score - 15 end
-  return { score = pct(score / 100), long = long, pushed = pushed,
-    summary = long .. " very long study day(s), " .. pushed .. " skipped break(s), " .. s.late_nights ..
-      " late night(s), rest or recreation on " .. s.rest_days .. " day(s)." }
+  -- a calm pace only counts for the share of the semester's work that was
+  -- actually done: leaving most of it undone is not a sustainable workload
+  local required, done = 0, 0
+  for _, item in ipairs(state.baseline.items) do
+    if item.kind == "task" then
+      local t = find_task(state, item.key)
+      if t then required, done = required + t.need, done + math.min(t.done, t.need) end
+    end
+  end
+  local share = required > 0 and done / required or 1
+  local summary = long .. " very long study day(s), " .. pushed .. " skipped break(s), " .. s.late_nights ..
+    " late night(s), rest or recreation on " .. s.rest_days .. " day(s)."
+  if share < 0.95 then
+    summary = summary .. " Only " .. math.floor(share * 100 + 0.5) .. "% of the semester's coursework was done, " ..
+      "so the pace counts for that share."
+  end
+  return { score = pct(math.max(0, score) / 100 * share), long = long, pushed = pushed, share = share, summary = summary }
 end
 
 local function unexpected(state)

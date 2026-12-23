@@ -22,14 +22,12 @@ local function decision_view(ui, ctx, story, args)
   local COSTS = { contingency = "Uses your contingency time.", ["free time"] = "Uses your reserved free time.",
     sacrifice = "You give up that planned activity.", ["unplanned time"] = "Uses time you had not planned." }
   for _, o in ipairs(info.options) do
-    local label = o.label
-    local took = "(" .. clock.hm(o.minutes or 0) .. ")"
-    if (o.minutes or 0) > 0 and info.kind == "event" and not label:find(took, 1, true) then label = label .. " " .. took end
-    ui:button(theme.PANEL_X, y - 18, layout.WIDTH, 36, label, function() ctx.story_decide(o.id) end,
+    ui:button(theme.PANEL_X, y - 18, layout.WIDTH, 36, o.label, function() ctx.story_decide(o.id) end,
       { id = "decide:" .. o.id, style = o.disabled and "secondary" or "story", enabled = not o.disabled, font = "small" })
     y = y - 39
-    -- the whole trade-off is shown, wrapped, never cut off
-    local note = o.disabled or o.outcome or o.note or (o.cost and COSTS[o.cost])
+    -- the whole trade-off is shown, wrapped, never cut off: what the choice
+    -- does (time now, new work, deadlines), never a narrative of the result
+    local note = o.disabled or o.consequence or o.note or (o.cost and COSTS[o.cost])
     if note then y = y - layout.label(ui, y, note, { font = "small", color = theme.muted }) end
     y = y - 7
   end
