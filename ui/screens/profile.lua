@@ -26,6 +26,35 @@ function M.build(ui, ctx, args)
     for _, line in ipairs(content.effects(p)) do
       y = y - layout.label(ui, y, line, { font = "small" }) - 2
     end
+    y = y - 10
+    local confirm = args.confirm
+    if confirm then
+      -- abandoning work in progress always asks first, in the game itself
+      y = y - layout.label(ui, y, confirm.text, { font = "small", color = theme.red }) - 6
+      layout.row(ui, y - 18, 36, {
+        { label = confirm.yes, id = "prof:confirm", style = "danger", run = function() args.confirm = nil; confirm.run() end },
+        { label = "Keep playing", id = "prof:cancel", style = "secondary", run = function() args.confirm = nil; ctx.render() end },
+      })
+    else
+      local function guarded(yes, run)
+        return function()
+          if not sim.in_progress(story) then run(); return end
+          local where = story.phase == "locked" and ("day " .. story.day .. " of the semester") or "a timetable in progress"
+          args.confirm = { yes = yes, run = run, text = "Leave " .. p.name .. "'s semester (" .. where .. ")? It is kept in " ..
+            "Performance as unfinished, with no score, and cannot be resumed." }
+          ctx.render()
+        end
+      end
+      local entries = {}
+      -- a finished semester continues with "Next semester" instead
+      if story.phase ~= "finished" then
+        entries[1] = { label = "Restart semester", id = "prof:restart", style = "secondary", font = "small",
+          run = guarded("Restart semester", ctx.story_restart) }
+      end
+      entries[#entries + 1] = { label = "New student", id = "prof:new", style = "secondary", font = "small",
+        run = guarded("Create a new student", function() ctx.open("story_setup") end) }
+      layout.row(ui, y - 18, 36, entries)
+    end
   else
     y = y - layout.label(ui, y, "No student yet. Create one from Activities.", { color = theme.muted }) - 8
     layout.row(ui, y - 18, 36, { { label = "Create a student", id = "prof:new", style = "story", run = function() ctx.open("story_setup") end } })

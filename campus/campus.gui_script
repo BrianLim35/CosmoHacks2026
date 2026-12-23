@@ -268,6 +268,8 @@ local function context(self)
     story_start = function(draft)
       local st, reason = story_sim.new(draft, os.time())
       if not st then return nil, reason end
+      -- a student being replaced goes into the history first, never lost
+      story_sim.retire(self.data.story_history, self.data.story)
       self.data.story = st
       toast(self, "Plan " .. st.profile.name .. "'s semester.")
       open_root(self, "schedule")
@@ -302,6 +304,17 @@ local function context(self)
       toast(self, "The timetable is locked. Day 1 begins.")
       open_root(self, "activities")
       begin_transition(self, clock.WAKE - 30, clock.WAKE)
+      changed(self)
+    end,
+    story_restart = function()
+      local old = story()
+      if not old then return end
+      local nxt, reason = story_sim.restart(old, os.time())
+      if not nxt then toast(self, reason, true); return end
+      story_sim.retire(self.data.story_history, old)
+      self.data.story = nxt
+      toast(self, "A fresh start for " .. nxt.profile.name .. ". The old attempt is kept in Performance.")
+      open_root(self, "schedule")
       changed(self)
     end,
     story_next_semester = function()

@@ -118,7 +118,10 @@ function M.sanitize(raw, story_sanitizer)
   data.real = sanitize_real(raw.real, issues)
   -- Stories from earlier formats are kept verbatim, read-only, never discarded.
   data.story_archive = is_table(raw.story_archive) and raw.story_archive or {}
-  data.story_history = is_table(raw.story_history) and raw.story_history or {}
+  -- earlier semesters: only well-formed records, in order (never reordered)
+  for _, h in ipairs(is_table(raw.story_history) and raw.story_history or {}) do
+    if is_table(h) then data.story_history[#data.story_history + 1] = h end
+  end
   if story_sanitizer then
     data.story = story_sanitizer(raw.story, issues, data)
   elseif raw.story ~= nil then

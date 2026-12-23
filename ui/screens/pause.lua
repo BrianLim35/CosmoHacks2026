@@ -14,6 +14,9 @@ function M.build(ui, ctx, args)
   end
   row("Back to the campus", "pause:resume", "story", ctx.close)
   row("Help and controls", "pause:help", "secondary", function() ctx.open("help") end)
+  if ctx.data.story then
+    row("Restart or change student (Profile)", "pause:student", "secondary", function() ctx.open_root("profile") end)
+  end
   row(ctx.settings.reduced_motion and "Reduced motion: ON (tap to turn off)" or "Reduced motion: OFF (tap to turn on)",
     "pause:rm", "secondary", ctx.toggle_reduced_motion)
   row(ctx.data.settings.tips_off and "Tips are off (tap to turn on)" or "Tips are on (tap to turn off)",
