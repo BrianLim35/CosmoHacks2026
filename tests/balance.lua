@@ -92,7 +92,7 @@ end
 local function event_option(state, info, style)
   local ev = require("story.events").get(state.decision.event)
   local options = {}
-  for i, o in ipairs(info.options) do options[i] = { id = o.id, disabled = o.disabled, q = ev.options[i].q } end
+  for i, o in ipairs(info.options) do options[i] = { id = o.id, disabled = o.disabled, q = sim.judge and (sim.judge(state, ev, ev.options[i])) or ev.options[i].q } end
   if style.accept_all and not info.unavoidable then
     for _, o in ipairs(options) do if not o.disabled then return o.id end end
   end

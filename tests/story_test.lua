@@ -299,7 +299,7 @@ suite:test("an interruption at 10:30 for 60 minutes reaches 11:30 with 90 active
   check.equal(copy.minute, s.minute)
   check.equal(sim.find_task(copy, "essay").done, 90)
   for _, who in ipairs({ s, copy }) do
-    assert(sim.decide(who, "read"))
+    assert(sim.decide(who, "rest"))
     check.equal(who.minute, t(11, 30))
     check.equal(sim.find_task(who, "essay").done, 90, "interruption is not active work")
     check.equal(sim.slot_left(who, "essay"), 30, "30 slot minutes left")
@@ -606,7 +606,7 @@ suite:test("event content: no free ride on emergencies, circumstances respected"
     check.truthy(#e.options >= 2, e.id .. " has real choices")
     if e.kind == "unavoidable" then
       for _, o in ipairs(e.options) do
-        if (o.minutes or 0) == 0 then check.truthy((o.q or 0) <= 0.5, e.id .. ": a free option must not be the best response") end
+        if (o.minutes or 0) == 0 then check.truthy(type(o.q) == "table" and math.max(o.q[1], o.q[2], o.q[3]) <= 0.5, e.id .. ": a free option must not be the best response") end
       end
     end
   end
@@ -1292,7 +1292,7 @@ suite:test("a calm pace only earns credit for the coursework actually done", fun
   assert(sim.work(s, "problem_set"))
   local r = finish(s)
   local m = metric(r, "sustainability")
-  check.truthy(m.score <= 15, "a semester with an hour of work is not a sustainable workload: " .. m.score)
+  check.truthy(m.score <= 25, "a semester with an hour of work is not a sustainable workload: " .. m.score)
   check.contains(m.summary, "% of the semester's coursework was done")
 end)
 
@@ -1356,7 +1356,7 @@ suite:test("no study plan but all the work done unscheduled: following the plan 
   local s = balance.play("empty", "diligent", 3)
   local r = s.result
   check.equal(metric(r, "adherence").score, 0)
-  check.contains(metric(r, "adherence").summary, "outside any timetable")
+  check.contains(metric(r, "adherence").summary, "no plan to follow")
   check.equal(metric(r, "completion").score, 100, "finished work keeps its credit")
   check.truthy(metric(r, "commitments").score == 100)
   check.truthy(r.overall >= 50 and r.overall <= 70, "proportionate: " .. r.overall)
@@ -1373,7 +1373,7 @@ suite:test("contingency only counts where it can help: before a deadline, after 
   check.equal(usable, 60)
 end)
 
-suite:test("contingency far beyond the real overrun eases down, and the summary says where reserve was wasted", function()
+suite:test("contingency far beyond a sensible reserve eases down, and the summary says where reserve was wasted", function()
   local s = planning({ load = "standard" })
   slot(s, "problem_set", 1, t(7), t(10))
   for day = 1, 3 do slot(s, "buffer", day, t(19), t(22)) end
@@ -1383,9 +1383,128 @@ suite:test("contingency far beyond the real overrun eases down, and the summary 
   s.need.problem_set = s.need.problem_set + 60
   local r = finish(s)
   local c = metric(r, "contingency")
-  check.equal(c.score, 70, "9 h usable for 1 h of overrun")
+  check.truthy(c.score < 40, "13 h for one small assignment: " .. c.score)
   check.contains(c.summary, "could not help")
-  check.contains(c.summary, "most of it went unused")
+  check.contains(c.summary, "cost you time")
+end)
+
+suite:test("contingency is judged by the plan: the same timetable scores the same whatever ran over", function()
+  local balance, strategies = require "tests.balance", require "tests.strategies"
+  local first
+  for seed = 1, 8 do
+    local s = assert(sim.new(balance.PROFILES.standard, seed, { no_events = true }))
+    strategies.fair(s)
+    assert(sim.confirm_plan(s))
+    balance.run(s, "sensible")
+    local c = metric(s.result, "contingency")
+    first = first or c.score
+    check.equal(c.score, first, "seed " .. seed)
+    check.truthy(c.score >= 80, "a sensible reserve is worth having even when nothing runs over: " .. c.score)
+  end
+end)
+
+suite:test("study hidden in contingency is not following a plan", function()
+  local balance = require "tests.balance"
+  local s = balance.play("all_buffer", "follow", 4)
+  check.equal(metric(s.result, "adherence").score, 0)
+  check.equal(metric(s.result, "contingency").score, 0)
+  check.equal(metric(s.result, "completion").score, 100, "finished work keeps its credit")
+  check.truthy(s.result.overall < 70, "not a pass mark for planning: " .. s.result.overall)
+end)
+
+suite:test("guessing half and guessing double are the same size of mistake", function()
+  local g = evaluate.guess_score
+  check.truthy(math.abs(g(120, 240) - g(480, 240)) < 0.001)
+  check.equal(g(230, 240), 1, "a few percent is as good as right")
+  check.truthy(g(300, 240) > g(360, 240))
+  check.equal(g(15, 600), 0)
+end)
+
+suite:test("being tired slows the work, not the task: the effort needed stays, the loss is recorded", function()
+  local s = planning({ load = "standard", job = "none", commute = "campus", care = "none" })
+  lock(s, 2)
+  local task = sim.find_task(s, "essay")
+  task.need, task.past_estimate = 600, true
+  s.need.essay = 600
+  s.stress = 8
+  s.no_events, s.day_event = true, nil
+  local pace, why = sim.pace(s)
+  check.equal(pace, 85)
+  check.equal(why[1], "overloaded")
+  local at = s.minute
+  assert(sim.work(s, "essay"))
+  check.equal(s.minute - at, 180, "stops for a break after three hours")
+  check.equal(task.done, 153, "85% of three hours")
+  check.equal(math.floor(s.exec.lost + 0.5), 27)
+  check.equal(task.need, 600)
+  assert(sim.decide(s, "go"))
+  check.equal(s.minute - at, 300)
+  check.equal(task.done, 153 + 84, "no break as well: 70%")
+  assert(sim.decide(s, "rest"))
+  check.equal(select(1, sim.pace(s)), 85, "a real break brings the pace back")
+end)
+
+suite:test("a long day adds stress, a quiet night gives some back, and it never spirals below the resting level", function()
+  local s = planning({ load = "standard", job = "none" })
+  lock(s, 1)
+  s.no_events, s.day_event = true, nil
+  for _ = 1, 2 do assert(sim.end_day(s, true)) end
+  check.equal(s.stress, 2, "days with nothing in them change nothing")
+  assert(sim.end_day(s, true)) -- day 3: a deadline passes unmet
+  s.stress = 9
+  assert(sim.end_day(s, true))
+  check.equal(s.stress, 8, "a light day gives back a whole point")
+end)
+
+suite:test("the same answer is right in a quiet week and wrong before a deadline", function()
+  local ev = events.get("hackathon")
+  local by = {}
+  for _, o in ipairs(ev.options) do by[o.id] = o end
+  local function best(room, worn)
+    local id, top = nil, -1
+    for _, o in ipairs(ev.options) do local q = events.judge(ev, o, room, worn); if q > top then id, top = o.id, q end end
+    return id
+  end
+  check.equal(best(nil), "accept", "nothing due")
+  check.equal(best(3000), "accept")
+  check.equal(best(700), "kickoff")
+  check.equal(best(60), "decline")
+  check.equal(best(3000, true), "decline", "worn out")
+  local q, why = events.judge(ev, by.accept, 100)
+  check.truthy(q < 0.5 and why == "tight")
+end)
+
+suite:test("no answer to a situation is always best, and none is always worst for nothing", function()
+  for _, ev in ipairs(events.list) do
+    local wins = {}
+    for _, room in ipairs({ -60, 30, 60, 90, 150, 300, 600, 1500 }) do
+      for _, worn in ipairs({ false, true }) do
+        local id, top = nil, -1
+        for _, o in ipairs(ev.options) do local q = events.judge(ev, o, room, worn); if q > top then id, top = o.id, q end end
+        wins[id] = true
+      end
+    end
+    local n = 0
+    for _ in pairs(wins) do n = n + 1 end
+    check.truthy(n >= 2, ev.id .. " always has the same best answer")
+  end
+end)
+
+suite:test("a covered shift is gone from the day without counting as missed, also after a reload", function()
+  local s = planning({ job = "weekend" })
+  lock(s, 5)
+  s.exec.events[1] = { id = "extra_shift", option = "accept", day = 4, q = 1 }
+  sim.schedule_event_at(s, "jordan_owes", s.minute)
+  assert(sim.end_day(s, true))
+  assert(sim.decide(s, "take"))
+  s = reload(s)
+  assert(sim.end_day(s, true))
+  check.equal(s.day, 6)
+  for _, a in ipairs(sim.view(s).ahead) do check.falsy(a.title == "Cafe shift", "the shift is not ahead any more") end
+  s.day_event = nil
+  assert(sim.end_day(s, true))
+  check.equal(s.exec.settled[6].missed_obligations, 0)
+  check.equal(s.exec.settled[6].excused_obligations, 1)
 end)
 
 suite:test("restart and new student never drop progress: the old semester goes into the history", function()

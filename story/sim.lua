@@ -36,6 +36,17 @@ M.BANDS = {
   { max = 10, id = "overloaded", label = "Overloaded" },
 }
 M.LATE_NIGHT = { stress = 1, wake_delay = 60 }
+-- What a day does to stress (provisional). The load is study plus half the
+-- time spent at commitments: up to LOAD_FREE costs nothing, each hour beyond
+-- it LOAD_HOUR. A night that is not late gives some of it back, down to REST_TO;
+-- a light day gives more. From the fourth day in a row without a light day or a
+-- real rest, each further one adds NO_REST.
+M.LOAD_FREE, M.LOAD_HOUR, M.LOAD_MAX = 240, 0.6, 2.5
+M.LIGHT_DAY, M.NIGHT, M.LIGHT_NIGHT, M.REST_TO = 120, 0.5, 1, 2
+M.NO_REST_AFTER, M.NO_REST = 3, 0.5
+-- Work goes this many percent slower for each reason to be tired (M.pace).
+M.TIRED = 15
+M.WORN = 5 -- stress from which rest is worth more than another good cause
 -- Continuous focused work before a break is offered, how much longer a player
 -- who pushes on goes before being asked again, and its price (provisional).
 M.MAX_STRETCH = 180
@@ -113,7 +124,7 @@ function M.new(profile, seed, opts)
   seed = math.floor(tonumber(seed) or 1) % 2147483646 + 1
   local state = {
     version = M.VERSION, phase = "planning", profile = clean, seed = seed, rng = seed, day = 1, minute = clock.WAKE,
-    days = M.DAYS, stress = 2, insight = 0, tasks = {}, seen = {}, log = {}, next_task_id = 1, finished = false,
+    days = M.DAYS, stress = 2, tasks = {}, seen = {}, log = {}, next_task_id = 1, finished = false,
     reviews = {}, need = {}, previous = opts.previous, no_events = opts.no_events or nil, event_count = 0,
     overlays = {}, next_overlay = 1, wake_delay = 0, decision = nil, day_event = nil,
     stats = { on_time = 0, late = 0, missed = 0, rest_days = 0, late_nights = 0, decisions = 0, peak_stress = 2 },
@@ -232,7 +243,7 @@ local function block_at(state, minute)
     end
   end
   local s = timetable.slot_at(state.baseline, state.day, minute)
-  if not s then return nil end
+  if not s or (state.exec.released or {})[s.id] then return nil end -- somebody else has taken it
   local item = timetable.find(state.baseline, s.item)
   return { kind = s.fixed and "fixed" or item.kind, id = s.id, key = s.item, title = item.title, start = s.start,
     finish = s.finish, place = item.place }
@@ -295,7 +306,6 @@ local function complete_task(state, task)
   task.status, task.finished_day, task.finished_minute = "done", state.day, state.minute
   if evaluate.met_deadline(task) then
     state.stats.on_time = state.stats.on_time + 1
-    state.insight = state.insight + 2
     log(state, "Finished " .. task.title .. " on time")
   else
     state.stats.late = state.stats.late + 1
@@ -389,6 +399,33 @@ local function check_reason(state, task)
   return nil
 end
 
+-- Study on the clock today, in minutes.
+local function worked_today(state)
+  local n, segs = 0, state.exec.segments
+  for i = #segs, 1, -1 do
+    if segs[i].day ~= state.day then break end
+    if segs[i].type == "work" then n = n + segs[i].finish - segs[i].start end
+  end
+  return n
+end
+
+-- How fast work goes right now, in percent, and why it is slower than usual.
+-- Three plain reasons, each with a plain cure. The effort a task needs never
+-- changes: being tired only means an hour at the desk moves it on by less, so
+-- a sound estimate stays sound and the time lost is recorded on its own.
+function M.pace(state)
+  local why = {}
+  if stretch(state) >= M.MAX_STRETCH then why[#why + 1] = "stretch" end
+  if worked_today(state) >= M.LONG_DAY then why[#why + 1] = "long_day" end
+  if state.stress > M.BANDS[2].max then why[#why + 1] = "overloaded" end
+  return 100 - M.TIRED * math.min(2, #why), why
+end
+
+-- Clock minutes until `effort` more of the work is done at `pace` percent.
+local function clock_for(task, effort, pace)
+  return math.ceil((effort * 100 - (task.part or 0)) / pace)
+end
+
 local function make_check(state, task, reason)
   state.decision = { kind = "check", reason = reason, key = task.key, at = state.minute }
 end
@@ -467,10 +504,14 @@ local function run(state, act)
     started = false
     local e = next_edge(state, t)
     if act.type == "fixed" then e = math.min(e, act.finish) end
+    local pace = 100
     if task then
-      e = math.min(e, t + (task.need - task.done))
+      pace = M.pace(state)
+      e = math.min(e, t + clock_for(task, task.need - task.done, pace))
       local estimate = original_estimate(state, task.key) or task.estimate
-      if not task.past_estimate and task.done < estimate then e = math.min(e, t + estimate - task.done) end
+      if not task.past_estimate and task.done < estimate then e = math.min(e, t + clock_for(task, estimate - task.done, pace)) end
+      local today = worked_today(state)
+      if today < M.LONG_DAY then e = math.min(e, t + M.LONG_DAY - today) end -- the pace changes there
       local left = stretch_limit(state) - stretch(state)
       if left > 0 then e = math.min(e, t + left) end
     end
@@ -481,7 +522,10 @@ local function run(state, act)
     record(state, { start = t, finish = e, type = seg_type, key = act.key, pool = pool, slot = slot })
     state.minute = e
     if task then
-      task.done = task.done + (e - t)
+      local gain = (task.part or 0) + (e - t) * pace
+      task.done = task.done + math.floor(gain / 100)
+      task.part = gain % 100 > 0 and gain % 100 or nil
+      if pace < 100 then state.exec.lost = (state.exec.lost or 0) + (e - t) * (100 - pace) / 100 end
       res.active = res.active + (e - t)
     end
     if e > clock.WIND_DOWN and act.type ~= "fixed" then state.late_today = true end
@@ -679,7 +723,7 @@ function M.work_until(state, key)
     t = next_edge(state, t)
   end
   local estimate = original_estimate(state, key) or task.estimate
-  if task.done < estimate then limit = math.min(limit, state.minute + estimate - task.done) end
+  if task.done < estimate then limit = math.min(limit, state.minute + clock_for(task, estimate - task.done, (M.pace(state)))) end
   local left = stretch_limit(state) - stretch(state)
   if left > 0 then limit = math.min(limit, state.minute + left) end
   return limit
@@ -780,6 +824,20 @@ local function task_facts(state, task, at)
   return line, later, s
 end
 
+-- The work an event's effects land on: what was interrupted, or else the most
+-- urgent coursework in hand.
+local function current_task(state, key)
+  local t = key and M.find_task(state, key)
+  if t then return t end
+  for _, o in ipairs(M.open_tasks(state)) do if not o.unplanned and o.done > 0 then return o end end
+  return nil
+end
+
+local function delta_task(state, delta, resume)
+  if delta.key == "current" then return current_task(state, resume) end
+  return M.find_task(state, delta.key)
+end
+
 -- Event text names assignments by key ("{essay}"), filled in with this
 -- semester's title in lower case, since titles vary between semesters.
 local function fill(state, text)
@@ -791,6 +849,53 @@ local function fill(state, text)
   end))
 end
 M.fill = fill
+
+-- Time to spare: the hours of an unhurried pace (what a day can hold before it
+-- adds to stress) left until a deadline, less the work the estimates still say
+-- is to be done by then. Returns the tightest such figure and its task, or nil
+-- when nothing is due. Uses only what the player can see.
+function M.room(state)
+  local free = {}
+  local function day_free(day)
+    if free[day] then return free[day] end
+    local held = 0
+    for _, s in ipairs(state.baseline.slots) do
+      if s.fixed and s.day == day and not (state.exec.released or {})[s.id] then held = held + (s.finish - s.start) / 2 end
+    end
+    for _, o in ipairs(state.overlays) do if o.day == day then held = held + (o.finish - o.start) / 2 end end
+    local n = M.LOAD_FREE - held
+    if day == state.day then n = math.min(n - worked_today(state), clock.WIND_DOWN - state.minute) end
+    free[day] = math.max(0, n)
+    return free[day]
+  end
+  local cum, least, which = 0, nil, nil
+  for _, t in ipairs(M.open_tasks(state)) do
+    local left = (original_estimate(state, t.key) or t.estimate) - t.done
+    cum = cum + (left > 0 and left or 60) -- past the estimate: some more, nobody knows how much
+    local have = 0
+    for day = state.day, math.max(state.day, t.due) do have = have + day_free(day) end
+    if not least or have - cum < least then least, which = have - cum, t end
+  end
+  return least and math.floor(least / 15) * 15 or nil, which
+end
+
+-- How well an option would answer the pending situation, 0..1, and why. Not
+-- for display: the player sees the facts it is based on, not the verdict.
+function M.judge(state, ev, option)
+  return events.judge(ev, option, (M.room(state)), state.stress > M.WORN)
+end
+
+local function room_line(state)
+  local room, t = M.room(state)
+  if not room then return "Nothing is due at the moment, so your time is your own." end
+  if room >= 60 then
+    return "At an unhurried pace you have about " .. clock.hm(math.floor(room / 60) * 60) .. " to spare before the " .. fill(state, "{" .. t.key .. "}") ..
+      " is due (day " .. t.due .. ")."
+  end
+  if room >= -30 then return "There is next to no time to spare before the " .. fill(state, "{" .. t.key .. "}") .. " is due (day " .. t.due .. ")." end
+  return "You are already about " .. clock.hm(math.ceil(-room / 60) * 60) .. " short of an unhurried pace for the " ..
+    fill(state, "{" .. t.key .. "}") .. " (day " .. t.due .. ")."
+end
 
 -- What choosing an event option does, built from its effects so the words
 -- can never disagree with what happens: time spent now, new commitments,
@@ -807,8 +912,16 @@ local function consequences(state, o)
     parts[#parts + 1] = "adds " .. clock.hm(o.task.minutes) .. " of new work (" .. o.task.title .. "), due day " ..
       math.min(state.days, state.day + o.task.due_in)
   end
+  if o.progress then
+    local t = current_task(state, state.decision and state.decision.resume)
+    if t then parts[#parts + 1] = "gets " .. clock.hm(o.progress) .. " of the " .. fill(state, "{" .. t.key .. "}") .. " done" end
+  end
+  if o.release then
+    local slot = events.next_fixed(state, o.release)
+    if slot then parts[#parts + 1] = "frees day " .. slot.day .. ", " .. clock.fmt(slot.start) .. "-" .. clock.fmt(slot.finish) end
+  end
   if o.need_delta then
-    local t = M.find_task(state, o.need_delta.key)
+    local t = delta_task(state, o.need_delta, state.decision and state.decision.resume)
     if t and t.status ~= "done" then parts[#parts + 1] = t.title .. " will take about " ..
       clock.hm(math.abs(o.need_delta.minutes)) .. (o.need_delta.minutes > 0 and " longer" or " less") end
   end
@@ -819,7 +932,8 @@ local function consequences(state, o)
     end
   end
   if o.stress and o.stress > 0 then parts[#parts + 1] = "raises stress"
-  elseif o.stress and o.stress < 0 then parts[#parts + 1] = "lowers stress" end
+  elseif o.stress and o.stress < 0 then parts[#parts + 1] = o.stress <= -1.5 and "lowers stress a lot" or "lowers stress" end
+  if o.note then parts[#parts + 1] = o.note:sub(1, 1):lower() .. o.note:sub(2) end
   local text = table.concat(parts, "; ")
   return text:sub(1, 1):upper() .. text:sub(2) .. "."
 end
@@ -848,7 +962,7 @@ function M.decision_info(state)
       end
       options[#options + 1] = entry
     end
-    return { kind = "event", title = ev.title, text = fill(state, ev.text), unavoidable = ev.kind == "unavoidable", options = options,
+    return { kind = "event", title = ev.title, text = fill(state, ev.text), unavoidable = ev.kind == "unavoidable", options = options, room = room_line(state),
       note = ev.kind == "unavoidable" and "This is a disruption, not an invitation. Decide how to respond." or
         "An invitation. You can decline." }
   end
@@ -942,15 +1056,25 @@ function M.decision_info(state)
       { id = "stop", label = "Stop here", note = task and STOP_NOTE or nil } } }
 end
 
-local function apply_effects(state, option)
+local function apply_effects(state, option, resume)
   if option.stress then change_stress(state, option.stress) end
-  if option.insight then state.insight = state.insight + option.insight end
   if option.need_delta then
-    local t = M.find_task(state, option.need_delta.key)
+    local t = delta_task(state, option.need_delta, resume)
     if t and t.status ~= "done" then
       local need = math.max(math.min(t.need, t.done + clock.STEP), t.need + option.need_delta.minutes)
       if need < t.need then t.helped = (t.helped or 0) + t.need - need end
       t.need = need
+    end
+  end
+  if option.progress then
+    local t = current_task(state, resume)
+    if t then t.done = math.max(t.done, math.min(t.need - clock.STEP, t.done + option.progress)) end
+  end
+  if option.release then
+    local slot = events.next_fixed(state, option.release)
+    if slot then
+      state.exec.released = state.exec.released or {}
+      state.exec.released[slot.id] = slot.day
     end
   end
   if option.task then
@@ -987,11 +1111,12 @@ function M.decide(state, option_id)
       if o.id == option_id and o.disabled then return nil, o.disabled end
     end
     local unavoidable = ev.kind == "unavoidable"
+    local q, why = M.judge(state, ev, option)
     state.decision = nil
     local at = state.minute
     pass_time(state, option.minutes or 0, "event", ev.id, unavoidable)
-    apply_effects(state, option)
-    state.exec.events[#state.exec.events + 1] = { id = ev.id, day = state.day, at = at, option = option.id, q = option.q or 0.5,
+    apply_effects(state, option, d.resume)
+    state.exec.events[#state.exec.events + 1] = { id = ev.id, day = state.day, at = at, option = option.id, q = q, why = why,
       unavoidable = unavoidable, minutes = state.minute - at }
     choice_log(state, "event", ev.id .. ":" .. option.id)
     log(state, ev.title .. ": " .. option.label)
@@ -1085,7 +1210,7 @@ function M.ahead_today(state)
   for _, s in ipairs(timetable.slots_on(state.baseline, state.day)) do
     local item = timetable.find(state.baseline, s.item)
     if s.fixed then
-      if (state.exec.attended[s.id] or 0) < (s.finish - s.start) / 2 then add(item.title, s.start, s.finish, "fixed", s.id) end
+      if not (state.exec.released or {})[s.id] and (state.exec.attended[s.id] or 0) < (s.finish - s.start) / 2 then add(item.title, s.start, s.finish, "fixed", s.id) end
     elseif item.kind == "task" then
       local t = M.find_task(state, s.item)
       if t and t.status ~= "done" then add(item.title, s.start, s.finish, "task", s.id) end
@@ -1300,7 +1425,7 @@ local function settle_day(state)
       s.obligations = s.obligations + 1
       if (state.exec.attended[slot.id] or 0) >= len / 2 then
         s.attended = s.attended + 1
-      elseif sum(slot.id, function(g) return g.type == "event" and g.unavoidable end) > 0 then
+      elseif (state.exec.released or {})[slot.id] or sum(slot.id, function(g) return g.type == "event" and g.unavoidable end) > 0 then
         s.excused_obligations = s.excused_obligations + 1
       else
         s.missed_obligations = s.missed_obligations + 1
@@ -1348,6 +1473,13 @@ local function settle_day(state)
       else s.missed_obligations = s.missed_obligations + 1 end
     end
   end
+  s.load = s.worked
+  for _, slot in ipairs(timetable.slots_on(state.baseline, day)) do
+    if slot.fixed then s.load = s.load + (state.exec.attended[slot.id] or 0) / 2 end
+  end
+  for _, o in ipairs(state.overlays) do
+    if o.day == day then s.load = s.load + (state.exec.attended[o.id] or 0) / 2 end
+  end
   state.exec.settled[day] = s
   return s
 end
@@ -1394,12 +1526,20 @@ function M.end_day(state, confirmed)
     state.wake_delay = M.LATE_NIGHT.wake_delay
     notes[#notes + 1] = "A late night: you wake later and more tired"
   end
-  if state.exec.settled[state.day].worked > M.LONG_DAY then
-    change_stress(state, 1)
-    notes[#notes + 1] = "A very long study day"
+  if state.exec.settled[state.day].worked > M.LONG_DAY then notes[#notes + 1] = "A very long study day" end
+  local rested_today = (state.exec.rested[state.day] or 0) > 0
+  if rested_today then state.stats.rest_days = state.stats.rest_days + 1 end
+  local load = state.exec.settled[state.day].load
+  if load > M.LOAD_FREE then change_stress(state, math.min(M.LOAD_MAX, (load - M.LOAD_FREE) / 60 * M.LOAD_HOUR)) end
+  state.no_rest = (rested_today or load <= M.LIGHT_DAY) and 0 or (state.no_rest or 0) + 1
+  state.stats.no_rest = math.max(state.stats.no_rest or 0, state.no_rest)
+  if state.no_rest > M.NO_REST_AFTER then
+    change_stress(state, M.NO_REST)
+    notes[#notes + 1] = state.no_rest .. " busy days in a row without a rest"
   end
-  if (state.exec.rested[state.day] or 0) > 0 then state.stats.rest_days = state.stats.rest_days + 1 end
-  if not state.late_today and state.stress > 3 then change_stress(state, -0.5) end
+  if not state.late_today and state.stress > M.REST_TO then
+    change_stress(state, -math.min(state.stress - M.REST_TO, load <= M.LIGHT_DAY and M.LIGHT_NIGHT or M.NIGHT))
+  end
   if state.day % 7 == 0 then
     local week = state.day / 7
     state.reviews[week] = evaluate.review(state, week)
@@ -1626,6 +1766,10 @@ function M.sanitize(raw, issues, data)
     if type(m) == "table" and moments.get(m.id) and is_number(m.day) then kept[#kept + 1] = m end
   end
   raw.exec.moments = kept
+  if type(raw.exec.released) ~= "table" then raw.exec.released = nil end
+  if not is_number(raw.exec.lost) then raw.exec.lost = nil end
+  if not is_number(raw.no_rest) then raw.no_rest = nil end
+  if not is_number(raw.stats.no_rest) then raw.stats.no_rest = nil end
   raw.exec.pushed = type(raw.exec.pushed) == "table" and raw.exec.pushed or {}
   raw.event_count = is_number(raw.event_count) and raw.event_count or 0
   raw.wake_delay = is_number(raw.wake_delay) and raw.wake_delay or 0

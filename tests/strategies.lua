@@ -1,0 +1,140 @@
+-- The large strategy comparison (tests/run_strategies.py). Each kind of student
+-- plays the same seeds with the same mixture of circumstances, so any two
+-- strategies met identical hidden effort and the same daily event rolls until
+-- their own choices diverged. One row of facts per semester; the statistics
+-- and alternative weightings are computed afterwards. Pure Lua, no engine.
+local sim = require "story.sim"
+local profile = require "story.profile"
+local timetable = require "story.timetable"
+local evaluate = require "story.evaluate"
+local events = require "story.events"
+local balance = require "tests.balance"
+
+local M = {}
+
+local function person(load, job, commute, care, focus)
+  local p = profile.default()
+  p.load, p.job, p.commute, p.care, p.focus = load, job, commute, care, focus
+  return p
+end
+
+-- Seed n is always played by circumstance n mod 8, whatever the strategy.
+M.PEOPLE = {
+  person("standard", "weekend", "campus", "none", "balance"), person("standard", "none", "campus", "none", "grades"),
+  person("standard", "weekday", "campus", "none", "career"), person("standard", "none", "long", "some", "balance"),
+  person("heavy", "none", "campus", "none", "grades"), person("heavy", "weekend", "long", "none", "career"),
+  person("light", "weekday", "campus", "some", "balance"), person("light", "none", "campus", "none", "career"),
+}
+
+local function tasks(s, fn) for _, i in ipairs(s.plan.items) do if i.kind == "task" then fn(i) end end end
+local function guess(factor)
+  return function(s) tasks(s, function(i) sim.plan_set_estimate(s, i.key, evaluate.middle(i) * factor) end); sim.plan_autoplan(s) end
+end
+local function strip(s)
+  for i = #s.plan.slots, 1, -1 do
+    if timetable.find(s.plan, s.plan.slots[i].item).kind == "buffer" then table.remove(s.plan.slots, i) end
+  end
+end
+-- fills contingency up to `minutes` on `days`, after the day's study
+local function reserve(s, minutes, days)
+  local have = timetable.total_of_kind(s.plan, "buffer")
+  for _, start in ipairs({ 990, 1020, 840, 1110, 1200, 720 }) do
+    for _, day in ipairs(days or { 5, 9, 11, 2, 4, 8, 10, 12, 3 }) do
+      if have >= minutes then return end
+      local len = math.min(60, minutes - have)
+      if sim.plan_add_slot(s, "buffer", day, start, start + len) then have = have + len end
+    end
+  end
+end
+local function with(plan, more) return function(s) plan(s); more(s) end end
+local function hours(n, days) return function(s) strip(s); reserve(s, n * 60, days) end end
+local function every(s, key, step, start, finish) for day = 1, s.days, step do sim.plan_add_slot(s, key, day, start, finish) end end
+
+local fair = with(guess(1), function(s) reserve(s, evaluate.fair_reserve(s.plan.items)) end)
+local balanced = with(fair, function(s) every(s, "exercise", 2, 1080, 1140); every(s, "social", 4, 1260, 1350) end)
+M.fair = fair
+
+M.LIST = {
+  { id = "accurate estimates", plan = fair },
+  { id = "knows the real effort", plan = function(s) tasks(s, function(i) sim.plan_set_estimate(s, i.key, s.need[i.key]) end); sim.plan_autoplan(s) end },
+  { id = "keeps the first hunch", plan = balance.PLANS.quick },
+  { id = "mild underestimates", plan = guess(0.85) },
+  { id = "severe underestimates", plan = guess(0.6) },
+  { id = "mild overestimates", plan = guess(1.2) },
+  { id = "severe overestimates", plan = guess(1.6) },
+  { id = "no contingency", plan = with(guess(1), strip) },
+  { id = "moderate contingency 3h", plan = with(guess(1), hours(3)) },
+  { id = "large contingency 6h", plan = with(guess(1), hours(6)) },
+  { id = "excessive contingency 14h", plan = with(guess(1), hours(14)) },
+  { id = "3h contingency too late", plan = with(guess(1), hours(3, { 14 })) },
+  { id = "only contingency", plan = balance.PLANS.all_buffer, behaviour = "follow" },
+  { id = "no plan, works anyway", plan = balance.PLANS.empty, behaviour = "diligent" },
+  { id = "studies continuously", plan = fair, behaviour = "grinder" },
+  { id = "recreation twice a day", plan = with(fair, function(s) every(s, "exercise", 1, 1080, 1140); every(s, "social", 1, 1260, 1350) end) },
+  { id = "balanced week", plan = balanced },
+  { id = "finishes early", plan = fair, behaviour = "eager" },
+  { id = "follows, good plan", plan = fair, behaviour = "follow" },
+  { id = "follows, first hunch", plan = balance.PLANS.quick, behaviour = "follow" },
+  { id = "follows, underestimates", plan = guess(0.6), behaviour = "follow" },
+  { id = "many emergencies", plan = fair, emergencies = true },
+  { id = "third semester, good plan", plan = fair, semester = 3 },
+  { id = "third semester, hunch", plan = balance.PLANS.quick, semester = 3 },
+  { id = "says yes to everything", plan = fair, behaviour = "yes" },
+  { id = "rests whenever free", plan = fair, behaviour = "rester" },
+  { id = "skips the hardest work", plan = fair, behaviour = "dodger" },
+  { id = "plans, then nothing", plan = fair, behaviour = "skipper" },
+  { id = "nothing at all", plan = balance.PLANS.empty, behaviour = "skipper" },
+  { id = "exploit: 15 min guesses", plan = balance.PLANS.token, behaviour = "follow" },
+  { id = "exploit: maximum guesses", plan = balance.PLANS.maximum },
+  { id = "exploit: fills the week", plan = with(guess(1.2), function(s) for h = 8, 21 do every(s, "buffer", 1, h * 60, h * 60 + 60) end end), behaviour = "follow" },
+}
+
+M.METRICS = { "estimation", "coverage", "adherence", "completion", "commitments", "contingency", "sustainability", "unexpected" }
+M.FIELDS = { "overall", "ontime", "missed", "missedc", "stress", "late", "rest", "unplanned", "planned", "used", "worked", "lost", "events",
+  "choices", "idle", "hours" }
+
+-- Choices the student faced: situations and boundaries, not "carry on?" after one.
+local function choices(s)
+  local n = 0
+  for _, c in ipairs(s.exec.choices) do if c.kind ~= "resume" then n = n + 1 end end
+  return n
+end
+
+-- Days on which nothing was worked, attended, rested, met or decided.
+local function idle_days(s)
+  local busy, n = {}, 0
+  for _, g in ipairs(s.exec.segments) do if g.type ~= "idle" then busy[g.day] = true end end
+  for _, c in ipairs(s.exec.choices) do busy[c.day] = true end
+  for day = 1, s.days do if not busy[day] then n = n + 1 end end
+  return n
+end
+
+function M.play(entry, seed)
+  local s = assert(sim.new(M.PEOPLE[seed % #M.PEOPLE + 1], seed, { semester = entry.semester }))
+  entry.plan(s)
+  assert(sim.confirm_plan(s))
+  local eligible, chance = events.eligible, sim.EVENT_CHANCE
+  if entry.emergencies then
+    sim.EVENT_CHANCE = 1
+    events.eligible = function(p, state)
+      local out = {}
+      for _, e in ipairs(eligible(p, state)) do if e.kind == "unavoidable" then out[#out + 1] = e end end
+      return out
+    end
+  end
+  balance.run(s, entry.behaviour or "sensible")
+  events.eligible, sim.EVENT_CHANCE = eligible, chance
+  return s
+end
+
+function M.row(entry, seed)
+  local s = M.play(entry, seed)
+  local f = balance.facts(s)
+  local out = { f.overall, f.on_time / math.max(1, f.tasks), f.missed, f.missed_commitments, f.peak_stress, f.late_nights, s.stats.rest_days,
+    f.unplanned, f.buffer_planned, f.buffer_used, f.worked, s.exec.lost or 0, f.events, choices(s), idle_days(s), f.worked / 60 }
+  for i, v in ipairs(out) do out[i] = string.format("%.3f", v) end
+  for _, id in ipairs(M.METRICS) do out[#out + 1] = tostring(f.score(id) or "") end
+  return table.concat(out, ",")
+end
+
+return M
