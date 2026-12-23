@@ -351,6 +351,12 @@ local function context(self)
       end
       after(self, res, err, args)
     end,
+    story_follow = function(args)
+      local st = story()
+      local res, err = story_sim.follow(st)
+      go_to(story_sim.view(st).place)
+      after(self, res, err, args)
+    end,
     story_work = function(key)
       go_to(story_sim.place_of(story(), key))
       after(self, story_sim.work(story(), key))

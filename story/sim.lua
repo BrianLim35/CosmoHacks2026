@@ -327,7 +327,10 @@ end
 -- A reason to ask before spending more time on this task, or nil.
 local function check_reason(state, task)
   local estimate = original_estimate(state, task.key) or task.estimate
-  if task.done >= estimate and not task.past_estimate then return "estimate" end
+  if task.done >= estimate and not task.past_estimate then
+    -- both at the same moment: one question, not two in a row
+    return stretch(state) >= stretch_limit(state) and "estimate_break" or "estimate"
+  end
   if stretch(state) >= stretch_limit(state) then return "break" end
   return nil
 end
@@ -363,7 +366,7 @@ local function run(state, act)
   local task = act.type == "work" and M.find_task(state, act.key) or nil
   local started = true
   local due = task and check_reason(state, task)
-  if due == "estimate" then
+  if due == "estimate" or due == "estimate_break" then
     -- taking over another planned activity is already a question of its own
     local now = effective_kind(state, block_at(state, state.minute))
     local mine = block_at(state, state.minute)
@@ -460,7 +463,7 @@ local function run(state, act)
     local why = task and check_reason(state, task)
     -- when the estimate runs out exactly where reserved or unplanned time
     -- begins, one question covers both: the next block's question follows
-    if why == "estimate" and act.type == "work" then
+    if (why == "estimate" or why == "estimate_break") and act.type == "work" then
       local id = nb and nb.id or gap_id(e)
       local asks = nkind == "buffer" or nkind == "free" or nkind == "optional" or (nkind == "gap" and pool ~= "open")
         or (nkind == "task" and nb.key ~= act.key)
@@ -773,6 +776,16 @@ function M.decision_info(state)
         options = { { id = "go", label = "Keep working on it", note = "You decide again at the next boundary." },
           { id = "stop", label = "Stop here", note = STOP_NOTE } } }
     end
+    if d.reason == "estimate_break" then
+      return { kind = "check", reason = "estimate_break", title = "Past your estimate, and time for a break",
+        text = "You have worked as long as you estimated for " .. task.title .. ", and " .. clock.hm(stretch(state)) ..
+          " without a real pause. " .. facts .. " " .. later,
+        options = {
+          { id = "rest", label = "Take a " .. M.BREAK_MINUTES .. "-minute break", note = "Lowers stress. Afterwards, pick the work up again from Activities if you choose." },
+          { id = "go", label = "Keep working without a break", note = "Raises stress, and counts against a sustainable workload." },
+          { id = "stop", label = "Stop here", note = STOP_NOTE },
+        } }
+    end
     return { kind = "check", reason = "break", title = "Time for a break?",
       text = "You have worked " .. clock.hm(stretch(state)) .. " without a real pause. " .. facts,
       options = {
@@ -901,7 +914,8 @@ function M.decide(state, option_id)
   end
   if d.kind == "check" then
     local task = M.find_task(state, d.key)
-    if option_id ~= "go" and option_id ~= "stop" and not (option_id == "rest" and d.reason == "break") then
+    local can_rest = d.reason == "break" or d.reason == "estimate_break"
+    if option_id ~= "go" and option_id ~= "stop" and not (option_id == "rest" and can_rest) then
       return nil, "Unknown choice."
     end
     state.decision = nil
@@ -910,6 +924,8 @@ function M.decide(state, option_id)
       state.last = { reason = "stopped", from = state.minute, to = state.minute, day = state.day, key = d.key, type = "work", active = 0 }
       return state.last
     end
+    -- having seen that the estimate is used up, the player is not asked again
+    if d.reason == "estimate_break" and option_id ~= "stop" then task.past_estimate = true end
     if option_id == "rest" then
       local from = state.minute
       -- a break offered after a long stretch never counts as giving up a slot
@@ -921,7 +937,7 @@ function M.decide(state, option_id)
     end
     if d.reason == "estimate" then
       task.past_estimate = true
-    else
+    elseif d.reason ~= "estimate_break" or option_id == "go" then
       local now = stretch(state)
       state.push = { day = state.day, from = now, limit = now + M.PUSH_EXTRA }
       change_stress(state, M.PUSH_STRESS)
@@ -1010,6 +1026,50 @@ function M.view(state)
   end
   v.expected_finish = v.action.until_minute
   return v
+end
+
+-- An open task that is overdue or due by tomorrow, or nil.
+function M.falling_behind(state)
+  for _, t in ipairs(M.open_tasks(state)) do
+    if t.status == "overdue" or t.due - state.day <= 1 then return t end
+  end
+  return nil
+end
+
+-- Follows the locked timetable, one action after another, until something
+-- needs the player: a decision or surprise, the end of the day, a commitment
+-- that would be skipped, or reserved or open time while work is falling
+-- behind (that time may be worth using). Each step is the same action the
+-- Start button would take, so nothing happens that the player could not do
+-- one press at a time. Returns the last step's result with `from` moved to
+-- where following began and `follow` listing what was done.
+function M.follow(state)
+  local ok, reason = guard(state); if not ok then return nil, reason end
+  local from, steps, res = state.minute, {}, nil
+  for i = 1, 64 do
+    if state.decision or state.phase ~= "locked" then break end
+    local v = M.view(state)
+    local act = v.action
+    if not act or act.id == "sleep" or act.id == "decide" then break end
+    if act.id == "skip" and i > 1 and M.falling_behind(state) then break end
+    local err
+    if act.id == "attend" then res, err = M.attend(state)
+    elseif act.id == "work" then res, err = M.work(state, act.key)
+    elseif act.id == "recreation" then res, err = M.scheduled_rest(state)
+    else res, err = M.skip(state, false) end
+    if not res then
+      if i == 1 then return nil, err end
+      break
+    end
+    if act.id ~= "skip" then steps[#steps + 1] = v.objective or act.label end
+    if state.day ~= v.day then break end
+  end
+  if not res then return nil, "Nothing on the timetable to follow right now." end
+  state.last.follow = { from = from, steps = steps }
+  local out = {}
+  for k, x in pairs(res) do out[k] = x end
+  out.from = from
+  return out
 end
 
 ---------------------------------------------------------------------------

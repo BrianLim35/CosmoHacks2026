@@ -122,7 +122,7 @@ local function decide(state, style)
   elseif info.kind == "resume" then
     choice = "resume"
   elseif info.kind == "check" then
-    if info.reason == "break" then choice = style.push and "go" or "rest"
+    if info.reason == "break" or info.reason == "estimate_break" then choice = style.push and "go" or "rest"
     else choice = "go" end
   else
     local cost = info.cost

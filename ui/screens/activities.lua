@@ -111,6 +111,12 @@ function M.build(ui, ctx, args)
   ui:button(theme.PANEL_X, M.START_Y, layout.WIDTH, 52, "Start: " .. label, start,
     { id = "act:start", style = "story", hint = view.up_next and ("Up next: " .. view.up_next) or nil })
   y = M.START_Y - 36
+  -- quiet stretches of the plan in one press; it stops whenever you are needed
+  if act.id ~= "sleep" then
+    ui:button(theme.PANEL_X, y - 12, layout.WIDTH, 28, "Follow the plan until something needs you", function()
+      ctx.story_follow(args) end, { id = "act:follow", style = "secondary", font = "small" })
+    y = y - 34
+  end
   local place = view.place and locations.get(view.place)
   local objective = view.objective and ("Now: " .. view.objective .. (place and (" (" .. place.name .. ")") or ""))
     or "Now: nothing scheduled"
@@ -129,8 +135,8 @@ function M.build(ui, ctx, args)
   end
   local last = text.describe_last(story)
   if last then y = y - layout.label(ui, y, last, { font = "small", color = theme.green }) - 6 end
-  y = tips.show(ui, ctx, "activities", "Start moves time in one step to the next point that needs you: a finish, a " ..
-    "commitment, a break or a surprise. Menus and exploring cost no time.", y - 4)
+  y = tips.show(ui, ctx, "activities", "Start does the next thing on your timetable. Follow the plan keeps going " ..
+    "until a decision, a surprise or the end of the day. Menus and exploring cost no time.", y - 4)
   y = other_options(ui, ctx, story, y)
   local rest = content.REST.breather
   local row = { { label = rest.label .. " (" .. rest.minutes .. " min)", id = "rest:breather", style = "secondary",

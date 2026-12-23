@@ -10,15 +10,42 @@ local function task_title(state, key)
   return t and t.title or "the activity"
 end
 
+-- What finishing a task says about the estimate and the deadline: the moment
+-- the hidden effort becomes visible is the moment to learn from it.
+local function finished_text(state, key)
+  local t = key and sim.find_task(state, key)
+  if not t then return "finished the activity." end
+  local diff = t.done - t.estimate
+  local verdict
+  if math.abs(diff) < 15 then verdict = "right on your estimate"
+  elseif diff > 0 then verdict = clock.hm(diff) .. " more than you estimated"
+  else verdict = clock.hm(-diff) .. " less than you estimated" end
+  local due = t.finished_day and t.finished_day <= t.due and "on time" or "late"
+  return "finished " .. t.title .. " (" .. due .. "): " .. clock.hm(t.done) .. " in all, " .. verdict .. "."
+end
+
+local describe
+
 -- One or two sentences about the last action, from state.last.
 function M.describe_last(state)
   local l = state.last
   if not l then return nil end
+  local text = describe(state, l)
+  local f = l.follow
+  if f and #f.steps > 0 and l.to then
+    local done = #f.steps > 3 and (table.concat(f.steps, ", ", 1, 3) .. " and " .. (#f.steps - 3) .. " more") or
+      table.concat(f.steps, ", ")
+    return "Followed the plan " .. clock.fmt(f.from) .. "-" .. clock.fmt(l.to) .. " (" .. done .. "). " .. (text or "")
+  end
+  return text
+end
+
+describe = function(state, l)
   local span = l.from and l.to and (clock.fmt(l.from) .. "-" .. clock.fmt(l.to)) or ""
   local active = (l.active or 0) > 0 and (" " .. clock.hm(l.active) .. " of active work.") or ""
   local r = l.reason
   if r == "complete" then
-    return span .. ": finished " .. task_title(state, l.key) .. "." .. active
+    return span .. ": " .. finished_text(state, l.key)
   elseif r == "scheduled_end" then
     return span .. ": reached the end of the planned time." .. active
   elseif r == "session_end" then
