@@ -50,10 +50,10 @@ M.list = {
       return t ~= nil and state.day < t.due
     end,
     title = "Teammate problem",
-    text = "Priya: \"Chris hasn't done his slides and the deadline is close. Can we sort this out?\"",
+    text = "Priya: \"Chris hasn't done his part of the {group} and the deadline is close. Can we sort this out?\"",
     options = {
-      { id = "help", label = "Sit with Chris now and plan the slides", minutes = 45, q = 0.9, insight = 2,
-        outcome = "You spend 45 minutes with Chris planning the missing slides. The project is back on track." },
+      { id = "help", label = "Sit with Chris now and plan his part", minutes = 45, q = 0.9, insight = 2,
+        outcome = "You spend 45 minutes with Chris planning his part of the {group}. The project is back on track." },
       { id = "message", label = "Send a clear message about who does what", minutes = 15, q = 0.7, insight = 1,
         outcome = "You agree who does what. The extra coordination adds a little to the group project later.",
         need_delta = { key = "group", minutes = 15 } },
@@ -108,10 +108,10 @@ M.list = {
       return t ~= nil and t.due >= state.day + 3
     end,
     title = "Deadline moved earlier",
-    text = "Dr Rahman: \"The lab report deadline moves two days earlier, sorry. Room bookings.\"",
+    text = "Dr Rahman: \"The {lab} deadline moves two days earlier, sorry. Room bookings.\"",
     options = {
-      { id = "protect", label = "Accept it and check where your lab time falls", minutes = 10, q = 1.0, insight = 2,
-        outcome = "You note the new date and check which planned lab sessions still come before it. The timetable stays locked; you decide how to use your time.",
+      { id = "protect", label = "Accept it and check where your {lab} time falls", minutes = 10, q = 1.0, insight = 2,
+        outcome = "You note the new date and check which planned {lab} sessions still come before it. The timetable stays locked; you decide how to use your time.",
         move_due = { key = "lab", days = -2 } },
       { id = "ask", label = "Ask for one day back", minutes = 10, q = 0.8, insight = 1,
         outcome = "Dr Rahman agrees to one day, given the short notice.", move_due = { key = "lab", days = -1 } },
@@ -125,8 +125,8 @@ M.list = {
     title = "Twisted ankle",
     text = "You twist your ankle and the clinic needs to see you today. About two hours. The visit is not optional.",
     options = {
-      { id = "extension", label = "Go, and ask for an extension on the essay", minutes = 120, q = 0.9, insight = 2,
-        outcome = "The visit takes two hours, and you get two extra days on the essay.", move_due = { key = "essay", days = 2 } },
+      { id = "extension", label = "Go, and ask for an extension on the {essay}", minutes = 120, q = 0.9, insight = 2,
+        outcome = "The visit takes two hours, and you get two extra days on the {essay}.", move_due = { key = "essay", days = 2 } },
       { id = "rest", label = "Go, then rest properly", minutes = 120, q = 0.9, stress = -1,
         outcome = "The clinic takes two hours. You rest properly afterwards and feel calmer." },
       { id = "carry", label = "Go and carry on regardless", minutes = 120, q = 0.5, stress = 1,

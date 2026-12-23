@@ -229,6 +229,8 @@ M.SCENARIOS = {
   { name = "quick plan, only follows it", plan = "quick", behaviour = "follow" },
   { name = "no contingency, diligent", plan = "no_buffer", behaviour = "diligent" },
   { name = "lots of contingency, diligent", plan = "big_buffer", behaviour = "diligent" },
+  { name = "careful plan, later semester", plan = "careful", behaviour = "diligent", opts = { semester = 2 } },
+  { name = "quick plan, follows it, later sem", plan = "quick", behaviour = "follow", opts = { semester = 3 } },
   { name = "6 h contingency before deadlines", plan = "buffer_spread", behaviour = "follow" },
   { name = "6 h contingency after deadlines", plan = "buffer_after", behaviour = "follow" },
   { name = "lots of contingency, follows plan", plan = "big_buffer", behaviour = "follow" },
@@ -251,7 +253,7 @@ function M.sweep(first, last, scenarios)
     local row = { name = sc.name, n = 0, sum = 0, min = 101, max = -1, on_time = 0, tasks = 0, missed = 0,
       missed_c = 0, bplanned = 0, bused = 0, stress = 0, late = 0, unplanned = 0, events = 0, metric = {} }
     for seed = first, last do
-      local f = M.facts(M.play(sc.plan, sc.behaviour, seed, sc.profile))
+      local f = M.facts(M.play(sc.plan, sc.behaviour, seed, sc.profile, sc.opts))
       row.n = row.n + 1
       row.sum = row.sum + f.overall
       row.min, row.max = math.min(row.min, f.overall), math.max(row.max, f.overall)

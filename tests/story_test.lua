@@ -1487,4 +1487,67 @@ suite:test("finishing a task says how the estimate compared and whether it was o
   check.equal(s.minute, t(16, 20) + sim.BREAK_MINUTES)
 end)
 
+suite:test("later semesters vary their assignments; the first never does", function()
+  local p = profile.default()
+  p.load = "heavy"
+  local a = assert(sim.new(p, 11))
+  check.equal(a.semester, 1)
+  check.equal(timetable.find(a.plan, "essay").title, "Essay draft")
+  check.equal(timetable.find(a.plan, "essay").due, 6)
+  local titles, dues, differs = {}, {}, false
+  for seed = 1, 40 do
+    local s = assert(sim.new(p, seed, { semester = 2 }))
+    for _, item in ipairs(s.plan.items) do
+      if item.kind == "task" then
+        titles[item.title] = true
+        dues[item.key .. item.due] = true
+        check.truthy(item.due >= 3 and item.due <= sim.DAYS - 1, "due day in range")
+        if item.title ~= timetable.find(a.plan, item.key).title or item.due ~= timetable.find(a.plan, item.key).due then
+          differs = true
+        end
+      end
+    end
+  end
+  check.truthy(differs)
+  check.truthy(titles["Case study"] and titles["Coding exercise"] and titles["Essay draft"], "variants and originals both appear")
+  -- the same seed gives the same semester, and its hidden effort does not depend on the variety draws
+  local x, y = assert(sim.new(p, 5, { semester = 2 })), assert(sim.new(p, 5, { semester = 2 }))
+  check.equal(timetable.find(x.plan, "essay").title, timetable.find(y.plan, "essay").title)
+  check.equal(x.rng, assert(sim.new(p, 5)).rng, "the event sequence is the same")
+end)
+
+suite:test("the next semester counts up and remembers last semester's titles; a restart keeps the number", function()
+  local first = planning()
+  lock(first, 1)
+  finish(first)
+  local second = assert(sim.next_semester(first))
+  check.equal(second.semester, 2)
+  check.equal(second.previous.estimates.essay.title, "Essay draft")
+  check.equal(assert(sim.restart(second, 3)).semester, 2)
+end)
+
+suite:test("event text names this semester's version of the assignment", function()
+  local p = profile.default()
+  p.load = "standard"
+  local s
+  for seed = 1, 60 do
+    s = assert(sim.new(p, seed, { semester = 2, no_events = true }))
+    if timetable.find(s.plan, "essay").title ~= "Essay draft" then break end
+  end
+  sim.plan_autoplan(s)
+  assert(sim.confirm_plan(s))
+  local title = sim.find_task(s, "essay").title
+  s.decision = { kind = "event", event = "ankle", at = s.minute }
+  local info = sim.decision_info(s)
+  check.contains(info.options[1].label, title:sub(1, 1):lower() .. title:sub(2))
+  check.falsy(info.options[1].label:find("{", 1, true))
+  for _, ev in ipairs(events.list) do
+    s.decision = { kind = "event", event = ev.id, at = s.minute }
+    local i = sim.decision_info(s)
+    check.falsy(i.text:find("{", 1, true), ev.id)
+    for _, o in ipairs(i.options) do check.falsy((o.outcome or ""):find("{", 1, true), ev.id) end
+  end
+  s.decision = nil
+end)
+
 return suite:run()
