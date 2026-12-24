@@ -28,7 +28,7 @@ function M.measures(state)
   return { overall = r.overall, error = need > 0 and math.floor(100 * e.abs_error / need + 0.5) or nil,
     guessed = guessed, needed = need, under = e.under, over = e.over, unplanned = r.pools and r.pools.unplanned or 0, late = late,
     reserved = r.pools and r.pools.buffer_planned or 0, used = r.pools and r.pools.buffer_used or 0,
-    followed = metric(r, "adherence"), stress = math.floor(state.stats.peak_stress * 10 + 0.5) / 10 }
+    followed = metric(r, "adherence"), margin = metric(r, "contingency"), stress = math.floor(state.stats.peak_stress * 10 + 0.5) / 10 }
 end
 
 local function pct(v) return v .. "%" end
@@ -50,6 +50,7 @@ local ROWS = {
   { "error", "Guesses off by", pct, 3, -1 },
   { "followed", "Followed the plan", plain, 5, 1 },
   { "outside", "Unplanned study", pct, 5, -1 },
+  { "margin", "Contingency score", plain, 5, 1 },
   { "late", "Late or unfinished", plain, 1, -1 },
   { "stress", "Highest stress", plain, 0.5, -1 },
 }
@@ -136,6 +137,13 @@ function M.pattern(list)
   end
   if closer and n >= 3 then return "Your guesses got closer every semester." end
   if n >= 3 and errors(function(_, b) return b <= 15 end) and (list[1].error or 99) <= 15 then return "Three semesters of close guesses. That is skill, not luck." end
+  -- how the contingency went, twice running
+  local a, b = list[n - 1], list[n]
+  local function used(m, fits) return type(m.reserved) == "number" and type(m.used) == "number" and m.reserved >= 60 and fits(m.used / m.reserved, m.reserved) end
+  local function full(share) return share >= 0.95 end
+  local function idle(share, kept) return share <= 0.15 and kept >= 180 end
+  if used(a, full) and used(b, full) then return "Twice in a row all of your contingency was used. A little more would find work." end
+  if used(a, idle) and used(b, idle) then return "Twice in a row most of your contingency stayed unused. Is it in the right place?" end
   return nil
 end
 
