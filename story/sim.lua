@@ -452,6 +452,16 @@ local function check_reason(state, task)
   return nil
 end
 
+-- Study on the clock today, in minutes.
+local function worked_today(state)
+  local n, segs = 0, state.exec.segments
+  for i = #segs, 1, -1 do
+    if segs[i].day ~= state.day then break end
+    if segs[i].type == "work" then n = n + segs[i].finish - segs[i].start end
+  end
+  return n
+end
+
 -- How fast work goes right now, in percent, and why it is slower than usual.
 -- Three plain reasons, each with a plain cure. The effort a task needs never
 -- changes: being tired only means an hour at the desk moves it on by less, so
