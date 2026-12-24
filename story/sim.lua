@@ -283,7 +283,7 @@ end
 local function block_at(state, minute)
   for _, o in ipairs(state.overlays) do
     if o.day == state.day and o.start <= minute and minute < o.finish then
-      return { kind = "fixed", id = o.id, key = "overlay", title = o.title, start = o.start, finish = o.finish, overlay = true, story = o.story }
+      return { kind = "fixed", id = o.id, key = "overlay", title = o.title, start = o.start, finish = o.finish, overlay = true, story = o.story, helps = o.helps }
     end
   end
   local s = timetable.slot_at(state.baseline, state.day, minute)
@@ -685,6 +685,15 @@ function M.work(state, key)
   return finish_run(state, run(state, { type = "work", key = task.key }))
 end
 
+-- Takes minutes off (or adds them to) work that is not finished. What help saves
+-- is remembered, so it does not count against the guess.
+local function lighten(state, t, minutes)
+  if t.status == "done" then return end
+  local need = math.max(math.min(t.need, t.done + clock.STEP), t.need - minutes)
+  if need < t.need then t.helped = (t.helped or 0) + t.need - need end
+  t.need = need
+end
+
 -- Attend the commitment you are in (class, shift): runs to its scheduled end.
 function M.attend(state)
   local ok, reason = guard(state); if not ok then return nil, reason end
@@ -695,6 +704,14 @@ function M.attend(state)
   local res = run(state, { type = "fixed", key = b.key, finish = b.finish })
   state.exec.attended[b.id] = (state.exec.attended[b.id] or 0) + (state.minute - start)
   if b.story and res.reason == "scheduled_end" then res.outcome = b.story end
+  if b.helps and res.reason == "scheduled_end" then
+    local t, before = M.find_task(state, b.helps.key), nil
+    if t then
+      before = t.need
+      lighten(state, t, b.helps.minutes)
+      if before > t.need then res.outcome = (res.outcome or "") .. " " .. t.title .. " will take about " .. clock.hm(before - t.need) .. " less." end
+    end
+  end
   return finish_run(state, res)
 end
 
@@ -931,6 +948,45 @@ local function delta_task(state, delta, resume)
   return M.find_task(state, delta.key)
 end
 
+-- The work something accepted now will help with later.
+local function help_key(state, helps)
+  if helps.key ~= "workshop" then return helps.key end
+  local t = events.workshop_for(state)
+  return t and t.key
+end
+
+-- What is already promised (or simply not there) at that hour of a later day, or nil.
+local function promised(state, o)
+  local day = state.day + o.day_offset
+  if day > state.days then return "The semester is over by then" end
+  for _, s in ipairs(state.baseline.slots) do
+    if s.fixed and s.day == day and s.start < o.finish and s.finish > o.start and not (state.exec.released or {})[s.id] then
+      return "You have " .. timetable.find(state.baseline, s.item).title .. " then, " .. clock.fmt(s.start) .. "-" .. clock.fmt(s.finish)
+    end
+  end
+  for _, other in ipairs(state.overlays) do
+    if other.day == day and other.start < o.finish and other.finish > o.start then return "You promised that hour to " .. other.title end
+  end
+end
+
+-- What the timetable holds in the next `minutes` (or from `start` on another `day`): "free time (1 h) and Essay draft (30 min)", or nil.
+local function taken_from(state, minutes, day, start)
+  local names, sum = {}, {}
+  start = start or state.minute
+  for _, s in ipairs(timetable.slots_on(state.baseline, day or state.day)) do
+    local len = math.min(s.finish, start + minutes) - math.max(s.start, start)
+    local item = timetable.find(state.baseline, s.item)
+    local t = item.kind == "task" and M.find_task(state, item.key)
+    if len > 0 and not s.fixed and not (t and t.status == "done") then
+      local name = item.kind == "task" and item.title or item.title:sub(1, 1):lower() .. item.title:sub(2)
+      if not sum[name] then names[#names + 1] = name end
+      sum[name] = (sum[name] or 0) + len
+    end
+  end
+  for i, name in ipairs(names) do names[i] = name .. " (" .. clock.hm(sum[name]) .. ")" end
+  return #names > 0 and table.concat(names, #names == 2 and " and " or ", ") or nil
+end
+
 -- Event text names assignments by key ("{essay}"), filled in with this
 -- semester's title in lower case, since titles vary between semesters.
 local function fill(state, text)
@@ -979,6 +1035,17 @@ function M.judge(state, ev, option)
   local q, why = events.judge(ev, option, (M.room(state)), state.stress > M.WORN)
   -- what the student hopes for is worth some trouble
   if option.step and option.step == state.profile.focus then q = math.min(1, q + 0.35) end
+  -- the same thing at another hour: what matters is what that hour was for
+  if ev.times and option.overlay then
+    local cost = 0
+    for _, s in ipairs(timetable.slots_on(state.baseline, state.day + option.overlay.day_offset)) do
+      local len = math.min(s.finish, option.overlay.finish) - math.max(s.start, option.overlay.start)
+      local item = timetable.find(state.baseline, s.item)
+      local t = item.kind == "task" and M.find_task(state, item.key)
+      if len > 0 and not (t and t.status == "done") then cost = math.max(cost, ({ task = 0.35, optional = 0.2, buffer = 0.15 })[item.kind] or 0.05) end
+    end
+    q = math.max(0, q - cost)
+  end
   return q, why
 end
 
@@ -998,9 +1065,18 @@ end
 -- What choosing an event option does, built from its effects so the words
 -- can never disagree with what happens: time spent now, new commitments,
 -- new or changed work, moved deadlines and stress.
-local function consequences(state, o)
+local function consequences(state, o, ev)
+  if ev.times and o.overlay then -- the same thing at different hours: only the hour is worth telling
+    local day = state.day + o.overlay.day_offset
+    local text = "Day " .. day .. " " .. clock.weekday_name(day) .. ", " .. clock.fmt(o.overlay.start) .. "-" .. clock.fmt(o.overlay.finish)
+    local over = taken_from(state, o.overlay.finish - o.overlay.start, day, o.overlay.start)
+    return text .. (over and (", out of " .. over .. ".") or ". Nothing is booked then.")
+  end
   local parts = {}
   parts[#parts + 1] = (o.minutes or 0) > 0 and ("takes " .. clock.hm(o.minutes) .. " now") or "takes no time now"
+  -- time always comes from somewhere: what the plan had for these minutes
+  local from = (o.minutes or 0) >= 15 and taken_from(state, o.minutes)
+  if from then parts[1] = parts[1] .. ", out of " .. from end
   if o.overlay then
     local day = state.day + o.overlay.day_offset
     parts[#parts + 1] = "adds a commitment " .. (o.overlay.day_offset == 1 and "tomorrow" or ("on day " .. day)) .. ", " ..
@@ -1043,6 +1119,13 @@ local function consequences(state, o)
   end
   if o.stress and o.stress > 0 then parts[#parts + 1] = "raises stress"
   elseif o.stress and o.stress < 0 then parts[#parts + 1] = o.stress <= -1.5 and "lowers stress a lot" or "lowers stress" end
+  -- what stays to spare afterwards, by the same count as the line above the answers
+  local cost, room = events.cost(o), M.room(state)
+  if room and cost >= 30 then
+    local left = room - cost
+    parts[#parts + 1] = left >= 60 and ("leaves about " .. clock.hm(math.floor(left / 60) * 60) .. " to spare") or
+      (left >= 0 and "leaves next to nothing to spare" or ("leaves you about " .. clock.hm(math.ceil(-left / 60) * 60) .. " short"))
+  end
   if o.note then parts[#parts + 1] = o.note:find("^Jordan") and o.note or o.note:sub(1, 1):lower() .. o.note:sub(2) end
   local text = table.concat(parts, "; ")
   return text:sub(1, 1):upper() .. text:sub(2) .. "."
@@ -1058,12 +1141,13 @@ function M.decision_info(state)
     local options = {}
     for _, o in ipairs(ev.options) do
       local entry = { id = o.id, label = fill(state, o.label), minutes = o.minutes or 0, outcome = fill(state, o.outcome),
-        consequence = consequences(state, o) }
+        consequence = consequences(state, o, ev) }
       if ev.kind == "optional" and (o.minutes or 0) > 0 then
         local clash = commitment_clash(state, state.minute, o.minutes)
         if clash then entry.disabled = "Clashes with " .. clash.title .. " at " .. clock.fmt(clash.start) end
         if state.minute + o.minutes > clock.MIDNIGHT then entry.disabled = "Not enough of the day left" end
       end
+      if o.overlay then entry.disabled = entry.disabled or promised(state, o.overlay) end
       -- an extension is no help for work that is finished or already overdue
       if o.move_due and o.move_due.days > 0 then
         local t = M.find_task(state, o.move_due.key)
@@ -1074,14 +1158,16 @@ function M.decision_info(state)
     end
     -- there is always an answer: a word on the way to the next commitment is
     -- possible even when a real conversation is not
-    local open, short
+    local open, short, helps
+    for _, o in ipairs(ev.options) do helps = helps or (ev.times and o.overlay and o.overlay.helps) or nil end
+    local aided = helps and M.find_task(state, help_key(state, helps))
     for _, entry in ipairs(options) do
       open = open or not entry.disabled
       if not short or entry.minutes <= short.minutes then short = entry end
     end
     if not open then short.disabled = nil end
     return { kind = "event", title = ev.title, text = fill(state, ev.text), unavoidable = ev.kind == "unavoidable", options = options, room = room_line(state),
-      note = ev.kind == "unavoidable" and "This is a disruption, not an invitation. Decide how to respond." or
+      note = aided and ("Going takes " .. clock.hm(60) .. " and saves about " .. clock.hm(helps.minutes) .. " of the " .. fill(state, "{" .. aided.key .. "}") .. ". You can say no.") or ev.kind == "unavoidable" and "This is a disruption, not an invitation. Decide how to respond." or
         "A request, not a duty. You can say no." }
   end
   if d.kind == "resume" then
@@ -1184,11 +1270,7 @@ local function apply_effects(state, option, resume)
   if option.stress then change_stress(state, option.stress) end
   if option.need_delta then
     local t = delta_task(state, option.need_delta, resume)
-    if t and t.status ~= "done" then
-      local need = math.max(math.min(t.need, t.done + clock.STEP), t.need + option.need_delta.minutes)
-      if need < t.need then t.helped = (t.helped or 0) + t.need - need end
-      t.need = need
-    end
+    if t then lighten(state, t, -option.need_delta.minutes) end
   end
   if option.progress then
     local t = current_task(state, resume)
@@ -1216,7 +1298,8 @@ local function apply_effects(state, option, resume)
     local day = state.day + option.overlay.day_offset
     if day <= state.days then
       state.overlays[#state.overlays + 1] = { id = "o" .. state.next_overlay, day = day, start = option.overlay.start,
-        finish = option.overlay.finish, title = option.overlay.title, story = option.overlay.story }
+        finish = option.overlay.finish, title = option.overlay.title, story = option.overlay.story,
+        helps = option.overlay.helps and { key = help_key(state, option.overlay.helps), minutes = option.overlay.helps.minutes } or nil }
       state.next_overlay = state.next_overlay + 1
     end
   end
