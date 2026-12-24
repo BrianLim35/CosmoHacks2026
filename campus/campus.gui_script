@@ -439,10 +439,10 @@ local function context(self)
       open_root(self, "schedule")
       changed(self)
     end,
-    story_next_semester = function()
+    story_next_semester = function(hope) -- hope: what the student hopes for next, if chosen
       if self.practice then self.ctx.practice_end(); return end
       local old = story()
-      local nxt, reason = story_sim.next_semester(old)
+      local nxt, reason = story_sim.next_semester(old, nil, type(hope) == "string" and hope or nil)
       if not nxt then toast(self, reason, true); return end
       -- the finished semester is kept
       story_sim.remember(self.data.story_history, old)

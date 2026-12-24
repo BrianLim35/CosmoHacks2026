@@ -9,6 +9,7 @@ local timetable = require "story.timetable"
 local evaluate = require "story.evaluate"
 local events = require "story.events"
 local balance = require "tests.balance"
+local aspirations = require "story.aspirations"
 
 local M = {}
 
@@ -22,7 +23,7 @@ end
 M.PEOPLE = {
   person("standard", "weekend", "campus", "none", "balance"), person("standard", "none", "campus", "none", "grades"),
   person("standard", "weekday", "campus", "none", "career"), person("standard", "none", "long", "some", "balance"),
-  person("heavy", "none", "campus", "none", "grades"), person("heavy", "weekend", "long", "none", "career"),
+  person("heavy", "none", "campus", "none", "build"), person("heavy", "weekend", "long", "none", "career"),
   person("light", "weekday", "campus", "some", "balance"), person("light", "none", "campus", "none", "career"),
 }
 
@@ -53,6 +54,25 @@ local function every(s, key, step, start, finish) for day = 1, s.days, step do s
 local fair = with(guess(1), function(s) reserve(s, evaluate.fair_reserve(s.plan.items)) end)
 local balanced = with(fair, function(s) every(s, "exercise", 2, 1080, 1140); every(s, "social", 4, 1260, 1350) end)
 M.fair = fair
+-- Books evenings for the student's hope, from the day it opens until it closes,
+-- in place of the free time Quick plan puts there.
+function M.book_hope(s, minutes)
+  local h, left = s.hope, minutes
+  local list = {}
+  for day = h.open, (h.close or h.final - 1) do list[#list + 1] = day end
+  for _, start in ipairs({ 1170, 1110, 540, 780 }) do
+    for _, day in ipairs(list) do
+      if left <= 0 then return end
+      if start == 1170 then
+        local slot = timetable.slot_at(s.plan, day, start)
+        if slot and timetable.find(s.plan, slot.item).kind == "free" then sim.plan_remove_slot(s, slot.id) end
+      end
+      local len = math.min(90, left)
+      if sim.plan_add_slot(s, "hope", day, start, start + len) then left = left - len end
+    end
+  end
+end
+local function hoping(plan, minutes) return function(s) plan(s); if s.hope then M.book_hope(s, minutes) end end end
 
 M.LIST = {
   { id = "accurate estimates", plan = fair },
@@ -79,6 +99,18 @@ M.LIST = {
   { id = "many emergencies", plan = fair, emergencies = true },
   { id = "third semester, good plan", plan = fair, semester = 3 },
   { id = "third semester, hunch", plan = balance.PLANS.quick, semester = 3 },
+  -- the prototype aspirations: how much is taken on, how much is booked ahead,
+  -- and whether free hours are used for it always, every other day, or never
+  { id = "hope: every free hour", plan = hoping(fair, 360), hope = "big" },
+  { id = "hope: big, booked 7h", plan = hoping(fair, 420), hope = "big", seek = "half" },
+  { id = "hope: big, booked 3h", plan = hoping(fair, 180), hope = "big", seek = "half" },
+  { id = "hope: big, not booked", plan = fair, hope = "big", seek = "half" },
+  { id = "hope: small, booked 3h", plan = hoping(fair, 180), hope = "small", seek = "half" },
+  { id = "hope: small, not booked", plan = fair, hope = "small", seek = "half" },
+  { id = "hope: follow only, booked 7h", plan = hoping(fair, 420), behaviour = "follow", hope = "big", seek = "never" },
+  { id = "hope: follow only, booked 3h", plan = hoping(fair, 180), behaviour = "follow", hope = "small", seek = "never" },
+  { id = "hope: follow only, no hours", plan = fair, behaviour = "follow", hope = "big", seek = "never" },
+  { id = "hope: hunch, follow, 7h", plan = hoping(balance.PLANS.quick, 420), behaviour = "follow", hope = "big", seek = "never" },
   { id = "says yes to everything", plan = fair, behaviour = "yes" },
   { id = "rests whenever free", plan = fair, behaviour = "rester" },
   { id = "skips the hardest work", plan = fair, behaviour = "dodger" },
@@ -91,7 +123,7 @@ M.LIST = {
 
 M.METRICS = { "estimation", "coverage", "adherence", "completion", "commitments", "contingency", "sustainability", "unexpected" }
 M.FIELDS = { "overall", "ontime", "missed", "missedc", "stress", "late", "rest", "unplanned", "planned", "used", "worked", "lost", "events",
-  "choices", "idle", "hours" }
+  "choices", "idle", "hours", "top", "good", "hopeh" }
 
 -- Choices the student faced: situations and boundaries, not "carry on?" after one.
 local function choices(s)
@@ -123,7 +155,7 @@ function M.play(entry, seed)
       return out
     end
   end
-  balance.run(s, entry.behaviour or "sensible")
+  balance.run(s, entry.behaviour or "sensible", entry.hope, entry.seek)
   events.eligible, sim.EVENT_CHANCE = eligible, chance
   return s
 end
@@ -132,7 +164,8 @@ function M.row(entry, seed)
   local s = M.play(entry, seed)
   local f = balance.facts(s)
   local out = { f.overall, f.on_time / math.max(1, f.tasks), f.missed, f.missed_commitments, f.peak_stress, f.late_nights, s.stats.rest_days,
-    f.unplanned, f.buffer_planned, f.buffer_used, f.worked, s.exec.lost or 0, f.events, choices(s), idle_days(s), f.worked / 60 }
+    f.unplanned, f.buffer_planned, f.buffer_used, f.worked, s.exec.lost or 0, f.events, choices(s), idle_days(s), f.worked / 60,
+    s.hope and s.hope.out == "top" and 1 or 0, s.hope and s.hope.out == "good" and 1 or 0, s.hope and aspirations.hours(s).total / 60 or 0 }
   for i, v in ipairs(out) do out[i] = string.format("%.3f", v) end
   for _, id in ipairs(M.METRICS) do out[#out + 1] = tostring(f.score(id) or "") end
   return table.concat(out, ",")

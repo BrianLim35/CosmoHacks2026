@@ -566,7 +566,7 @@ suite:test("situations are seeded, contextual, varied and often absent", functio
   local days_with, quiet, per_day_two = 0, 0, 0
   for seed = 1, 40 do
     local p = profile.default()
-    local s = assert(sim.new(p, seed, { exact_need = true }))
+    local s = assert(sim.new(p, seed, { exact_need = true, no_hope = true }))
     assert(sim.plan_autoplan(s))
     assert(sim.confirm_plan(s))
     check.equal(s.day_event, nil, "nothing on day 1")

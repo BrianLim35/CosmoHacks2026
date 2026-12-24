@@ -28,6 +28,7 @@
 --
 -- The timetable is locked: events change what happens, never the original plan.
 local clock = require "story.clock"
+local aspirations = require "story.aspirations"
 
 local M = {}
 
@@ -174,7 +175,7 @@ M.list = {
   },
   {
     id = "hackathon", kind = "optional", target = "free", weight = 2, cooldown = 10, max = 1,
-    when = function(p, state) return state.day <= state.days - 5 end,
+    when = function(p, state) return state.day <= state.days - 5 and not (state.hope and state.hope.id == "build") end,
     title = "Hackathon invitation",
     text = "Priya: \"We need one more for the hackathon. It's about eight hours over the next three days.\"",
     options = {
@@ -190,7 +191,7 @@ M.list = {
   },
   {
     id = "internship", kind = "optional", target = "free", weight = 2, cooldown = 10, max = 1,
-    when = function(p, state) return p.focus ~= "grades" and state.day <= state.days - 5 end,
+    when = function(p, state) return p.focus ~= "grades" and state.day <= state.days - 5 and not (state.hope and state.hope.id == "career") end,
     title = "Internship closing soon",
     text = "Mr Okafor: \"A summer internship you'd suit closes in four days. A good application takes about three hours.\"",
     options = {
@@ -334,7 +335,9 @@ M.list = {
 local by_id = {}
 for _, e in ipairs(M.list) do by_id[e.id] = e end
 
-function M.get(id) return by_id[id] end
+-- Also knows the decisions of an aspiration, by title only; the whole of one
+-- comes from aspirations.situation, since it depends on the semester.
+function M.get(id) return by_id[id] or aspirations.beat(id) end
 
 -- Time to spare is plenty when it is this many times the cost, and leaves this much.
 M.PLENTY, M.MARGIN = 3, 240

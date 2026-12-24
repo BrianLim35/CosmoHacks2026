@@ -98,6 +98,14 @@ function M.draw(ui, g, plan, opts)
 end
 
 -- A see-through block that follows the mouse without redrawing the screen.
+-- A thin frame around a time worth keeping in mind that is not booked.
+function M.mark(ui, g, day, start, finish)
+  local x, a, b, w = M.x(g, day), M.y(g, start), M.y(g, finish), g.w - 6
+  for _, e in ipairs({ { x, a, w, 2 }, { x, b, w, 2 }, { x - w / 2, (a + b) / 2, 2, a - b }, { x + w / 2, (a + b) / 2, 2, a - b } }) do
+    ui:box(e[1], e[2], e[3], e[4], theme.story)
+  end
+end
+
 function M.shadow(ui, g)
   local node = ui:box(g.left, g.top - 10, g.w - 4, 10, GHOST) -- the panel is drawn around everything
   gui.set_enabled(node, false)

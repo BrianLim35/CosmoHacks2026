@@ -8,6 +8,7 @@
 -- Data and pure rules only; story/sim.lua runs them on the clock.
 local clock = require "story.clock"
 local compare = require "story.compare"
+local aspirations = require "story.aspirations"
 
 local M = {}
 
@@ -86,6 +87,8 @@ M.list = {
       "Coach Lee puts you in from the start this time. You sleep like a stone." } },
 }
 
+for _, m in ipairs(aspirations.moments) do M.list[#M.list + 1] = m end
+
 local by_id = {}
 for _, m in ipairs(M.list) do by_id[m.id] = m end
 function M.get(id) return by_id[id] end
@@ -104,13 +107,20 @@ end
 -- is used up and there is nothing left to say about it.
 function M.available(state, m)
   local n, last = M.count(state, m.id)
-  if n >= m.max then return nil end
+  if m.max and n >= m.max then return nil end
+  if m.hope then
+    local open, why = aspirations.open(state, m)
+    if not open then
+      if why then return false, why end
+      return nil
+    end
+  end
   if m.after then
     local first, day = M.count(state, m.after)
     if first == 0 then return false, "After the " .. (by_id[m.after].label:gsub(" with.*", "")) end
     if day == state.day then return false, "From tomorrow" end
   end
-  if last and state.day - last < math.max(1, m.gap) then return false, "Again from day " .. (last + math.max(1, m.gap)) end
+  if last and not m.hope and state.day - last < math.max(1, m.gap) then return false, "Again from day " .. (last + math.max(1, m.gap)) end
   if m.weekend and not clock.is_weekend(state.day) then return false, "Weekends only" end
   if m.weekdays and clock.is_weekend(state.day) then return false, "Weekdays only" end
   if state.minute < m.from or state.minute + m.minutes > m.to then
@@ -136,7 +146,7 @@ end
 
 -- Records that it was done and applies what it changes. Returns the outcome.
 -- What help saves is never shown as a number: the real effort stays hidden.
-function M.complete(state, m)
+function M.complete(state, m, minutes, booked)
   local n = M.count(state, m.id)
   local task = m.needs and m.needs(state)
   if task and m.polish then task.polished = true end
@@ -146,7 +156,7 @@ function M.complete(state, m)
     task.helped = (task.helped or 0) + task.need - need
     task.need = need
   end
-  state.exec.moments[#state.exec.moments + 1] = { id = m.id, day = state.day, minute = state.minute }
+  state.exec.moments[#state.exec.moments + 1] = { id = m.id, day = state.day, minute = state.minute, minutes = minutes ~= m.minutes and minutes or nil, booked = booked }
   local text = m.texts[math.min(n + 1, #m.texts)]
   local title = task and (task.title:sub(1, 1):lower() .. task.title:sub(2)) or "work"
   return (text:gsub("{task}", function() return title end))
@@ -190,6 +200,13 @@ end
 function M.hope(state)
   local focus = state.profile.focus
   local parts
+  if state.hope then
+    local s = aspirations.status(state)
+    if not s then return { focus = focus, parts = {}, reached = false, name = aspirations.spec(state).name,
+      note = state.hope.scope == "no" and "set aside this semester" or "you decide on day " .. state.hope.open } end
+    for _, p in ipairs(s.parts) do p.have = math.min(p.have, p.want) end
+    return { focus = focus, parts = s.parts, reached = s.reached, name = s.name, note = s.result }
+  end
   if focus == "grades" then
     local on_time, total = 0, 0
     for _, t in ipairs(state.tasks) do
@@ -214,14 +231,15 @@ function M.hope(state)
   return { focus = focus, parts = parts, reached = reached }
 end
 
-local HOPE_SHORT = { grades = "good grades", career = "a career start", balance = "balance" }
-local HOPE_NAME = { grades = "good grades", career = "a career start", balance = "a balanced life" }
+local HOPE_SHORT = { grades = "good grades", career = "a career start", balance = "balance", build = "balance" }
+local HOPE_NAME = { grades = "good grades", career = "a career start", balance = "a balanced life", build = "a balanced life" }
 
 function M.hope_line(state)
   local h = M.hope(state)
   local bits = {}
-  for _, p in ipairs(h.parts) do bits[#bits + 1] = p.label .. " " .. p.have .. "/" .. p.want end
-  return "Hope for " .. HOPE_SHORT[h.focus] .. ": " .. table.concat(bits, ", ") .. (h.reached and ". Reached!" or "")
+  if h.note then return "Hope for " .. h.name .. ": " .. h.note:sub(1, 1):lower() .. h.note:sub(2) .. "." end
+  for _, p in ipairs(h.parts) do bits[#bits + 1] = p.label .. " " .. p.have .. "/" .. p.want .. (p.unit and (" " .. p.unit) or "") end
+  return "Hope for " .. (h.name or HOPE_SHORT[h.focus]) .. ": " .. table.concat(bits, ", ") .. (h.reached and ". Reached!" or "")
 end
 
 -- Up to five things worth remembering about a finished semester, best first.
@@ -229,7 +247,9 @@ function M.highlights(state)
   local out = {}
   local function add(text) if #out < 5 then out[#out + 1] = text end end
   local name, hope = state.profile.name, M.hope(state)
-  if hope.reached then add(name .. " hoped for " .. HOPE_NAME[hope.focus] .. ", and got there.") end
+  if hope.name then
+    if hope.note and state.hope.out then add(hope.note .. ".") end
+  elseif hope.reached then add(name .. " hoped for " .. HOPE_NAME[hope.focus] .. ", and got there.") end
   local on_time, total, biggest = 0, 0, nil
   for _, t in ipairs(state.tasks) do
     total = total + 1
@@ -253,4 +273,5 @@ function M.highlights(state)
   return out
 end
 
+aspirations.campus = M
 return M

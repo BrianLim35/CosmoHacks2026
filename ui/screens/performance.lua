@@ -10,6 +10,8 @@ local compare = require "story.compare"
 local calendar = require "ui.calendar"
 local moments = require "story.moments"
 local charts = require "ui.charts"
+local aspirations = require "story.aspirations"
+local profile = require "story.profile"
 
 local M = {}
 
@@ -126,9 +128,9 @@ local function tabs(ui, ctx, args)
 end
 
 -- The way on, in the same place on every page.
-local function onward(ui, ctx)
+local function onward(ui, ctx, args)
   layout.row(ui, layout.BOTTOM - 6, 38, { { label = ctx.practice() and "End practice" or "Plan the next semester", id = "perf:next", style = "story",
-    run = ctx.story_next_semester } }, { left = layout.RIGHT - 340, width = 340 })
+    run = function() ctx.story_next_semester(args.hope) end } }, { left = layout.RIGHT - 340, width = 340 })
 end
 
 -- How far down a page may go, and whether this much text still fits.
@@ -298,22 +300,45 @@ local function memories(ui, ctx, story)
   local best = moments.highlights(story)
   if #best == 0 then best = { "A hard semester. The next one starts with everything this one taught you." } end
   for _, line in ipairs(best) do y = say(ui, y, "- " .. line, "body") end
-  y = say(ui, y - 4, moments.hope_line(story), "body", theme.story)
-  if not moments.hope(story).reached then
-    say(ui, y, "Next semester brings different assignments, and another chance at this hope.", "small")
+  local r = aspirations.reflect(story)
+  if not r then
+    y = say(ui, y - 4, moments.hope_line(story), "body", theme.story)
+    if not moments.hope(story).reached then
+      say(ui, y, "Next semester brings different assignments, and another chance at this hope.", "small")
+    end
+    return
   end
+  y = y - 8
+  y = y - layout.label(ui, y, "What " .. story.profile.name .. " hoped for: " .. aspirations.spec(story).name, { font = "head", color = theme.story }) - 4
+  y = say(ui, y, r.title .. ".", "body", r.out == "top" and theme.green or nil)
+  for _, line in ipairs(r.lines) do y = say(ui, y, line, "body") end
 end
 
-local function look_back(ui, ctx, story)
+local function look_back(ui, ctx, story, args)
   local y = layout.TOP
   y = y - layout.label(ui, y, "Day by day", { font = "head", color = theme.story }) - 4
-  y = charts.days(ui, y, 110, story) - 12
+  y = charts.days(ui, y, 90, story) - 12
+  if not ctx.practice() and story.hope then
+    y = y - layout.label(ui, y, "Next semester, hope for:", { color = theme.story }) - 6
+    local entries = {}
+    for _, f in ipairs(profile.fields) do
+      if f.id == "focus" then
+        for _, o in ipairs(f.options) do
+          entries[#entries + 1] = { label = aspirations.list[o.id].short, id = "hope:" .. o.id, run = function() args.hope = o.id; ctx.render() end,
+            style = (args.hope or story.profile.focus) == o.id and "selected" or "secondary" }
+        end
+      end
+    end
+    layout.row(ui, y - 16, 32, { entries[1], entries[2] }, { font = "small", gap = 6 })
+    layout.row(ui, y - 54, 32, { entries[3], entries[4] }, { font = "small", gap = 6 })
+    y = y - 84
+  end
   if not ctx.practice() and y > layout.BOTTOM + 90 then history(ui, ctx, y) end
 end
 
 local function moments_view(ui, ctx, story, args)
   layout.column(layout.LEFT, 640, memories, ui, ctx, story)
-  layout.column(layout.LEFT + 680, layout.WIDTH - 680, look_back, ui, ctx, story)
+  layout.column(layout.LEFT + 680, layout.WIDTH - 680, look_back, ui, ctx, story, args)
 end
 
 local function lesson_list(ui, ctx, story)
@@ -380,7 +405,7 @@ function M.build(ui, ctx, args)
   tabs(ui, ctx, args)
   layout.wide(ctx.practice(), function()
     VIEWS[args.view](ui, ctx, story, args)
-    onward(ui, ctx)
+    onward(ui, ctx, args)
   end)
 end
 

@@ -11,6 +11,7 @@ local tips = require "ui.tips"
 local calendar = require "ui.calendar"
 local grid = require "ui.grid"
 local examples = require "story.examples"
+local aspirations = require "story.aspirations"
 
 local M = {}
 
@@ -111,6 +112,27 @@ local function guess_list(ui, ctx, story, args, tasks)
     ui:text(layout.RIGHT - 12, y - tall / 2, args.looked[item.key] and clock.hm(item.estimate) or "?", { pivot = gui.PIVOT_E })
     y = y - tall
   end
+  local hope = aspirations.preview(story)
+  if hope and y - 74 > layout.BOTTOM - 20 then
+    y = y - 10
+    y = y - layout.label(ui, y, "And what " .. story.profile.name .. " hopes for", { color = theme.story }) - 6
+    ui:button(layout.X, y - 21, layout.WIDTH, 42, aspirations.spec(story).short, function() args.sel = "hope"; ctx.render() end,
+      { id = "est:hope", style = args.sel == "hope" and "selected" or "secondary", name = "Hope: " .. hope.title })
+  end
+end
+
+-- What the student hopes for: the dates and the hours, so they can be planned
+-- around. Nothing to guess here, and nothing that must be done.
+local function hope_detail(ui, ctx, story)
+  local hope, y = aspirations.preview(story), layout.TOP
+  y = y - layout.label(ui, y, story.profile.name .. " hopes for " .. hope.title, { font = "head" }) - 8
+  if story.previous and story.previous.hoped then
+    y = y - layout.label(ui, y, "Last semester: " .. story.previous.hoped .. ".", { color = theme.green }) - 8
+  end
+  for _, line in ipairs(hope.lines) do y = y - layout.label(ui, y, line, {}) - 8 end
+  y = y - layout.label(ui, y, hope.hours .. ".", {}) - 14
+  y = y - layout.label(ui, y, "It is not part of the score, and it wants the same hours as everything else. Book time for \"" ..
+    aspirations.spec(story).book .. "\" in the next step, or see during the semester what is left over.", { color = theme.story }) - 8
 end
 
 local function guess_detail(ui, ctx, story, args, item, onward)
@@ -187,7 +209,8 @@ local function estimates_step(ui, ctx, story, args)
     ctx.render()
   end
   layout.column(layout.LEFT, 370, guess_list, ui, ctx, story, args, tasks)
-  layout.column(layout.LEFT + 410, layout.WIDTH - 410, guess_detail, ui, ctx, story, args, timetable.find(story.plan, args.sel), onward)
+  if args.sel == "hope" then layout.column(layout.LEFT + 410, layout.WIDTH - 410, hope_detail, ui, ctx, story)
+  else layout.column(layout.LEFT + 410, layout.WIDTH - 410, guess_detail, ui, ctx, story, args, timetable.find(story.plan, args.sel), onward) end
   layout.row(ui, layout.BOTTOM - 6, 38, {
     unseen and { label = "Next guess: " .. unseen.title, id = "plan:next_task", style = "story", run = onward } or
     { label = "Next: book the time", id = "plan:to_timetable", style = "story", run = onward },
@@ -282,7 +305,7 @@ local function work_list(ui, ctx, story, args, items)
           ui:box(layout.X - w / 2 + w * full / 2, middle - tall / 2 + 5, w * full, 3, full >= 1 and theme.green or theme.blue)
         end
       else
-        ui:text(layout.LEFT + 42, middle - 7, booked > 0 and (clock.hm(booked) .. " booked") or "none booked", { pivot = gui.PIVOT_W, font = "small", color = muted })
+        ui:text(layout.LEFT + 42, middle - 7, (booked > 0 and (clock.hm(booked) .. " booked") or "none booked") .. (item.opens and item.kind == "optional" and (", days " .. item.opens .. " to " .. (story.hope.close or story.hope.final)) or ""), { pivot = gui.PIVOT_W, font = "small", color = muted })
       end
     end
     y = y - tall
@@ -362,6 +385,9 @@ local function timetable_step(ui, ctx, story, args)
   local g = grid.new(left, layout.TOP + 10, width, layout.TOP + 10 - (strip + 68), days)
   local ghost = not picked and { day = args.day, start = args.start, finish = math.min(clock.MIDNIGHT, args.start + args.dur) } or nil
   grid.draw(ui, g, plan, { day = args.day, ghost = ghost, selected = args.selected })
+  if story.hope and story.hope.id ~= "career" and story.hope.id ~= "balance" then
+    grid.mark(ui, g, story.hope.final, story.hope.at, story.hope.at + story.hope.len)
+  end
   local shadow = grid.shadow(ui, g)
 
   -- one line that says what a click, or a key, would do

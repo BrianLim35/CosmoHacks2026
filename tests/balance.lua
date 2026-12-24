@@ -9,6 +9,8 @@ local clock = require "story.clock"
 local timetable = require "story.timetable"
 local content = require "story.content"
 local evaluate = require "story.evaluate"
+local moments = require "story.moments"
+local aspirations = require "story.aspirations"
 
 local M = {}
 
@@ -90,7 +92,16 @@ local function best_event_option(info)
 end
 
 local function event_option(state, info, style)
-  local ev = require("story.events").get(state.decision.event)
+  local ev = sim.situation(state, state.decision.event)
+  if ev.hope then
+    -- style.hope: "big", "small", or nothing to leave it alone this semester
+    local first, last
+    for _, o in ipairs(info.options) do
+      if not o.disabled then first, last = first or o, o end
+      if o.id == style.hope and not o.disabled then return o.id end
+    end
+    return (style.hope and first or last).id
+  end
   local options = {}
   for i, o in ipairs(info.options) do options[i] = { id = o.id, disabled = o.disabled, q = sim.judge and (sim.judge(state, ev, ev.options[i])) or ev.options[i].q } end
   if style.accept_all and not info.unavoidable then
@@ -195,6 +206,17 @@ local function step(state, style, memo)
       if res then return true end
     end
   end
+  -- free hours go to what the student hopes for, where it is on offer
+  -- (style.seek: always, every other day, or only when it is booked)
+  local seek = style.seek or "always"
+  if idle and style.hope and state.hope and state.minute < 1320 and (seek == "always" or (seek == "half" and state.day % 2 == 0)) then
+    local free = sim.free_until(state)
+    for _, m in ipairs(moments.list) do
+      if aspirations.counts(state, m.id) and moments.available(state, m) and state.minute + m.minutes <= free then
+        if sim.rest(state, m.id, m.place) then return true end
+      end
+    end
+  end
   -- a plan-follower spends contingency blocks on the work that is furthest behind
   if style.reserve and v.objective == "Contingency time" and memo.tried ~= key then
     local t = urgent(state, 99, style.avoid, style.only_short)
@@ -223,8 +245,9 @@ M.PROFILES = {
 }
 
 -- Plays a locked semester to its end.
-function M.run(s, behaviour)
-  local style, memo = M.BEHAVIOURS[behaviour], {}
+function M.run(s, behaviour, hope, seek)
+  local style, memo = { hope = hope, seek = seek }, {}
+  for k, v in pairs(M.BEHAVIOURS[behaviour]) do style[k] = v end
   for _ = 1, 20000 do
     if not step(s, style, memo) then return s end
   end
