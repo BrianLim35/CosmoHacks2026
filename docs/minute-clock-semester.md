@@ -2,7 +2,7 @@
 
 This replaces the earlier hour-based story mode, Surprise Week, the Rehearsal
 selector and the personal-planner entry points. There is now one route: the
-Atlas Board / Activities tab starts a fictional student, **Schedule** plans the
+Atlas Board / Activities tab starts your semester, **Schedule** plans the
 whole semester, locking it starts execution, **Activities** runs it, and
 **Performance** shows how the original plan held up.
 
@@ -10,7 +10,7 @@ Everything is fiction. Nothing measures the player's real life or mental health.
 
 ## Journey
 
-1. **Create a student** (Activities or the Atlas Board). Profile fields: course
+1. **About you** (Activities or the Atlas Board). Profile fields: course
    load, part-time job, commute, family duties, goal. The setup screen lists the
    concrete effects (fixed lectures, shifts, pickups, commute blocks).
 2. **Plan the semester** (Schedule, three steps).
@@ -144,7 +144,7 @@ deleted from the interface.
 
 ## Manual playtest checklist (Guo Hao and Brian)
 
-1. Fresh browser profile: Activities -> Create a student -> Plan the semester.
+1. Fresh browser profile: Activities -> Start my semester -> Plan my semester.
 2. Estimates: adjust one; read the clue and the five students' times.
 3. Timetable: add a block, try an overlap, try a block past 24:00 (refused), use
    *Weekly*, remove a block, use *Quick plan*.
