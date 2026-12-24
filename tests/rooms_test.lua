@@ -71,4 +71,26 @@ suite:test("work that turned up and work that is late are outstanding whole, and
   check.equal(essay(s).carried, 0)
 end)
 
+suite:test("early at the lecture hall: go in, wait, and the clock is at the end of the lecture", function()
+  local p = profile.default(); p.job = "none"
+  local s = assert(sim.new(p, 5, { exact_need = true, no_events = true }))
+  sim.plan_clear(s)
+  assert(sim.confirm_plan(s))
+  local w = sim.waiting_for(s, "lecture")
+  check.truthy(w and w.start > s.minute, "the first thing on day 1 is a class")
+  check.equal(sim.waiting_for(s, "library"), nil)
+  check.equal(sim.attend_next(s, "library"), nil)
+  local res = assert(sim.attend_next(s, "lecture"))
+  check.equal(res.reason, "scheduled_end"); check.equal(s.minute, w.finish); check.equal(res.waited, w.start - t(7))
+end)
+
+suite:test("study booked before the class comes first: no waiting past it", function()
+  local p = profile.default(); p.job = "none"
+  local s = assert(sim.new(p, 5, { exact_need = true, no_events = true, all_open = true }))
+  sim.plan_clear(s)
+  assert(sim.plan_add_slot(s, "essay", 1, t(8), t(9)))
+  assert(sim.confirm_plan(s))
+  check.equal(sim.waiting_for(s, "lecture"), nil)
+end)
+
 return suite:run()

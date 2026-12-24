@@ -173,6 +173,16 @@ local function hardest(r)
 end
 
 -- Overview, on the left: the score, what to work on, what went well.
+-- How far unfinished work piled up, and when.
+local function carried_line(story)
+  local most, on = 0, nil
+  for day = 1, story.days do
+    local d = story.exec.settled[day]
+    if d and (d.carried or 0) > most then most, on = d.carried, day end
+  end
+  if on then return "Unfinished work piled up to " .. clock.hm(most) .. " after day " .. on .. ".", most end
+end
+
 local function finding(ui, ctx, story)
   local r, y = story.result, layout.TOP
   local before = story.previous and story.previous.overall
@@ -195,6 +205,8 @@ local function finding(ui, ctx, story)
   -- keeping to a timetable that left the work undone is nothing to be praised for
   for _, m in ipairs(r.metrics) do if m.score and m.score >= 60 and (finished or m.id ~= "adherence") and (not best or m.score > best.score) then best = m end end
   if best then y = say(ui, y, "Strongest: " .. best.label:sub(1, 1):lower() .. best.label:sub(2) .. " (" .. best.score .. ").", "body", theme.green, 8) end
+  local over, most = carried_line(story)
+  if over and most >= 120 then y = say(ui, y, over, "small", theme.red) end
   if r.put_right then y = say(ui, y, "Better than last time: " .. table.concat(r.put_right, "; ") .. ".", "small", theme.green) end
   local since, how = compare.headline(story.previous and story.previous.measures, compare.measures(story))
   if since and not r.put_right then y = say(ui, y, since, "small", how == "better" and theme.green or theme.story) end
@@ -284,9 +296,8 @@ local function two_timetables(ui, ctx, story)
   y = calendar.legend(ui, y, true) - 2
   y = say(ui, y, "A column is a day, from 07:00 down to midnight. Contingency used " ..
     clock.hm(r.pools.buffer_used) .. " of " .. clock.hm(r.pools.buffer_planned) .. ".", "small", theme.muted)
-  local most, on = 0, nil
-  for day = 1, story.days do local d = story.exec.settled[day]; if d and (d.carried or 0) > most then most, on = d.carried, day end end
-  if on then say(ui, y, "Work carried over was highest after day " .. on .. ": " .. clock.hm(most) .. ".", "small", theme.muted) end
+  local line = carried_line(story)
+  if line then say(ui, y, line, "small", theme.muted) end
 end
 
 local function guess_bars(ui, ctx, story)
