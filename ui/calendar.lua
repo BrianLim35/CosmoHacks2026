@@ -11,17 +11,20 @@ local M = {}
 local FROM, TO = clock.WAKE, clock.MIDNIGHT
 
 local TASKS = {
-  vmath.vector4(0.30, 0.50, 0.85, 1), vmath.vector4(0.60, 0.40, 0.78, 1), vmath.vector4(0.16, 0.58, 0.58, 1),
-  vmath.vector4(0.84, 0.42, 0.38, 1), vmath.vector4(0.52, 0.56, 0.20, 1), vmath.vector4(0.76, 0.40, 0.62, 1),
+  -- each dark enough for white letters (4.5 to 1)
+  vmath.vector4(0.27, 0.45, 0.76, 1), vmath.vector4(0.56, 0.37, 0.73, 1), vmath.vector4(0.13, 0.50, 0.50, 1),
+  vmath.vector4(0.71, 0.35, 0.32, 1), vmath.vector4(0.44, 0.47, 0.17, 1), vmath.vector4(0.67, 0.35, 0.54, 1),
 }
 local KIND = {
-  fixed = vmath.vector4(0.46, 0.52, 0.58, 1), buffer = vmath.vector4(0.97, 0.76, 0.36, 1),
-  free = vmath.vector4(0.62, 0.82, 0.62, 1), optional = vmath.vector4(0.36, 0.70, 0.46, 1),
+  fixed = vmath.vector4(0.40, 0.46, 0.52, 1), buffer = vmath.vector4(0.97, 0.76, 0.36, 1),
+  free = vmath.vector4(0.62, 0.82, 0.62, 1), optional = vmath.vector4(0.38, 0.74, 0.49, 1),
 }
 local PAPER = vmath.vector4(1, 1, 1, 0.75)
 local SURPRISE = vmath.vector4(0.93, 0.50, 0.20, 1)
 local EXTRA = vmath.vector4(0.20, 0.30, 0.55, 1) -- work that turned up after the plan was locked
 local CHOSEN = vmath.vector4(1.0, 0.91, 0.70, 1)
+
+M.ADDED = EXTRA
 
 function M.color(plan, key)
   local n = 0
@@ -115,7 +118,7 @@ end
 function M.legend(ui, y, lived)
   local x = layout.LEFT
   local entries = { { KIND.fixed, "Fixed" }, { TASKS, "Work" }, { KIND.buffer, "Contingency" }, { KIND.free, "Free" }, { theme.red, "Due" } }
-  if lived then table.insert(entries, 5, { SURPRISE, "Surprise" }) end
+  if lived then table.insert(entries, 5, { SURPRISE, "Surprise" }); table.insert(entries, 6, { EXTRA, "Added" }) end
   for _, e in ipairs(entries) do
     if e[1] == TASKS then for i = 1, 3 do ui:box(x - 1 + i * 4, y - 9, 4, 10, TASKS[i]) end -- a colour for each piece of work
     else ui:box(x + 5, y - 9, 10, 10, e[1]) end

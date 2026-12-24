@@ -1197,7 +1197,7 @@ end)
 suite:test("unplanned time stops at the next reserved block, never using it silently", function()
   local s = overrun_day({ { "buffer", t(16), t(16, 30) } })
   assert(sim.work(s, "essay"))
-  check.equal(sim.decision_info(s).options[1].label, "Go on in unplanned time until 16:00 (1 h 30 min)")
+  check.equal(sim.decision_info(s).options[1].label, "Go on in unplanned time, to 16:00 at the latest")
   assert(sim.decide(s, "go"))
   check.equal(s.minute, t(16))
   check.equal(sim.decision_info(s).title, "Contingency ahead")
@@ -2090,6 +2090,24 @@ suite:test("a new commitment says when its hour is already promised", function()
     if o.consequence:find("at the same time as your Interview call", 1, true) then said = said + 1 end
   end
   check.equal(said, 2, "the whole shift and the short one")
+end)
+
+suite:test("a semester without a big miss still names the widest guess", function()
+  local found = false
+  for seed = 1, 40 do
+    local s = assert(sim.new(profile.default(), seed, { no_events = true }))
+    for _, item in ipairs(s.plan.items) do
+      if item.kind == "task" then sim.plan_set_estimate(s, item.key, s.need[item.key] - 45) end
+    end
+    sim.plan_autoplan(s)
+    assert(sim.confirm_plan(s))
+    local r = require("tests.balance").run(s, "sensible").result
+    if #r.lesson_ids == 0 then
+      found = true
+      check.contains(r.lessons[1], "The widest guess was")
+    end
+  end
+  check.truthy(found, "some semester had no lesson")
 end)
 
 return suite:run()

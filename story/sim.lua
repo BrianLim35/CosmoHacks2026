@@ -921,7 +921,7 @@ end
 local function task_facts(state, task, at)
   local estimate = original_estimate(state, task.key) or task.estimate
   local scheduled = timetable.scheduled(state.baseline, task.key)
-  local line = task.title .. ": " .. clock.hm(task.done) .. " worked so far. You estimated " .. clock.hm(estimate) ..
+  local line = task.title .. ": " .. clock.hm(task.done) .. " worked so far. " .. (task.unplanned and "It was said to take about " or "You estimated ") .. clock.hm(estimate) ..
     (scheduled > 0 and (" and scheduled " .. clock.hm(scheduled) .. ".") or " and scheduled no time for it.")
   local s = next_session(state, task.key, at)
   local later
@@ -1115,14 +1115,14 @@ function M.decision_info(state)
     local facts, later = task_facts(state, task, d.at)
     if d.reason == "estimate" then
       return { kind = "check", reason = "estimate", title = "Past your estimate",
-        text = "You have now worked as long as you estimated for " .. task.title .. ", and it is not finished. " .. facts ..
+        text = "You have now worked as long as " .. (task.unplanned and "expected on " or "you estimated for ") .. task.title .. ", and it is not finished. " .. facts ..
           " " .. later,
         options = { { id = "go", label = "Keep working on it", note = "You decide again at the next boundary." },
           { id = "stop", label = "Stop here", note = STOP_NOTE } } }
     end
     if d.reason == "estimate_break" then
       return { kind = "check", reason = "estimate_break", title = "Past your estimate, and time for a break",
-        text = "You have worked as long as you estimated for " .. task.title .. ", and " .. clock.hm(stretch(state)) ..
+        text = "You have worked as long as " .. (task.unplanned and "expected on " or "you estimated for ") .. task.title .. ", and " .. clock.hm(stretch(state)) ..
           " without a real pause. " .. facts .. " " .. later,
         options = {
           { id = "rest", label = "Take a " .. M.BREAK_MINUTES .. "-minute break", note = "Lowers stress. Afterwards, pick the work up again from Activities if you choose." },
@@ -1150,7 +1150,7 @@ function M.decision_info(state)
   elseif n.kind == "task" or n.kind == "optional" then
     go_label, go_cost = "Give up " .. n.title .. " (" .. clock.fmt(n.start) .. "-" .. clock.fmt(n.finish) .. ")", "sacrifice"
   else
-    go_label, go_cost = "Go on in unplanned time until " .. clock.fmt(n.finish) .. " (" .. clock.hm(n.finish - d.at) .. ")", "unplanned time"
+    go_label, go_cost = "Go on in unplanned time, to " .. clock.fmt(n.finish) .. (d.type == "work" and " at the latest" or ""), "unplanned time"
   end
   local title, intro
   local borrowed = d.from == "buffer" or d.from == "free" or d.from == "displaced"

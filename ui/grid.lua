@@ -14,7 +14,6 @@ local PAPER, WEEKEND = vmath.vector4(1, 1, 1, 0.80), vmath.vector4(0.93, 0.93, 0
 local CHOSEN = vmath.vector4(1.0, 0.93, 0.75, 1)
 local LINE = vmath.vector4(0.09, 0.18, 0.29, 0.13)
 local GHOST = vmath.vector4(0.55, 0.30, 0.70, 0.35)
-local WHITE = theme.white
 M.SNAP = 30 -- minutes the mouse and the arrow keys move by
 
 -- Where everything is: `left`, `top`, `width` and `height` of the whole grid.
@@ -51,7 +50,7 @@ local function block(ui, g, day, start, finish, color, sign)
   local a, b = M.y(g, math.max(FROM, start)), M.y(g, math.min(TO, finish))
   if a - b < 1 then return end
   local node = ui:card(M.x(g, day), (a + b) / 2, g.w - 6, math.max(3, a - b - 1), color)
-  if sign and a - b >= 15 then ui:text(M.x(g, day), (a + b) / 2, sign, { font = "small", color = WHITE }) end
+  if sign and a - b >= 15 then ui:text(M.x(g, day), (a + b) / 2, sign, { font = "small", color = theme.on(color) }) end
   return node
 end
 
@@ -91,6 +90,13 @@ function M.draw(ui, g, plan, opts)
       if opts.dim and s.id == opts.dim then color = vmath.vector4(color.x, color.y, color.z, 0.35) end
       block(ui, g, s.day, s.start, s.finish, color, signs[s.item])
       if s.id == opts.selected then outline(ui, g, s.day, s.start, s.finish, theme.ink) end
+    end
+  end
+  -- promised after the plan was locked: on top of it, and marked as added
+  for _, o in ipairs(opts.added or {}) do
+    if o.day <= g.days then
+      block(ui, g, o.day, o.start, o.finish, calendar.ADDED, "+")
+      outline(ui, g, o.day, o.start, o.finish, theme.amber)
     end
   end
   if opts.ghost then outline(ui, g, opts.ghost.day, opts.ghost.start, opts.ghost.finish, theme.story) end
