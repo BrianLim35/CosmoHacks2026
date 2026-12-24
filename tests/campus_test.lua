@@ -468,4 +468,21 @@ suite:test("a visit shows the front of the building, not its roof", function()
   end
 end)
 
+suite:test("scenery is drawn before the ground it covers", function()
+  local g = require "campus.geometry"
+  local a, b = g.builder(), g.builder()
+  g.flat(a, 0, 0, 1, 1, 2, { 1, 1, 1, 1 })
+  g.flat(b, 0, 0, 1, 1, 0, { 0, 0, 0, 1 })
+  local n = a.count
+  g.append(a, b)
+  assert(a.count == n + b.count and #a.positions == a.count * 3 and #a.colors == a.count * 4)
+  assert(a.positions[2] == 2 and a.positions[n * 3 + 2] == 0 and a.colors[n * 4 + 1] == b.colors[1])
+  -- the sea and lawns end the list; roofs and walls come first
+  local mesh = campus_mesh.build({})
+  local top_first, top_last = -99, -99
+  for v = 1, 3000 do top_first = math.max(top_first, mesh.positions[v * 3 - 1]) end
+  for v = mesh.count - 300, mesh.count do top_last = math.max(top_last, mesh.positions[v * 3 - 1]) end
+  assert(top_first > 2 and top_last < 1, top_first .. " " .. top_last)
+end)
+
 return suite:run()
