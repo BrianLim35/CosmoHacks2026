@@ -933,6 +933,8 @@ end
 function M.build(progress)
   progress = progress or {}
   local levels = progress.levels or {}
+  -- The ground is made first but drawn last: what stands on it already covers
+  -- much of it, and covered pixels are not shaded.
   local b = g.builder()
   local bounds = locations.BOUNDS
   local margin = 4
@@ -957,6 +959,8 @@ function M.build(progress)
   end
 
   for _, place in ipairs(locations.list) do building_shadow(b, place) end
+  local floor = b
+  b = g.builder()
   for _, place in ipairs(locations.list) do
     local level = math.max(0, math.min(3, levels[place.id] or 0))
     -- the same place with its walls in their material and stone to trim them
@@ -979,6 +983,7 @@ function M.build(progress)
   for _, p in ipairs(locations.props) do PROPS[p.kind](b, p) end
   for i, l in ipairs(locations.lamps) do lamp(b, l[1], l[2], i <= (progress.lamps_lit or 0)) end
   garden(b, progress.garden or 0)
+  g.append(b, floor)
   return b
 end
 
