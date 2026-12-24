@@ -193,6 +193,11 @@ function M.build(ui, ctx, args)
   if pace < 100 and act.id ~= "sleep" then
     y = y - layout.label(ui, y, "Tired: work goes " .. (100 - pace) .. "% slower. " .. (#why > 1 and why[1] == "stretch" and "Half an hour's break helps with part of that." or TIRED[why[1]]), { font = "small", color = theme.red }) - 2
   end
+  local todo = sim.todo(story)
+  if todo.carried > 0 then
+    y = y - layout.label(ui, y, "Carried over: " .. clock.hm(todo.carried) .. (todo.today > 0 and (", on top of " .. clock.hm(todo.today) .. " booked today.") or ". It piles up until you do it."),
+      { font = "small", color = theme.red }) - 2
+  end
   if view.next_commitment then
     local n = view.next_commitment
     local inside = n.start <= story.minute
