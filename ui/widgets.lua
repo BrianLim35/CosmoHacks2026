@@ -100,7 +100,7 @@ function M:button(x, y, w, h, label, fn, opts)
   local font = opts.font or "body"
   -- opts.name: what it is called when its words are drawn separately
   if label ~= "" then self:text(x, y + (opts.hint and 7 or 0), M.fit(label, w - 12, font), { font = font, color = ink }) end
-  if opts.hint then self:text(x, y - 11, M.fit(opts.hint, w - 10, "small"), { font = "small", color = ink }) end
+  if opts.hint then self:text(x, y - 11, M.fit(opts.hint, w - 10, "small"), { font = "small", color = enabled and opts.hint_color or ink }) end
   if enabled then
     self.items[#self.items + 1] = { id = opts.id or label, kind = "button", node = node, fn = fn, x = x, y = y, w = w, h = h, fill = fill, label = opts.name or label,
       primary = opts.style == "story" }

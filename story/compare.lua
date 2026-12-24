@@ -32,31 +32,95 @@ function M.measures(state)
 end
 
 local function pct(v) return v .. "%" end
-local function hours(v) return string.format("%.1f h", v / 60) end
 local function plain(v) return tostring(v) end
 
--- key, label, how to print it, smallest change worth naming, +1 when more is better
+-- Study outside the timetable as a share of the work there was: semesters
+-- differ in how much work they hold, so hours alone would compare the wrong thing.
+local function outside(m)
+  return type(m.unplanned) == "number" and type(m.needed) == "number" and m.needed > 0 and math.floor(100 * m.unplanned / m.needed + 0.5) or nil
+end
+local function read(m, id)
+  if id == "outside" then return outside(m) end
+  return type(m[id]) == "number" and m[id] or nil
+end
+
+-- key, label, how to print it, smallest change worth naming, +1 when more is
+-- better. The overall score is not among them: it depends on the assignments.
 local ROWS = {
-  { "error", "Estimates off by", pct, 3, -1 },
+  { "error", "Guesses off by", pct, 3, -1 },
   { "followed", "Followed the plan", plain, 5, 1 },
-  { "unplanned", "Unplanned study", hours, 60, -1 },
+  { "outside", "Unplanned study", pct, 5, -1 },
   { "late", "Late or unfinished", plain, 1, -1 },
   { "stress", "Highest stress", plain, 0.5, -1 },
-  { "overall", "Overall score", plain, 3, 1 },
 }
 
 -- Rows of { label, before, now, verdict } for the measures both semesters have.
 function M.rows(before, now)
   local out = {}
   for _, r in ipairs(ROWS) do
-    local a, b = before[r[1]], now[r[1]]
-    if type(a) == "number" and type(b) == "number" then
+    local a, b = read(before, r[1]), read(now, r[1])
+    if a and b then
       local verdict = "similar"
       if math.abs(b - a) >= r[4] then verdict = (b - a) * r[5] > 0 and "better" or "worse" end
       out[#out + 1] = { id = r[1], label = r[2], before = r[3](a), now = r[3](b), verdict = verdict }
     end
   end
   return out
+end
+
+-- One of those measures in print, or nil when that semester does not have it.
+function M.show(id, measures)
+  for _, r in ipairs(ROWS) do
+    if r[1] == id then
+      local v = read(measures, id)
+      return v and r[3](v)
+    end
+  end
+end
+
+-- The finished semesters that have figures, oldest first: { semester, measures }.
+function M.finished(history)
+  local out = {}
+  for i, h in ipairs(history or {}) do
+    if type(h) == "table" and type(h.measures) == "table" and type(h.measures.error) == "number" then out[#out + 1] = { semester = i, measures = h.measures } end
+  end
+  return out
+end
+
+-- How much work the semester before had against this one, as words to put after
+-- its score, so two scores are not read as better and worse by themselves.
+function M.workload(before, now)
+  if type(before) ~= "table" or type(before.needed) ~= "number" or type(now.needed) ~= "number" or before.needed <= 0 then return "" end
+  local ratio = now.needed / before.needed
+  if ratio > 1.12 then return ", with less work to do" end
+  if ratio < 0.88 then return ", with more work to do" end
+  return ", with about as much work"
+end
+
+-- What several semesters in a row have in common, in one sentence, or nil.
+-- list: measures, oldest first. A habit is worth more than a single result.
+function M.pattern(list)
+  local n = #list
+  if n < 2 then return nil end
+  local function lean(m)
+    if type(m.guessed) ~= "number" or type(m.needed) ~= "number" or m.guessed <= 0 or m.needed <= 0 then return 0 end
+    local r = m.needed / m.guessed
+    return r >= 1.1 and 1 or (r <= 1 / 1.1 and -1 or 0)
+  end
+  local way, run = lean(list[n]), 1
+  while run < n and lean(list[n - run]) == way do run = run + 1 end
+  local function errors(fits)
+    for i = 2, n do if not (type(list[i].error) == "number" and type(list[i - 1].error) == "number" and fits(list[i - 1].error, list[i].error)) then return false end end
+    return true
+  end
+  local closer = errors(function(a, b) return a - b >= 3 end)
+  if way ~= 0 and run >= 2 then
+    return (run == 2 and "Twice" or "Three times") .. " in a row your guesses were too " .. (way > 0 and "low" or "high") ..
+      (closer and ", but closer each time." or ". That is a habit you can plan for.")
+  end
+  if closer and n >= 3 then return "Your guesses got closer every semester." end
+  if n >= 3 and errors(function(_, b) return b <= 15 end) and (list[1].error or 99) <= 15 then return "Three semesters of close guesses. That is skill, not luck." end
+  return nil
 end
 
 -- The player's own guesses, semester by semester: the last `most` that were

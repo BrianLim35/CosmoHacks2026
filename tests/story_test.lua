@@ -2145,4 +2145,51 @@ suite:test("the notebook adds up the player's own guesses and leaves out what ha
   check.truthy(now and now[1].guessed > 300 and now[1].needed > 300, "a finished semester is in it")
 end)
 
+suite:test("what is said about an open task comes from the player's own plan", function()
+  local words = require "ui.story_text"
+  local s = assert(sim.new(profile.default(), 9, { no_events = true }))
+  sim.plan_set_estimate(s, "essay", 300)
+  sim.plan_autoplan(s)
+  assert(sim.confirm_plan(s))
+  local t = sim.find_task(s, "essay")
+  local o = sim.outlook(s, t)
+  check.equal(o.left, 300)
+  check.equal(o.booked, 300)
+  local said, short = words.outlook(s, t)
+  check.contains(said, "due day 6. 5 h to go, 5 h booked")
+  check.falsy(short)
+  local hidden = t.need
+  t.need = hidden + 600
+  check.equal(words.outlook(s, t), said, "the hidden effort changes nothing")
+  t.need, t.done = hidden, 320
+  said, short = words.outlook(s, t)
+  check.contains(said, "Past your guess")
+  check.truthy(short)
+  s.day, t.done = 6, 60
+  said, short = words.outlook(s, t)
+  check.contains(said, "due today")
+  check.contains(said, "none booked")
+  check.truthy(short)
+end)
+
+suite:test("semesters are compared by share of the work, never by raw score", function()
+  local compare = require "story.compare"
+  local before = { overall = 80, error = 40, unplanned = 300, needed = 600, guessed = 420, followed = 60, late = 1, stress = 4 }
+  local now = { overall = 60, error = 20, unplanned = 300, needed = 1500, guessed = 1200, followed = 62, late = 1, stress = 4 }
+  local seen = {}
+  for _, r in ipairs(compare.rows(before, now)) do seen[r.id] = r.verdict end
+  check.equal(seen.overall, nil)
+  check.equal(seen.outside, "better", "the same hours are a smaller share of more work")
+  check.equal(seen.error, "better")
+  check.contains(compare.workload(before, now), "less work")
+  check.contains(compare.workload(now, before), "more work")
+  check.equal(compare.workload({}, now), "")
+  check.contains(compare.pattern({ before, now }), "Twice in a row your guesses were too low, but closer")
+  check.equal(compare.pattern({ now }), nil)
+  local close = { error = 10, guessed = 1000, needed = 1020 }
+  check.contains(compare.pattern({ close, close, close }), "skill")
+  check.equal(compare.pattern({ {}, {} }), nil, "old saves without figures")
+  check.equal(#compare.finished({ { overall = 3 }, { unfinished = true }, { measures = now } }), 1)
+end)
+
 return suite:run()
