@@ -59,7 +59,7 @@ There is no account, backend, analytics or external API call.
 
 **Momen:** An optional companion could let a player edit and save their plan, but that would add account and privacy complexity. No Momen page is claimed. The in-game plan remains available without it.
 
-**Building with AI:** Codex assisted with research, architecture, code, and draft copy. Claude Code (Anthropic) assisted with the minute-clock semester, the campus art and interface code, the practice semester, the tests and the documentation. The builder must review and be able to explain these parts. No AI-generated images or audio have been used. Defold's built-in font and materials are used; see [third-party material](docs/third-party.md).
+**Building with AI:** Codex assisted with research, architecture, code, and draft copy. Claude Code (Anthropic) assisted with the minute-clock semester, the campus art and interface code, the practice semester, the tests and the documentation. ChatGPT assisted with reviewing pull requests and checking the rules. The builder must review and be able to explain these parts. The game contains no output from image or audio generators: its campus and its three short sounds are made by code, much of it written with AI help. The demo video is narrated by an AI text-to-speech voice (Kokoro). Defold's built-in font and materials are used; see [third-party material](docs/third-party.md).
 
 ProtoFlow and Doriax are not in the game because this scenario needs neither hardware nor a second engine. Workshop attendance bonus depends on the event's attendance rules, not use in code.
 
