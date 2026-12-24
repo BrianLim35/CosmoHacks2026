@@ -1,10 +1,10 @@
 # Roadmap
 
-Updated 24 December 2026 after batch 4.12. Deadline: **18 January 2027, 4 PM CST / 19 January, 6 AM Singapore**. The earlier roadmap described the weekly-hours prototype in `main/`; it is in the git history.
+Updated 24 December 2026 after batch 4.18. Deadline: **18 January 2027, 4 PM CST / 19 January, 6 AM Singapore**. The earlier roadmap described the weekly-hours prototype in `main/`; it is in the git history.
 
 ## Where the game is
 
-One complete loop: create a student, estimate, plan and lock a 14-day semester, live it on a minute clock, read the results, plan the next one. A three-day practice semester teaches it. The campus offers unscored activities in free time. It saves in the browser and needs no account.
+One complete loop, played as yourself: plan and lock a 14-day semester, do the tasks on the campus, deal with what comes up, review how it went, plan the next one. Buildings can be entered, and work left undone is carried over. A three-day practice semester teaches it. The campus offers unscored activities in free time. It saves in the browser and needs no account.
 
 Everything below has been checked by automated tests and by scripts playing the release build in Chrome and Edge. **No person outside the team has been recorded playing it yet.** That is the largest unknown.
 
@@ -14,14 +14,14 @@ Everything below has been checked by automated tests and by scripts playing the 
 |---|---|---|
 | Three to five people play once, unaided, following the [playtest guide](playtest-guide.md) | Guo Hao, Brian | Notes on where each one stopped or misread something |
 | Fix what at least two of them stumble on | whoever is free | Fixes merged to testing, tests pass |
-| Choose the division; decide whether judges get a playable link (the [package](web-release.md) is ready) | both | Decided and written in the [checklist](submission-checklist.md) |
-| Record the video from the [demo script](demo-script.md) | the entrant | Two to three minutes, division named at the start |
+| Decide whether judges get a playable link (the [package](web-release.md) is ready) | both | Decided and written in the [checklist](submission-checklist.md) |
+| Record the video from the [demo script](demo-script.md) | the entrant | Two minutes, College+ division named at the start |
 | Devpost text, screenshots, AI disclosure | the entrant | Reviewed by both |
 | Merge testing into main | Brian | Release build made from main plays through once |
 
 ## Being tried, not in the game
 
-Two prototypes wait for a decision by both entrants, on their own branches: `experiment/personal-aspirations` (a goal with dates and hours of its own that competes with coursework, never scored) and `experiment/quick-plan-assistance` (how much Quick plan should decide for the player).
+Prototypes waiting for a decision by both entrants, each on its own branch: `experiment/energy` (an energy level that work uses and sleep gives back), `experiment/assignment-steps` (work that comes in steps), `experiment/semester-shapes` (different kinds of semester), `experiment/combined` (steps, shapes and hopes together), `experiment/personal-aspirations` (a goal with dates and hours of its own that competes with coursework, never scored) and `experiment/quick-plan-assistance` (how much Quick plan should decide for the player).
 
 ## 2. Worth doing if the playtest leaves time
 
