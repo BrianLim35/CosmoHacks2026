@@ -16,20 +16,20 @@ local READING = { key = "reading", title = "Reading response", place = "library"
   clue = "The page you have to write is short. The chapters behind it are not." }
 
 local function exam(n, subject, minutes, day, loads)
-  return { key = "exam" .. n, title = "Revise " .. subject, place = "library", typical = minutes, opens = 1, due = day - 1, important = true, loads = loads,
+  return { key = "exam" .. n, title = subject .. " revision", place = "library", typical = minutes, opens = 1, due = day - 1, important = true, loads = loads,
     spread = { 0.8, 1.4 }, clue = "Old exam papers show what you do not know yet. Leave time to act on that." },
     { key = "exam_hall" .. n, title = subject .. " exam", place = "lecture", days = { day }, starts = { 780, 540, 870, 960, 480 }, minutes = 90, loads = loads }
 end
-local stats, stats_hall = exam(1, "Statistics", 330, 11)
-local history, history_hall = exam(2, "History", 300, 12)
-local physics, physics_hall = exam(3, "Physics", 240, 13, FULL)
+local stats, stats_hall = exam(1, "Statistics", 390, 11)
+local history, history_hall = exam(2, "History", 360, 12)
+local physics, physics_hall = exam(3, "Physics", 330, 13, FULL)
 
 M.LIST = {
   { id = "mixed" }, -- the semester the game has always had, with its variations
   { id = "exams", essay = "reading", title = "Exam fortnight", skill = "starting early",
     text = "Exams on days 11, 12 and 13, and all of the revision can start on day 1.",
     light = "Exams on days 11 and 12, and all of the revision can start on day 1.",
-    coursework = { PROBLEMS, stats, history, physics, READING,
+    coursework = { stats, history, physics, READING,
       { key = "lab", title = "Lab report", place = "library", typical = 240, opens = 4, due = 9, important = true, spread = { 0.9, 1.5 }, loads = HEAVY,
         clue = "Lab reports depend on getting the data right first." } },
     fixed = { stats_hall, history_hall, physics_hall } },
