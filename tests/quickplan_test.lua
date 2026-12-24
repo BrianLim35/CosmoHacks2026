@@ -31,6 +31,20 @@ suite:test("B and C book every hour of coursework and leave contingency open", f
   end
 end)
 
+suite:test("the questions of C stay until they are settled, whatever is booked by hand", function()
+  local s = draft("C", 5)
+  s.plan.draft = true
+  local before = #sim.plan_open(s)
+  check.truthy(before >= 1)
+  assert(sim.plan_add_slot(s, "buffer", 2, 1200, 1230) or sim.plan_add_slot(s, "buffer", 2, 1080, 1110))
+  local now = sim.plan_open(s)
+  check.equal(#now, before)
+  check.contains(now[1].text, "Contingency 30 min. Enough?")
+  for day = 1, 13 do for start = 480, 1260, 60 do
+    if timetable.total_of_kind(s.plan, "buffer") < 300 then sim.plan_add_slot(s, "buffer", day, start, start + 60) end end end
+  for _, o in ipairs(sim.plan_open(s)) do check.truthy(o.item ~= "buffer" or not o.text:find("ontingency"), "settled") end
+end)
+
 suite:test("D books one piece of work and touches nothing else", function()
   local s = start(7)
   local before = #s.plan.slots

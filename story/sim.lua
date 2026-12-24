@@ -245,6 +245,10 @@ function M.plan_autoplan(state)
   state.plan.quick = true -- nothing of the player's own to lose yet
   return quickplan.draft(state.plan, state.days, M.plan_capacity(state), quickplan.mode())
 end
+function M.plan_open(state)
+  if not (state.plan and state.plan.draft) then return {} end
+  return quickplan.open_decisions(state.plan, state.days, M.plan_capacity(state), evaluate.reserve(state.plan).fair)
+end
 -- One piece of work only (quick plan D). Returns the minutes booked.
 function M.plan_place(state, key)
   local ok, reason = planning_only(state); if not ok then return nil, reason end
@@ -253,6 +257,7 @@ end
 function M.plan_clear(state)
   local ok, reason = planning_only(state); if not ok then return nil, reason end
   timetable.clear_flexible(state.plan)
+  state.plan.draft = nil
   return true
 end
 function M.plan_warnings(state)

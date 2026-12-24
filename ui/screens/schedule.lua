@@ -319,7 +319,7 @@ local function work_list(ui, ctx, story, args, items)
   local warnings = sim.plan_warnings(story)
   y = y - 6
   -- quick plan C: what the draft leaves open, instead of the notes
-  local open = quickplan.mode() == "C" and plan.quick and quickplan.open_decisions(plan, story.days, sim.plan_capacity(story)) or {}
+  local open = quickplan.mode() == "C" and sim.plan_open(story) or {}
   if #open > 0 then
     y = y - layout.label(ui, y, "Still yours to decide:", { font = "small", color = theme.story }) - 2
     for i, one in ipairs(open) do

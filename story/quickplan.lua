@@ -24,16 +24,18 @@ end
 function M.draft(plan, days, capacity, mode)
   local ok, reason = timetable.autoplan(plan, days, capacity)
   if ok and (mode == "B" or mode == "C") then strip(plan) end
+  if ok and mode == "C" then plan.draft = true end -- its questions stay until they are settled
   return ok, reason
 end
 
 -- What a rough draft leaves to the student, most important first. Each entry:
 -- text, and what to look at (item key or day).
-function M.open_decisions(plan, days, capacity)
+function M.open_decisions(plan, days, capacity, reserve)
   local out = {}
-  if timetable.total_of_kind(plan, "buffer") == 0 then
-    out[#out + 1] = { text = "How much contingency?", item = "buffer" }
-  end
+  -- asked until there is some, and once more while it covers less than ordinary overruns
+  local spare = timetable.total_of_kind(plan, "buffer")
+  if spare == 0 then out[#out + 1] = { text = "How much contingency?", item = "buffer" }
+  elseif reserve and spare < reserve * 0.85 then out[#out + 1] = { text = "Contingency " .. clock.hm(spare) .. ". Enough?", item = "buffer" } end
   local heavy, most = nil, 0
   for day = 1, days do
     local load = timetable.day_load(plan, day)
