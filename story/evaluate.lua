@@ -676,7 +676,7 @@ function M.review(state, week)
     local estimate = item and item.estimate or t.estimate
     if t.due >= first and t.due <= last then due = true end
     if t.status == "done" and t.finished_day >= first and t.finished_day <= last then
-      lines[#lines + 1] = t.title .. ": estimated " .. hm(estimate) .. ", took " .. hm(t.need) .. ((t.helped or 0) > 0 and " with help" or "") ..
+      lines[#lines + 1] = t.title .. ": " .. (t.unplanned and "expected " or "estimated ") .. hm(estimate) .. ", took " .. hm(t.need) .. ((t.helped or 0) > 0 and " with help" or "") ..
         (t.need >= estimate + 60 and (", " .. hm(t.need - estimate) .. " over.") or ".")
       if t.need >= estimate + 60 then over[#over + 1] = t.title .. " took " .. hm(t.need - estimate) .. " longer than " .. (t.unplanned and "expected." or "you estimated.") end
     elseif t.status == "overdue" and t.due >= first and t.due <= last then
