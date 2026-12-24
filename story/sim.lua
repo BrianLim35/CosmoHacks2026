@@ -1515,6 +1515,30 @@ end
 -- What the player can know about an open task: how much is left by their own
 -- guess, how much time is still booked for it before it is due, and the days.
 -- Nothing here comes from the hidden effort.
+-- What is outstanding now. Study that was booked and not done does not go away:
+-- it is carried over to the next day, and piles up until it is worked off.
+-- { rows = { { key, title, place, due, late, carried, today, left } }, carried, today }
+function M.todo(state)
+  local out = { rows = {}, carried = 0, today = 0 }
+  for _, t in ipairs(M.open_tasks(state)) do
+    local past, today = 0, 0
+    for _, s in ipairs(state.baseline.slots) do
+      if s.item == t.key then
+        if s.day < state.day or (s.day == state.day and s.finish <= state.minute) then past = past + s.finish - s.start
+        elseif s.day == state.day then today = today + s.finish - math.max(s.start, state.minute) end
+      end
+    end
+    local left = math.max(t.estimate - t.done, 0)
+    -- work that turned up was never booked: all of it is still to be found time for
+    local carried = (t.unplanned or t.status == "overdue") and left or math.max(0, math.min(past, t.estimate) - t.done)
+    if t.done >= t.estimate then carried = 0 end -- past the guess: nobody knows how much is left
+    out.rows[#out.rows + 1] = { key = t.key, title = t.title, place = t.place, due = t.due, late = t.status == "overdue", new = t.unplanned,
+      carried = carried, today = math.min(today, math.max(0, left - carried)), left = left }
+    out.carried, out.today = out.carried + carried, out.today + math.min(today, math.max(0, left - carried))
+  end
+  return out
+end
+
 -- The rest of the semester as it looks at the end of a week: what is still to
 -- do and what is booked for it, at the rate the player's guesses have come true
 -- so far, and what is left to answer it with. Uses only what the player knows.
@@ -1901,6 +1925,12 @@ function M.end_day(state, confirmed)
     notes[#notes + 1] = "Week " .. week .. " review is ready"
   end
   state.day = state.day + 1
+  local was = state.minute
+  state.minute = 0
+  local over = state.day <= state.days and M.todo(state).carried or 0
+  state.minute = was
+  state.exec.settled[state.day - 1].carried = over
+  if over >= 15 then notes[#notes + 1] = clock.hm(over) .. " of work carried over to today" end
   if state.day > state.days then
     state.finished = true
     state.phase = "finished"

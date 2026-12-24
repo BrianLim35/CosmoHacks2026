@@ -5,6 +5,7 @@ local shared = require "campus.shared"
 local view = require "campus.view"
 local locations = require "campus.locations"
 local occlusion = require "campus.occlusion"
+local rooms = require "campus.rooms"
 
 local FOLLOW_RATE = 6.0
 local TURN_RATE = 7.0
@@ -80,7 +81,34 @@ local function steady(self, settled, ...)
   return self.kept.offset, self.kept.pitch, self.kept.distance
 end
 
+local function publish(eye, target)
+  local w, h = window.get_size()
+  local aspect = (h > 0) and (w / h) or (16 / 9)
+  local view_matrix = vmath.matrix4_look_at(eye, target, UP)
+  local projection = vmath.matrix4_perspective(view.FOV, aspect, view.NEAR, view.FAR)
+  view.view, view.projection = view_matrix, projection
+  view.view_projection = projection * view_matrix
+  view.inverse_view_projection = vmath.inv(view.view_projection)
+  msg.post("@render:", "set_view_projection", { id = CAMERA_ID, view = view_matrix, projection = projection })
+end
+
+-- Indoors the camera stands where the fourth wall would be, and moves in a
+-- little on whoever is busy. Beside an open panel the room keeps to the left.
+local ROOM_SHIFT = 3.3
+local function indoors(self, scene, dt)
+  local spot, calm = rooms.spot(scene.place, scene.kind), shared.settings.reduced_motion
+  if self.room ~= scene.place .. scene.kind then self.room, self.room_time = scene.place .. scene.kind, 0 end
+  self.room_time = self.room_time + dt
+  local busy = scene.kind ~= "in"
+  local near = busy and not calm and math.min(1, self.room_time / 3) or 0
+  local shift = shared.camera.panel and ROOM_SHIFT or 0
+  local tx, tz = shift + (busy and spot.x * (0.25 + 0.35 * near) or 0), rooms.Z - 0.4
+  publish(vmath.vector3(tx, 4.3 - near * 0.9, rooms.Z + (shared.camera.panel and 11.2 or 9.6) - near * 2.2), vmath.vector3(tx, 1.45, tz))
+end
+
 function update(self, dt)
+  if shared.scene.place then return indoors(self, shared.scene, dt) end
+  self.room = nil
   local input = shared.input
   if input.turn ~= 0 then
     self.target_yaw = self.target_yaw + input.turn * TURN_STEP
@@ -140,12 +168,5 @@ function update(self, dt)
   eye.x, eye.y, eye.z = ex, ey, ez
   local hidden = occlusion.blocked(p.x, p.z, ex, ey, ez)
   eye.open = math.max(0, math.min(1, (eye.open or 0) + (hidden and 4 or -4) * dt))
-  local w, h = window.get_size()
-  local aspect = (h > 0) and (w / h) or (16 / 9)
-  local view_matrix = vmath.matrix4_look_at(vmath.vector3(ex, ey, ez), vmath.vector3(tx, view.TARGET_HEIGHT, tz), UP)
-  local projection = vmath.matrix4_perspective(view.FOV, aspect, view.NEAR, view.FAR)
-  view.view, view.projection = view_matrix, projection
-  view.view_projection = projection * view_matrix
-  view.inverse_view_projection = vmath.inv(view.view_projection)
-  msg.post("@render:", "set_view_projection", { id = CAMERA_ID, view = view_matrix, projection = projection })
+  publish(vmath.vector3(ex, ey, ez), vmath.vector3(tx, view.TARGET_HEIGHT, tz))
 end
