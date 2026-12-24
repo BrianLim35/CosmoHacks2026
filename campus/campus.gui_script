@@ -408,10 +408,9 @@ local function context(self)
       return true
     end,
     story_plan_step = function(key, i, minutes)
-      local ok, reason = sim.plan_set_step(self.data.story, key, i, minutes)
-      if not ok then return ctx.toast(reason, true) end
-      ctx.save()
-      ctx.render()
+      local ok, reason = story_sim.plan_set_step(story(), key, i, minutes)
+      if not ok then toast(self, reason, true) end
+      changed(self)
     end,
     story_plan_estimate = function(key, minutes)
       local ok, reason = story_sim.plan_set_estimate(story(), key, minutes)
