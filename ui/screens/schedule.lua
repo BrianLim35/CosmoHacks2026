@@ -130,7 +130,7 @@ local function guess_list(ui, ctx, story, args, tasks)
     for _, r in ipairs(rows) do most = math.max(most, r.guessed, r.needed) end
     for _, r in ipairs(rows) do
       local from, room = layout.LEFT + 62, layout.WIDTH - 62 - 182
-      ui:text(layout.LEFT, y - 16, "Sem. " .. r.semester, { pivot = gui.PIVOT_W, font = "small", color = theme.muted })
+      ui:text(layout.LEFT, y - 16, (r.name and r.name ~= story.profile.name and r.name:sub(1, 6) or "Sem.") .. " " .. r.semester, { pivot = gui.PIVOT_W, font = "small", color = theme.muted })
       ui:box(from + room * r.guessed / most / 2, y - 8, room * r.guessed / most, 9, theme.muted)
       ui:box(from + room * r.needed / most / 2, y - 23, room * r.needed / most, 9, theme.story)
       ui:text(layout.RIGHT, y - 8, clock.hm(quarter(r.guessed)) .. " guessed", { pivot = gui.PIVOT_E, font = "small", color = theme.muted })
