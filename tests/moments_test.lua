@@ -63,7 +63,7 @@ suite:test("a moment spends its time, is limited, and has opening hours", functi
   s.minute = t(10)
   ok, why = moments.available(s, moments.get("cv"))
   check.contains(why, "Weekdays")
-  for day = 4, 8, 2 do s.day, s.minute = day, t(18); sim.rest(s, "society", "student") end
+  for _, day in ipairs({ 4, 6, 9 }) do s.day, s.minute = day, t(18); sim.rest(s, "society", "student") end
   check.equal(moments.count(s, "society"), 3)
   check.equal(moments.available(s, moments.get("society")), nil, "used up")
 end)
@@ -108,13 +108,13 @@ suite:test("polishing is for work finished before its deadline, once each", func
 end)
 
 suite:test("a surprise late in a moment does not undo it; an early one does", function()
-  local s = free_day(3, t(18))
+  local s = free_day(4, t(18))
   sim.schedule_event_at(s, "dinner", t(19))
   assert(sim.rest(s, "society", "student"))
   check.truthy(s.decision, "the surprise arrived")
   check.equal(moments.count(s, "society"), 1)
   check.contains(text.describe_last(s), "Then something came up")
-  s = free_day(3, t(18))
+  s = free_day(4, t(18))
   sim.schedule_event_at(s, "dinner", t(18, 15))
   assert(sim.rest(s, "society", "student"))
   check.equal(moments.count(s, "society"), 0)
@@ -268,6 +268,35 @@ suite:test("every situation really happens in some semester", function()
     for _, e in ipairs(s.exec.events) do seen[e.id] = true end
   end
   for _, e in ipairs(events.list) do check.truthy(seen[e.id], e.id .. " never happened in 240 semesters") end
+end)
+
+suite:test("residents do not say the same thing all day, or all week", function()
+  local s = free_day(4, t(12))
+  for _, task in ipairs(s.tasks) do task.due = 14 end -- nothing pressing
+  for _, place in ipairs(locations.list) do
+    local heard, n = {}, 0
+    for day = 4, 9 do
+      s.day = day
+      for _, at in ipairs({ t(12), t(16) }) do
+        s.minute = at
+        local line = greetings.line(place, s)
+        if not heard[line] then heard[line], n = true, n + 1 end
+      end
+    end
+    check.truthy(n >= 2, place.id .. " said " .. n)
+  end
+end)
+
+suite:test("some evenings are on fixed weekdays, so a career takes longer than two days", function()
+  local s = free_day(2, t(10))
+  assert(sim.rest(s, "cv", "career"))
+  local evening = moments.get("employers")
+  s.day, s.minute = 3, t(17)
+  local ok, why = moments.available(s, evening)
+  check.falsy(ok)
+  check.contains(why, "Thursdays")
+  s.day = 4
+  check.truthy(moments.available(s, evening))
 end)
 
 return suite:run()
