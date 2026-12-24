@@ -11,6 +11,7 @@ local tips = require "ui.tips"
 local calendar = require "ui.calendar"
 local grid = require "ui.grid"
 local examples = require "story.examples"
+local quickplan = require "story.quickplan"
 
 local M = {}
 
@@ -290,6 +291,25 @@ local function work_list(ui, ctx, story, args, items)
   -- what the review will ask about, as far as it fits
   local warnings = sim.plan_warnings(story)
   y = y - 6
+  -- quick plan C: what the draft leaves open, instead of the notes
+  local open = quickplan.mode() == "C" and plan.quick and quickplan.open_decisions(plan, story.days, sim.plan_capacity(story)) or {}
+  if #open > 0 then
+    y = y - layout.label(ui, y, "Still yours to decide:", { font = "small", color = theme.story }) - 2
+    for i, one in ipairs(open) do
+      local lines = math.ceil(#one.text * theme.char_width.small / (layout.WIDTH - 16) + 0.2)
+      local h = lines * theme.line_height.small + 6
+      if y - h < layout.BOTTOM - 34 then break end
+      ui:button(layout.X, y - h / 2, layout.WIDTH, h, one.text, function()
+        args.selected, args.problem, args.note = nil, nil, nil
+        for n, other in ipairs(items) do if other.key == one.item then args.item = n end end
+        prepare(plan, args, items[args.item])
+        if one.day then args.day = one.day end
+        ctx.render()
+      end, { id = "open:" .. i, style = "secondary", font = "small" })
+      y = y - h - 4
+    end
+    return
+  end
   local shown = 0
   for i = 1, #warnings do
     local rows = math.ceil(#warnings[i] * theme.char_width.small / layout.WIDTH + 0.3)
@@ -537,6 +557,13 @@ local function timetable_step(ui, ctx, story, args)
   layout.row(ui, foot, 38, {
     { label = "Back to the guesses", id = "plan:to_estimates", style = "secondary", weight = 0.8, run = function() args.step = "estimates"; ctx.render() end },
     -- asks first when it would throw away blocks placed by hand
+    quickplan.mode() == "D" and { label = "Suggest times for this", id = "plan:auto", style = "secondary", weight = 0.8,
+      enabled = item.kind == "task" and timetable.scheduled(plan, item.key) < item.estimate, run = function()
+        clear()
+        ctx.story_plan_place(item.key)
+        after_booking(plan, args, items, item)
+        ctx.render()
+      end } or
     { label = args.sure and "Replace my plan?" or "Quick plan", id = "plan:auto", style = args.sure and "danger" or "secondary", weight = 0.8, run = function()
       if sim.in_progress(story) and not story.plan.quick and not args.sure then args.sure = true; ctx.render(); return end
       -- the block about to be booked is chosen again, clear of the new plan

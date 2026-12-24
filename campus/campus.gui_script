@@ -417,6 +417,10 @@ local function context(self)
       changed(self)
       return not ok and reason or nil
     end,
+    story_plan_place = function(key)
+      story_sim.plan_place(story(), key)
+      changed(self)
+    end,
     story_plan_remove = function(id)
       local ok, reason = story_sim.plan_remove_slot(story(), id)
       if not ok then toast(self, reason, true) end

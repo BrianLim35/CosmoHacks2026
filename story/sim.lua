@@ -17,6 +17,7 @@ local profile_mod = require "story.profile"
 local events = require "story.events"
 local content = require "story.content"
 local moments = require "story.moments"
+local quickplan = require "story.quickplan"
 local timetable = require "story.timetable"
 local evaluate = require "story.evaluate"
 local compare = require "story.compare"
@@ -242,7 +243,12 @@ end
 function M.plan_autoplan(state)
   local ok, reason = planning_only(state); if not ok then return nil, reason end
   state.plan.quick = true -- nothing of the player's own to lose yet
-  return timetable.autoplan(state.plan, state.days, M.plan_capacity(state))
+  return quickplan.draft(state.plan, state.days, M.plan_capacity(state), quickplan.mode())
+end
+-- One piece of work only (quick plan D). Returns the minutes booked.
+function M.plan_place(state, key)
+  local ok, reason = planning_only(state); if not ok then return nil, reason end
+  return quickplan.place(state.plan, state.days, M.plan_capacity(state), key, function(...) M.plan_add_slot(state, ...) end)
 end
 function M.plan_clear(state)
   local ok, reason = planning_only(state); if not ok then return nil, reason end
