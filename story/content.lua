@@ -136,18 +136,24 @@ end
 
 -- One line per circumstance saying what it changed (shown while planning).
 function M.effects(profile)
-  local lines = {}
-  lines[#lines + 1] = #LECTURE_DAYS[profile.load] .. " lectures in the fortnight (" .. profile.load .. " load)."
-  if profile.job == "weekend" then lines[#lines + 1] = "Weekend cafe shifts, 12:00-16:00, are fixed."
-  elseif profile.job == "weekday" then lines[#lines + 1] = "Weekday cafe shifts, 17:00-21:00, are fixed." end
-  if profile.care == "some" then lines[#lines + 1] = "School pickup at 15:30 on weekdays is fixed." end
-  if profile.commute == "long" then lines[#lines + 1] = "Long commute: travel around lectures, more delays." end
+  local lines, took = {}, {}
+  for _, f in ipairs((M.fixed_for(profile))) do took[f.key] = clock.hm(#f.days * (f.finish - f.start)) end
+  lines[#lines + 1] = #LECTURE_DAYS[profile.load] .. " lectures in the fortnight: " .. took.lecture .. "."
+  if profile.job == "weekend" then lines[#lines + 1] = "Weekend cafe shifts, 12:00-16:00: " .. took.shift .. "."
+  elseif profile.job == "weekday" then lines[#lines + 1] = "Weekday cafe shifts, 17:00-21:00: " .. took.shift .. "." end
+  if profile.care == "some" then lines[#lines + 1] = "School pickup at 15:30 on weekdays: " .. took.pickup .. "." end
+  if profile.commute == "long" then lines[#lines + 1] = "Travel before and after lectures: " .. took.commute_in .. " each way, and more delays." end
+  lines[#lines + 1] = M.hope(profile)
+  return lines
+end
+
+-- What the student hopes for, in a line.
+function M.hope(profile)
   local hopes = { grades = "Hopes for Dr Rahman's prize: one piece on time, polished, and an extra question.",
     career = "Hopes for a summer internship: an application, practice, an interview.",
     build = "Hopes to show something that works at demo night, built with Priya's team.",
     balance = "Hopes to host a games night before everybody leaves: people, food, a room." }
-  lines[#lines + 1] = hopes[profile.focus]
-  return lines
+  return hopes[profile.focus]
 end
 
 return M

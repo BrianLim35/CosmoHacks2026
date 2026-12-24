@@ -5,6 +5,7 @@ local theme = require "ui.theme"
 local clock = require "story.clock"
 local timetable = require "story.timetable"
 local calendar = require "ui.calendar"
+local budget = require "story.budget"
 
 local M = {}
 
@@ -13,6 +14,7 @@ local AXIS, HEAD = 46, 40
 local PAPER, WEEKEND = vmath.vector4(1, 1, 1, 0.80), vmath.vector4(0.93, 0.93, 0.92, 0.80)
 local CHOSEN = vmath.vector4(1.0, 0.93, 0.75, 1)
 local LINE = vmath.vector4(0.09, 0.18, 0.29, 0.13)
+local TRACK = vmath.vector4(0.80, 0.80, 0.77, 1)
 local GHOST = vmath.vector4(0.55, 0.30, 0.70, 0.35)
 M.SNAP = 30 -- minutes the mouse and the arrow keys move by
 
@@ -63,7 +65,8 @@ local function outline(ui, g, day, start, finish, color)
 end
 
 -- opts: day (its column is lit), today, ghost { day, start, finish }, selected
--- (id of a slot), only (dims every other piece of work), lived (segments drawn
+-- (id of a slot), meter (minutes a day holds at an unhurried pace: a line over
+-- each day fills up to it, and changes colour past it), only (dims every other piece of work), lived (segments drawn
 -- instead of slots).
 function M.draw(ui, g, plan, opts)
   opts = opts or {}
@@ -79,6 +82,11 @@ function M.draw(ui, g, plan, opts)
     if due[day] then -- the deadline: a flag on top of the day, and its foot
       ui:box(x, g.top - g.h - 3, g.w - 3, 5, theme.red)
       if wide then write(x, g.top - g.h - 15, "due", { font = "small", color = theme.red }) end
+    end
+    if opts.meter then
+      local share = budget.load(plan, day) / opts.meter
+      ui:box(x, g.top + 1, g.w - 6, 4, TRACK)
+      if share > 0 then ui:box(x - (g.w - 6) * (1 - math.min(1, share)) / 2, g.top + 1, (g.w - 6) * math.min(1, share), 4, share >= 1.5 and theme.red or (share > 1 and theme.ochre or theme.green)) end
     end
     if day == opts.today then ui:box(x, g.top + 1, g.w - 3, 4, theme.story) end
   end
