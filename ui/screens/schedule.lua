@@ -147,7 +147,13 @@ local function guess_detail(ui, ctx, story, args, item, onward)
   y = y - layout.label(ui, y, "How long will the " .. item.title:sub(1, 1):lower() .. item.title:sub(2) .. " take?", { font = "head" }) - 4
   y = y - layout.label(ui, y, item.clue or "", { color = theme.muted }) - 16
   local times = examples.times(story.seed, item)
+  -- last semester's lessons are about all of the work, so they are said once, with the first piece, and room is kept for the main one
+  local first
+  for _, other in ipairs(plan.items) do first = first or (other.kind == "task" and other or nil) end
+  local lesson = item == first and story.previous and story.previous.lessons[1]
+  lesson = lesson and "From last semester: " .. lesson:gsub("^Again: ", "")
   local room = y - layout.BOTTOM
+  if lesson then room = room - (math.ceil(#lesson * theme.char_width.small / layout.WIDTH) + 1) * theme.line_height.small - 20 end
   if times then
     y = y - layout.label(ui, y, "What it took five made-up students last year:", {}) - 24
     y = others(ui, ctx, y, item, times, calendar.color(plan, item.key), math.max(22, math.min(38, (room - 210) / 5)), args)
@@ -185,12 +191,9 @@ local function guess_detail(ui, ctx, story, args, item, onward)
     for _, e in ipairs(times) do if e.minutes > item.estimate then more = more + 1 end end
     if more >= 4 then y = y - layout.label(ui, y, (more == 5 and "All" or "Four of the") .. " five needed longer than your guess.", { font = "small" }) - 4 end
   end
-  -- last semester's lessons are about all of the work, so they are said once, with the first piece
   if story.previous then
-    local first
-    for _, other in ipairs(plan.items) do first = first or (other.kind == "task" and other or nil) end
-    for i = 1, item == first and math.min(2, #story.previous.lessons) or 0 do
-      local text = (i == 1 and "From last semester: " or "Also: ") .. story.previous.lessons[i]:gsub("^Again: ", "")
+    for i = 1, lesson and math.min(2, #story.previous.lessons) or 0 do
+      local text = i == 1 and lesson or ("Also: " .. story.previous.lessons[i]:gsub("^Again: ", ""))
       local rows = math.ceil(#text * theme.char_width.small / layout.WIDTH) + 1
       if y - rows * theme.line_height.small < layout.BOTTOM + 14 then break end -- only what fits above the button
       y = y - layout.label(ui, y, text, { font = "small", color = theme.story }) - 4
