@@ -188,7 +188,7 @@ function M.build(ui, ctx, args)
   end
   local todo = sim.todo(story)
   if todo.carried > 0 then
-    y = y - layout.label(ui, y, "Carried over: " .. clock.hm(todo.carried) .. (todo.today > 0 and (", on top of " .. clock.hm(todo.today) .. " booked today.") or ". It piles up until you do it."),
+    y = y - layout.label(ui, y, "Carried over: " .. clock.hm(todo.carried) .. (todo.today > 0 and (", plus " .. clock.hm(todo.today) .. " booked today.") or ". It piles up until you do it."),
       { font = "small", color = theme.red }) - 2
   end
   if view.next_commitment then
