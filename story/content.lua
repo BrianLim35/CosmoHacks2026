@@ -147,11 +147,11 @@ function M.effects(profile)
   return lines
 end
 
--- What the student hopes for, in a line.
+-- What the player hopes for, in a line.
 function M.hope(profile)
-  local hopes = { grades = "Hopes to finish everything on time, with extra care on two pieces of work.",
-    career = "Hopes to take three career steps: clinics, talks, applications.",
-    balance = "Hopes to see friends three times and take a rest break on five days." }
+  local hopes = { grades = "You hope to finish everything on time, with extra care on two pieces of work.",
+    career = "You hope to take three career steps: clinics, talks, applications.",
+    balance = "You hope to see friends three times and take a rest break on five days." }
   return hopes[profile.focus]
 end
 

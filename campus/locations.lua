@@ -93,7 +93,7 @@ M.list = {
 
 -- The plaza's map board opens the original semester rehearsal.
 M.board = { id = "board", name = "Atlas Board", x = 0, z = -4, w = 4.4, d = 0.8, door = "+z",
-  purpose = "Your semester: create a student, plan, continue or review." }
+  purpose = "Your semester: start, plan, continue or review." }
 
 local DOOR_CLEARANCE = 2.2
 local NPC_OFFSET = 2.4

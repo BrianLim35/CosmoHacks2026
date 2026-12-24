@@ -10,7 +10,7 @@ M.STEPS = {
   { id = "walk", title = "Your campus", text = "Walk with W A S D or click the ground; Q and E turn the view. " ..
       "Go to the Atlas Board in the middle and press F. (Or press 3.)",
     done = function(s) return s.screen ~= nil or s.story ~= nil end },
-  { id = "create", title = "A student to plan for", text = "Their course load, job and home life decide what is already in the diary. " ..
+  { id = "create", title = "About you", text = "Your course load, job and home life decide what is already in your diary. " ..
       "Pick anything: this is practice.", target = { "act:new", "action:board:1", "story:start" },
     done = function(s) return s.story ~= nil end },
   { id = "estimate", title = "Guess first", text = "How long will each assignment take? What others needed is a hint, not the answer. " ..
@@ -37,7 +37,7 @@ M.STEPS = {
       "you have to spare; each choice tells you how much that is.", target = { "act:follow", "act:start", "nav:activities" },
     done = function(s) return s.story and s.story.phase == "finished" end },
   { id = "results", title = "How the plan held up", text = "Each bar compares the plan with what really happened. It scores the " ..
-      "planning, not the student. A real semester is 14 days, and its lessons follow you into the next.",
+      "planning, not you. A real semester is 14 days, and its lessons follow you into the next.",
     target = { "perf:next" }, done = function() return false end },
 }
 
