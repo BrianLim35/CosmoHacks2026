@@ -3,6 +3,7 @@
 -- locking, evaluation and saving. Deterministic (seeded) and pure Lua.
 local check = require "tests.check"
 local sim = require "story.sim"
+local moments = require "story.moments"
 local events = require "story.events"
 local profile = require "story.profile"
 local clock = require "story.clock"
@@ -2108,6 +2109,21 @@ suite:test("a semester without a big miss still names the widest guess", functio
     end
   end
   check.truthy(found, "some semester had no lesson")
+end)
+
+suite:test("every campus moment can be carried out, whatever it asks for first", function()
+  local s = assert(sim.new(profile.default(), 5, { no_events = true }))
+  sim.plan_autoplan(s)
+  assert(sim.confirm_plan(s))
+  for _, m in ipairs(moments.list) do
+    local wanted = m.needs
+    for _, answer in ipairs(wanted and { true, s.tasks[1] } or { false }) do
+      if wanted then m.needs = function() return answer end end
+      local ok, text = pcall(moments.complete, s, m)
+      m.needs = wanted
+      check.truthy(ok and type(text) == "string", m.id .. ": " .. tostring(text))
+    end
+  end
 end)
 
 return suite:run()
