@@ -20,7 +20,7 @@ M.PARTS = {
   { id = "active", label = "Exercise and friends" }, { id = "spare", label = "Contingency" }, { id = "free", label = "Free time" },
 }
 M.FIXED = { "class", "travel", "job", "family", "other" }
-local OF = { lecture = "class", shift = "job", pickup = "family", commute_in = "travel", commute_out = "travel" }
+local OF = { lecture = "class", shift = "job", pickup = "family", commute_in = "travel", commute_out = "travel", meeting = "class" }
 local KIND = { task = "study", optional = "active", buffer = "spare", free = "free" }
 
 -- Which part of the budget a piece of the timetable belongs to.

@@ -49,7 +49,7 @@ suite:test("the tightest stretch counts only work that must be done inside it", 
   sim.plan_set_estimate(s, "lab", 1200) -- days 5 to 10
   local t = budget.tightest(s.plan, sim.LOAD_FREE)
   check.equal(t.from, 5); check.equal(t.to, 10); check.equal(t.need, 1200); check.equal(#t.tasks, 1)
-  check.equal(t.have, 6 * 240 - 3 * 45)
+  check.equal(t.have, 6 * 240 - 3 * 45 - 30, "three lectures and the team meeting")
   local text, how = budget.sentence(s.plan, sim.LOAD_FREE)
   check.equal(how, "close")
   check.contains(text, "days 5 to 10")
