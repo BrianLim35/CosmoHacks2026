@@ -43,6 +43,14 @@ local function push(b, x, y, z, r, g, bl, a)
 end
 
 -- Triangle a, b, c (tables {x, y, z}) facing along normal n.
+-- Adds everything in `other` after what `b` holds.
+function M.append(b, other)
+  local p, c, np, nc = b.positions, b.colors, b.count * 3, b.count * 4
+  for i = 1, other.count * 3 do p[np + i] = other.positions[i] end
+  for i = 1, other.count * 4 do c[nc + i] = other.colors[i] end
+  b.count = b.count + other.count
+end
+
 function M.triangle(b, pa, pb, pc, nx, ny, nz, color)
   local ux, uy, uz = pb[1] - pa[1], pb[2] - pa[2], pb[3] - pa[3]
   local vx, vy, vz = pc[1] - pa[1], pc[2] - pa[2], pc[3] - pa[3]
