@@ -2078,4 +2078,18 @@ suite:test("a request that comes between two commitments can always be answered"
   end
 end)
 
+suite:test("a new commitment says when its hour is already promised", function()
+  local p = profile.default()
+  local s = assert(sim.new(p, 5, { no_events = true }))
+  assert(sim.confirm_plan(s))
+  s.overlays[1] = { id = "o1", day = s.day + 1, start = 1080, finish = 1140, title = "Interview call" }
+  s.next_overlay = 2
+  s.decision = { kind = "event", event = "extra_shift", at = s.minute }
+  local said = 0
+  for _, o in ipairs(sim.decision_info(s).options) do
+    if o.consequence:find("at the same time as your Interview call", 1, true) then said = said + 1 end
+  end
+  check.equal(said, 2, "the whole shift and the short one")
+end)
+
 return suite:run()
