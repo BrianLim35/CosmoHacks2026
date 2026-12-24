@@ -51,8 +51,8 @@ M.TIRED = 15
 -- EXPERIMENT: energy, 0 to 100, kept in sixtieths so that every minute counts
 -- in whole numbers. What a minute of each kind of time does to it, what a
 -- night gives back, and where work starts to go slower.
-M.ENERGY = { full = 6000, start = 5400, low = 1800, night = 4200, late_night = 2700,
-  minute = { work = -9, fixed = -6, event = -5, rest = 16, idle = 4 } }
+M.ENERGY = { full = 6000, start = 5400, low = 2400, night = 3600, late_night = 2100,
+  minute = { work = -11, fixed = -6, event = -5, rest = 20, idle = 5 } }
 M.WORN = 5 -- stress from which rest is worth more than another good cause
 -- Continuous focused work before a break is offered, how much longer a player
 -- who pushes on goes before being asked again, and its price (provisional).
