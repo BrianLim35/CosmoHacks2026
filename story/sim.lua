@@ -1517,6 +1517,32 @@ end
 ---------------------------------------------------------------------------
 -- Obligations still ahead today: fixed commitments not yet attended and
 -- unfinished planned study slots.
+-- The next commitment today at this place, when there is nothing before it that
+-- needs doing: somebody at the door early can go in and wait for it.
+function M.waiting_for(state, place)
+  if state.phase ~= "locked" or state.decision or state.minute >= clock.MIDNIGHT then return nil end
+  local first = M.ahead_today(state)[1]
+  if not first or first.kind ~= "fixed" or first.start <= state.minute then return nil end
+  local b = block_at(state, first.start)
+  if b and b.place == place then return { title = first.title, start = first.start, finish = first.finish } end
+end
+
+-- Waits for it and attends it. Something may come up on the way there.
+function M.attend_next(state, place)
+  local w = M.waiting_for(state, place)
+  if not w then return nil, "Nothing to wait for here." end
+  local from = state.minute
+  for _ = 1, 40 do
+    if state.minute >= w.start or state.decision then break end
+    local res, reason = M.skip(state, false)
+    if not res then return nil, reason end
+    if state.decision then return res end
+  end
+  local res, reason = M.attend(state)
+  if res and res.reason ~= "event" then res.waited = w.start - from end
+  return res, reason
+end
+
 function M.ahead_today(state)
   local out = {}
   if state.phase ~= "locked" then return out end

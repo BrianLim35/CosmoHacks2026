@@ -200,7 +200,7 @@ local function refresh_campus(self)
     if act and v.place and act.id ~= "skip" then
       local place = locations.get(v.place)
       self.badges[v.place], self.goal_place = "NOW", v.place
-      self.guide = "Now: " .. v.objective .. " at " .. place.name .. ". Press 3."
+      self.guide = "Now: " .. v.objective .. " at " .. place.name .. ". Go in, or press 3."
     else
       local nxt = v.next_commitment
       for _, slot in ipairs(v.ahead or {}) do
@@ -209,6 +209,12 @@ local function refresh_campus(self)
       self.guide = "Nothing planned right now: press 3."
       if nxt and nxt.start > story.minute then
         self.guide = "Next: " .. nxt.title .. " at " .. clock.fmt(nxt.start) .. ". Press 3."
+        for _, p in ipairs(locations.list) do
+          if story_sim.waiting_for(story, p.id) then
+            self.goal_place = p.id
+            self.guide = "Next: " .. nxt.title .. " at " .. clock.fmt(nxt.start) .. ", " .. p.name .. ". Walk there, or press 3."
+          end
+        end
       end
       -- free to move: mark the places with something to do there now
       local open = {}
@@ -325,7 +331,7 @@ function begin_scene(self, res)
   local seconds = n == 0 and FIRST_SCENE or NEXT_SCENE
   self.scene = { place = d.place, kind = d.kind, title = d.title, line = rooms.line(d.place, d.kind, n, d.what), from = res.from, to = res.to, t = 0, dur = seconds }
   self.trans = { t = 0, dur = seconds * 0.8, from = res.from, to = res.to }
-  self.toast = nil
+  if not (self.save_note_until and socket.gettime() < self.save_note_until) then self.toast = nil end -- trouble with saving stays up
   render(self)
   return true
 end
@@ -356,6 +362,7 @@ local function context(self)
   -- a waiting decision or a review, and tells the player what happened.
   local function after(self_, res, err, args)
     if not res then
+      self.doing = nil -- nothing was done, so there is nothing to show
       toast(self, err, true)
       changed(self)
       return
@@ -535,6 +542,13 @@ local function context(self)
         end
       end
       after(self, res, err, args)
+    end,
+    story_attend_next = function(place, title)
+      local st = story()
+      doing(self, place, "attend", title)
+      local res, err = story_sim.attend_next(st, place)
+      if res and res.type ~= "fixed" then self.doing = nil end -- something came up on the way
+      after(self, res, err)
     end,
     story_follow = function(args, nights)
       local st = story()
@@ -1073,6 +1087,9 @@ local function handle_click(self, action)
     render(self)
     return
   end
+  -- the to-do card is solid, and indoors there is no ground to walk to
+  if self.todo_low and action.x < 12 + TODO_W and action.y > self.todo_low then return end
+  if shared.scene.place then return end
   local label = label_at(self, action.x, action.y)
   if label then
     self.ctx.open_place(label)
