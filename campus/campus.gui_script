@@ -11,9 +11,17 @@ local locations = require "campus.locations"
 local movement = require "campus.movement"
 local labels = require "campus.labels"
 local storage = require "save.storage"
+local tab_guard = require "save.tab_guard"
+local quick_input = require "ui.quick_input"
 local story_sim = require "story.sim"
 local clock = require "story.clock"
+local timetable = require "story.timetable"
+local moments = require "story.moments"
 local story_text = require "ui.story_text"
+local cues = require "ui.cues"
+local skin = require "ui.skin"
+local tutorial = require "ui.tutorial"
+local page_text = require "ui.page_text"
 require "campus.story_activities"
 
 local screens = {
@@ -43,16 +51,30 @@ local A = {
   up = hash("up"), down = hash("down"), left = hash("left"), right = hash("right"),
   forward = hash("move_forward"), backward = hash("move_back"), strafe_left = hash("move_left"),
   strafe_right = hash("move_right"), turn_left = hash("turn_left"), turn_right = hash("turn_right"),
-  interact = hash("interact"), tab = hash("tab"), text = hash("text"), backspace = hash("backspace"),
+  interact = hash("interact"), tab = hash("tab"), shift = hash("shift"), text = hash("text"), backspace = hash("backspace"),
   submit = hash("submit"), zoom_in = hash("zoom_in"), zoom_out = hash("zoom_out"),
 }
 local NAV_KEYS = {}
 for i = 1, 9 do NAV_KEYS[hash("nav_" .. i)] = i end
+-- What the keys are called to something the keyboard works inside (ui:area).
+local KEY_NAMES = { [A.up] = "up", [A.down] = "down", [A.left] = "left", [A.right] = "right", [A.confirm] = "enter",
+  [A.backspace] = "remove", [A.zoom_in] = "more", [A.zoom_out] = "less", [A.turn_left] = "previous", [A.turn_right] = "next", [A.interact] = "review" }
 
 local INTERACT_RADIUS = 3.4
 local LABEL_HEIGHT = 3.2
 
-local render
+-- Asks for the screen to be drawn again. One action can change several things
+-- (a clock, a message, a panel); they are drawn together, once, by `drawn`.
+-- Drawing at every change held all the old nodes until the end of the frame.
+local draw
+local function render(self) self.stale = true end
+
+local function drawn(self)
+  if not self.stale then return end
+  self.stale = false
+  draw(self)
+  if self.pressed then self.ui:flash(self.pressed); self.pressed = nil end
+end
 
 local function interactables()
   local list = {}
@@ -95,9 +117,16 @@ local function open_root(self, screen, args)
   open(self, screen, args)
 end
 
+local function play(self, cue)
+  if cue and not self.data.settings.sound_off then sound.play("#" .. cue) end
+end
+
 local function toast(self, text, bad)
   if not text or text == "" then return end
+  -- news about the save is not pushed aside by what just happened in the game
+  if self.save_note_until and not bad and socket.gettime() < self.save_note_until then return end
   self.toast, self.toast_bad = text, bad
+  self.toast_h = self.toast_h or 36
   self.toast_until = socket.gettime() + TOAST_SECONDS
 end
 
@@ -117,8 +146,11 @@ local function post_daylight(self, minute)
   local key = string.format("%.2f", minute)
   if key == self.light_key then return end
   self.light_key = key
-  msg.post("/world#world", "daylight", { tint = tint, haze = haze })
-  msg.post("/actors#actors", "daylight", { tint = tint, haze = haze })
+  local story = self.data.story
+  shared.time.minute, shared.time.weekend = minute % 1440, story and story.phase == "locked" and clock.is_weekend(story.day) or false
+  msg.post("/world#world", "daylight", { tint = tint, haze = haze, glow = clock.glow(minute % 1440) })
+  msg.post("/actors#actors", "daylight", { tint = tint, haze = haze, glow = clock.glow(minute % 1440) })
+  msg.post("/crowd#crowd", "daylight", { tint = tint, haze = haze, glow = clock.glow(minute % 1440) })
 end
 
 local function hud_text(self, minute)
@@ -148,7 +180,7 @@ end
 
 -- What the building tags and the bottom line say about the semester.
 local function refresh_campus(self)
-  self.badges, self.goal_place, self.guide = {}, nil, nil
+  self.badges, self.goal_place, self.guide, self.offers = {}, nil, nil, {}
   local story = self.data.story
   if not story then
     self.badges.board, self.goal_place = "Start here", "board"
@@ -158,8 +190,8 @@ local function refresh_campus(self)
   elseif story.phase == "finished" then
     self.guide = "Semester over: press 4 for results."
   elseif story.decision then
-    self.badges.board, self.goal_place = "! decision", "board"
-    self.guide = "A decision is waiting: press 3."
+    -- decisions live in the Activities panel, not at a building
+    self.guide = "A decision is waiting in Activities: press 3."
   else
     local v = story_sim.view(story)
     local act = v.action
@@ -176,20 +208,67 @@ local function refresh_campus(self)
       if nxt and nxt.start > story.minute then
         self.guide = "Next: " .. nxt.title .. " at " .. clock.fmt(nxt.start) .. ". Press 3."
       end
+      -- free to move: mark the places with something to do there now
+      local open = {}
+      for _, m in ipairs(moments.list) do
+        if moments.available(story, m) then self.offers[m.place] = (self.offers[m.place] or 0) + 1; open[#open + 1] = m.label end
+      end
+      if #open > 0 then
+        self.guide = (nxt and nxt.start > story.minute and ("Free until " .. clock.fmt(nxt.start)) or "Free time") .. ". Open now: " .. open[1] ..
+          (#open > 1 and (", and " .. (#open - 1) .. " more on the signs") or "") .. "."
+      end
     end
   end
 end
 
 -- The student goes to wherever the activity happens; nobody has to walk there.
+local went_to
 local function go_to(place_id)
   local place = place_id and locations.get(place_id)
   if not place then return end
+  went_to = place_id
   local x, z = locations.door_point(place)
   shared.input.target = nil
   msg.post("/actors#actors", "place_player", { x = x, z = z })
 end
 
+-- For a few seconds after an activity the student shows what it was: a book
+-- from the library, a ball from the gym, arms up when a piece of work is done.
+local SHOW_SECONDS = 6
+local HOLDS = { library = "book", lecture = "book", career = "folder", work = "mug", home = "mug" }
+local ACTS = { library = "read", lecture = "read", student = "talk", career = "talk", work = "drink", home = "drink", rec = "run" }
+local function show_activity(self, res, place_id)
+  local did = res.reason == "done" or res.reason == "event" or res.reason == "task_done" or res.follow
+  if not did then return end
+  local finished = res.reason == "task_done" or (res.follow and #res.follow.finished > 0)
+  shared.pose.cheer = finished and true or false
+  shared.pose.prop = not finished and HOLDS[place_id] or nil
+  shared.pose.act = not finished and ACTS[place_id] or nil
+  self.show_until = socket.gettime() + SHOW_SECONDS
+  if finished then self.party = 0.25 end -- once the student has arrived
+end
+
+-- A handful of paper falls round the student when a piece of work is finished.
+local PAPERS = { theme.amber, theme.story, theme.blue, theme.green, theme.white }
+local function celebrate()
+  local nx, ny = view.to_ndc(shared.player.x, 2.4, shared.player.z)
+  if shared.settings.reduced_motion or not nx then return end
+  local x, y = (nx + 1) / 2 * theme.W, (ny + 1) / 2 * theme.H
+  for i = 1, 22 do
+    local n = gui.new_box_node(vmath.vector3(x, y, 0), vmath.vector3(7, 10, 0))
+    gui.set_color(n, PAPERS[i % #PAPERS + 1])
+    local a = i / 22 * math.pi * 2
+    local seconds = 0.9 + (i % 5) * 0.12
+    gui.animate(n, "position.x", x + math.cos(a) * (40 + (i * 37) % 60), gui.EASING_OUTQUAD, seconds)
+    gui.animate(n, "position.y", y + 34 + math.sin(a) * 30, gui.EASING_OUTQUAD, seconds * 0.4, 0, function()
+      gui.animate(n, "position.y", y - 70 - (i * 13) % 30, gui.EASING_INQUAD, seconds * 0.6) end)
+    gui.animate(n, "rotation.z", (i % 2 == 0 and 1 or -1) * (200 + i * 20), gui.EASING_LINEAR, seconds)
+    gui.animate(n, "color.w", 0, gui.EASING_INCUBIC, seconds, 0, function() gui.delete_node(n) end)
+  end
+end
+
 local function sync_story(self)
+  self.tasks_done = self.data.story and cues.tasks_done(self.data.story) or 0
   local story = self.data.story
   local active = story and story.phase == "locked"
   local pose = active and story_sim.pose(story) or { slump = 0, speed = 1 }
@@ -200,7 +279,19 @@ end
 
 local function save(self)
   self.data.settings.reduced_motion = shared.settings.reduced_motion
-  if not storage.save(self.data) then
+  -- a practice semester lives in memory only: what is written is the real one
+  local where = tab_guard.state()
+  if where ~= "ok" and self.save_trouble ~= where then
+    self.save_trouble = where
+    toast(self, tab_guard.NOTICE[where], true)
+    self.save_note_until = self.toast_until
+  end
+  if where == "other" then return end -- an older tab must not undo the newer one's progress
+  local shown = self.data.story
+  if self.practice then self.data.story = self.practice.kept end
+  local ok = storage.save(self.data)
+  self.data.story = shown
+  if not ok then
     toast(self, "Could not save on this device. Your changes are kept until the page closes.", true)
   end
 end
@@ -239,9 +330,19 @@ local function context(self)
     if res.reason == "new_day" then from, to = clock.MIDNIGHT, clock.MIDNIGHT + (res.to or clock.WAKE) end
     if res.reason == "semester_over" then from, to = nil, nil end
     if from and to and from ~= to then story_changed_light(self, from, to) end
-    toast(self, story_text.describe_last(st))
+    show_activity(self, res, went_to)
+    play(self, cues.after(st, self.tasks_done or 0))
     changed(self)
+    -- Activities shows what just happened itself; elsewhere it needs a message
+    if self.screen ~= "activities" or st.decision or st.phase == "finished" then
+      toast(self, story_text.describe_last(st))
+      render(self)
+    end
     if st.phase == "finished" then
+      -- the results open over the plaza, not behind whichever roof was last
+      local home = locations.PLAYER_START
+      shared.input.target = nil
+      msg.post("/actors#actors", "place_player", { x = home.x, z = home.z })
       open_root(self, "performance", { view = "results" })
     elseif res.reason == "new_day" and res.notes then
       local week = (st.day - 1) % 7 == 0 and (st.day - 1) / 7 or nil
@@ -260,15 +361,47 @@ local function context(self)
     back = function() back(self) end,
     render = function() render(self) end,
     changed = function() changed(self) end,
+    practice = function() return self.practice ~= nil end,
+    practice_start = function()
+      if self.practice then return end
+      self.practice = { kept = self.data.story, progress = tutorial.new() }
+      self.data.story, self.offer = nil, nil
+      self.toast = nil
+      close(self)
+      msg.post("/actors#actors", "place_player", locations.PLAYER_START)
+      changed(self)
+    end,
+    -- back to the real semester exactly as it was left
+    practice_end = function()
+      if not self.practice then return end
+      local finished = self.data.story and self.data.story.phase == "finished"
+      self.data.settings.tutorial_seen = true -- not before: a page closed halfway offers it again
+      self.data.story, self.practice, self.trans = self.practice.kept, nil, nil
+      if finished then -- what the guide has shown need not be explained again
+        for _, id in ipairs({ "plan_estimates", "plan_timetable", "activities" }) do self.data.settings.tips_seen[id] = true end
+      end
+      close(self)
+      if not self.data.story and finished then open_root(self, "story_setup") end
+      toast(self, self.data.story and "Back to your own semester, just as you left it." or "Practice over. Whenever you are ready, plan a real one.")
+      changed(self)
+    end,
+    practice_decline = function()
+      self.offer = nil
+      self.data.settings.tutorial_seen = true
+      changed(self)
+    end,
     open_place = function(id)
+      if self.practice and id ~= "board" and self.data.story and self.data.story.phase == "locked" then self.practice.visited = true end
       open(self, "place", { id = id })
       walk_to_place(id) -- after open(), which stops any earlier movement
     end,
 
     story_start = function(draft)
-      local st, reason = story_sim.new(draft, os.time())
+      local st, reason = story_sim.new(draft, os.time(), { practice = self.practice and true or nil })
       if not st then return nil, reason end
-      self.data.story = st
+      -- a student being replaced goes into the history first, never lost
+      if not self.practice then story_sim.retire(self.data.story_history, self.data.story) end
+      self.data.story, self.offer = st, nil
       toast(self, "Plan " .. st.profile.name .. "'s semester.")
       open_root(self, "schedule")
       changed(self)
@@ -279,21 +412,28 @@ local function context(self)
       if not ok then toast(self, reason, true) end
       changed(self)
     end,
+    -- returns why not, so the panel can say it beside the button
     story_plan_add = function(key, days, start, finish)
       local ok, reason
       if #days == 1 then ok, reason = story_sim.plan_add_slot(story(), key, days[1], start, finish)
       else ok, reason = story_sim.plan_add_recurring(story(), key, days, start, finish) end
-      if not ok then toast(self, reason, true) end
       changed(self)
+      return not ok and reason or nil
     end,
     story_plan_remove = function(id)
       local ok, reason = story_sim.plan_remove_slot(story(), id)
       if not ok then toast(self, reason, true) end
       changed(self)
     end,
+    story_plan_move = function(id, day, start, finish)
+      local ok, reason = story_sim.plan_move_slot(story(), id, day, start, finish)
+      changed(self)
+      return not ok and reason or nil
+    end,
     story_plan_auto = function()
       story_sim.plan_autoplan(story())
-      toast(self, "Quick plan applied. Adjust it as you like.")
+      local spare = timetable.total_of_kind(story().plan, "buffer")
+      toast(self, "A first draft, built on your guesses" .. (spare > 0 and (", with " .. clock.hm(spare) .. " of contingency. Is that enough? You decide.") or ". Contingency is left to you."))
       changed(self)
     end,
     story_plan_confirm = function()
@@ -304,7 +444,19 @@ local function context(self)
       begin_transition(self, clock.WAKE - 30, clock.WAKE)
       changed(self)
     end,
+    story_restart = function()
+      local old = story()
+      if not old then return end
+      local nxt, reason = story_sim.restart(old, os.time())
+      if not nxt then toast(self, reason, true); return end
+      story_sim.retire(self.data.story_history, old)
+      self.data.story = nxt
+      toast(self, "A fresh start for " .. nxt.profile.name .. ". The old attempt is kept in Performance.")
+      open_root(self, "schedule")
+      changed(self)
+    end,
     story_next_semester = function()
+      if self.practice then self.ctx.practice_end(); return end
       local old = story()
       local nxt, reason = story_sim.next_semester(old)
       if not nxt then toast(self, reason, true); return end
@@ -336,6 +488,14 @@ local function context(self)
           return
         end
       end
+      after(self, res, err, args)
+    end,
+    story_follow = function(args, nights)
+      local st = story()
+      local res, err = story_sim.follow(st, nights)
+      local where = st.phase == "locked" and story_sim.view(st).place
+      -- with nothing under way now, the student is still where they last were
+      go_to(where or (res and st.last and st.last.follow and st.last.follow.place))
       after(self, res, err, args)
     end,
     story_work = function(key)
@@ -370,6 +530,11 @@ local function context(self)
       shared.settings.reduced_motion = not shared.settings.reduced_motion
       changed(self)
     end,
+    toggle_sound = function()
+      self.data.settings.sound_off = not self.data.settings.sound_off or nil
+      changed(self)
+      play(self, "tap")
+    end,
     toggle_tips = function()
       local s = self.data.settings
       s.tips_off = not s.tips_off
@@ -402,17 +567,35 @@ local function top_bar(self)
   local ui = self.ui
   ui:box(theme.W / 2, theme.H - theme.TOP_HEIGHT / 2, theme.W, theme.TOP_HEIGHT, theme.bar)
   ui:text(20, theme.H - 25, "THE OPPORTUNITY ATLAS", { pivot = gui.PIVOT_W, font = "head", color = theme.white })
-  ui:box(470, theme.H - 25, 190, 32, theme.story)
-  ui:text(470, theme.H - 25, "STORY (FICTIONAL)", { font = "small", color = theme.white })
-  ui:text(theme.W - 20, theme.H - 25, "F enter | Esc menu",
-    { pivot = gui.PIVOT_E, font = "small", color = theme.white })
+  ui:card(470, theme.H - 25, 190, 32, self.practice and theme.blue or theme.story)
+  ui:text(470, theme.H - 25, self.practice and "PRACTICE" or "STORY (FICTIONAL)", { font = "small", color = theme.white })
+  -- stays for as long as it is true, unlike the message that explains it
+  local trouble = self.save_trouble and tab_guard.SHORT[self.save_trouble]
+  ui:text(theme.W - 20, theme.H - 25, trouble or "F enter | Esc menu",
+    { pivot = gui.PIVOT_E, font = "small", color = trouble and theme.amber or theme.white })
+  -- where we are in the semester: a mark a day, today's lit, deadlines below
+  local story = self.data.story
+  if story and story.phase == "locked" then
+    local x0, step = 1076 - story.days * 12, 12
+    for day = 1, story.days do
+      local c = day == story.day and theme.amber or theme.white
+      ui:box(x0 + (day - 0.5) * step, theme.H - 25, 8, day == story.day and 14 or 8,
+        day <= story.day and c or vmath.vector4(1, 1, 1, 0.28))
+    end
+    for _, t in ipairs(story.tasks) do
+      if t.status ~= "done" then ui:box(x0 + (t.due - 0.5) * step, theme.H - 37, 8, 3, t.status == "overdue" and theme.red or theme.amber) end
+    end
+  end
   if self.toast then
     local width = self.screen and 700 or 1000
-    local x = self.screen and 380 or theme.W / 2
-    local _, h = ui:text(x - width / 2 + 14, theme.H - theme.TOP_HEIGHT - 16, self.toast,
+    local wide = self.screen and self.wide -- there it lies over the top bar, clear of the title
+    local x = self.screen and not wide and 380 or (wide and 700 or theme.W / 2)
+    local top = theme.H - (wide and 3 or theme.TOP_HEIGHT + 8)
+    local _, h = ui:text(x - width / 2 + 14, top - 8, self.toast,
       { pivot = gui.PIVOT_NW, width = width - 28, font = "small", color = theme.white })
-    local box = ui:box(x, theme.H - theme.TOP_HEIGHT - 8 - (h + 16) / 2, width, h + 16, self.toast_bad and theme.red or theme.green)
+    local box = ui:card(x, top - (h + 16) / 2, width, h + 16, self.toast_bad and theme.red or theme.green)
     gui.move_below(box, ui.nodes[#ui.nodes - 1])
+    self.toast_h = h + 16 -- building labels keep clear of it
   end
 end
 
@@ -432,25 +615,90 @@ end
 local function panel(self)
   local ui = self.ui
   local module = screens[self.screen]
-  local x, w = theme.PANEL_X, theme.PANEL_W
+  local wide = module.wide and module.wide(self.args, self.ctx)
+  local x, w = wide and theme.WIDE_X or theme.PANEL_X, wide and theme.WIDE_W or theme.PANEL_W
+  self.panel_left, self.wide = x - w / 2, wide
   local h = theme.PANEL_TOP - theme.PANEL_BOTTOM
-  ui:box(x, theme.PANEL_BOTTOM + h / 2, w, h, theme.panel)
+  local card = ui:card(x, theme.PANEL_BOTTOM + h / 2, w, h, theme.panel, true)
+  local shade = ui.nodes[#ui.nodes - 1]
   local title = type(module.title) == "function" and module.title(self.args, self.ctx) or module.title
   ui:text(x - w / 2 + 20, theme.PANEL_TOP - 28, title, { pivot = gui.PIVOT_W, font = "head" })
   ui:button(x + w / 2 - 70, theme.PANEL_TOP - 28, 120, 36, #self.stack > 0 and "Back (Esc)" or "Close (Esc)",
     function() back(self) end, { id = "close", style = "secondary", font = "small" })
+  ui.low = theme.PANEL_TOP - 90
   module.build(ui, self.ctx, self.args)
+  -- the panel ends where its content does: the rest of the campus stays in view
+  local bottom = math.max(theme.PANEL_BOTTOM, math.floor(ui.low - 18))
+  ui.low, self.panel_bottom = nil, bottom
+  h = theme.PANEL_TOP - bottom
+  gui.set_size(card, vmath.vector3(w, h, 0)); gui.set_position(card, vmath.vector3(x, bottom + h / 2, 0))
+  gui.set_size(shade, vmath.vector3(w + 24, h + 24, 0)); gui.set_position(shade, vmath.vector3(x, bottom + h / 2 - 3, 0))
+  ui:focus_last("close") -- Tab reaches the choices before the way out
 end
 
-render = function(self)
+-- One card above the navigation bar: the practice guide, or the offer of it.
+local GUIDE_W = 640
+local function guide_card(self)
+  local ui = self.ui
+  self.guide_top = nil
+  local title, text, buttons
+  local step
+  if self.practice then
+    local p = self.practice
+    local n
+    step, n = tutorial.current(p.progress, { story = self.data.story, screen = self.screen, args = self.args, visited = p.visited })
+    if not step then return end
+    title, text = "Practice " .. n .. "/" .. #tutorial.STEPS .. ": " .. step.title, step.text
+    buttons = { { "Leave practice", "guide:leave", self.ctx.practice_end, "secondary" } }
+  elseif self.offer and not self.screen and not self.data.story then
+    title = "New here?"
+    text = "Plan a student's semester, live it on this campus, and see how the plan held up. " ..
+      "Three practice days show you how, in about three minutes."
+    buttons = { { "Show me", "guide:start", self.ctx.practice_start, "story" }, { "Skip", "guide:skip", self.ctx.practice_decline, "secondary" } }
+  else return end
+  local x = self.screen and not self.wide and 370 or theme.W / 2
+  self.guide_x = x
+  local bottom = theme.NAV_HEIGHT + 12
+  local _, h = ui:text(x - GUIDE_W / 2 + 18, bottom + 200, text, { pivot = gui.PIVOT_NW, width = GUIDE_W - 36, font = "small" })
+  local tall = h + 52
+  gui.set_position(ui.nodes[#ui.nodes], vmath.vector3(x - GUIDE_W / 2 + 18, bottom + h + 12, 0))
+  local words = ui.nodes[#ui.nodes]
+  local shade = ui:card(x, bottom + tall / 2, GUIDE_W, tall, theme.panel, true)
+  gui.move_below(shade, words)
+  gui.move_below(ui.nodes[#ui.nodes - 1], shade)
+  ui:text(x - GUIDE_W / 2 + 18, bottom + tall - 20, title, { pivot = gui.PIVOT_W, font = "body", color = self.practice and theme.blue or theme.story })
+  local bx = x + GUIDE_W / 2 - 12
+  for i = #buttons, 1, -1 do
+    local b = buttons[i]
+    local w = #b[1] * theme.char_width.small + 26
+    ui:button(bx - w / 2, bottom + tall - 20, w, 28, b[1], b[3], { id = b[2], style = b[4], font = "small" })
+    bx = bx - w - 8
+  end
+  self.guide_top = bottom + tall
+  if step then ui:point_at(step.target) end
+end
+
+draw = function(self)
   local ui = self.ui
   shared.camera.panel = self.screen ~= nil
+  shared.camera.visit = self.screen == "place"
   ui:clear()
-  top_bar(self)
   if self.screen then panel(self) end
+  top_bar(self)
   nav_bar(self)
+  guide_card(self)
   ui:draw_focus()
-  if self.hud then gui.move_above(self.hud, nil) end -- keep the clock above the bar
+  if self.hud then -- keep the clock above the bar, and below a message lying on it
+    gui.move_above(self.hud, nil)
+    if self.toast and self.screen and self.wide then gui.move_below(self.hud, ui.nodes[1]) end
+  end
+  local controls = {}
+  for _, item in ipairs(ui.items) do
+    controls[#controls + 1] = { id = tostring(item.id), label = item.label or item.id, x = item.x, y = theme.H - item.y }
+  end
+  local focused = ui.keyboard and ui:focused()
+  -- with nothing in focus on a new panel, at least its first words are read out
+  page_text.publish(ui.said, controls, focused and tostring(focused.label or focused.id) or (self.screen and ui.said[1]) or "", ui.alert or self.toast)
 end
 
 ---------------------------------------------------------------------------
@@ -463,20 +711,27 @@ local function create_labels(self)
   for _, place in ipairs(locations.list) do all[#all + 1] = place end
   all[#all + 1] = locations.board
   for _, place in ipairs(all) do
-    local width = (#place.name + 12) * theme.char_width.body + 16
+    local width = #place.name * theme.char_width.body + 40
     local bg = gui.new_box_node(vmath.vector3(0, 0, 0), vmath.vector3(width, 30, 0))
     gui.set_color(bg, vmath.vector4(1, 0.97, 0.90, 0.92))
     gui.set_adjust_mode(bg, gui.ADJUST_STRETCH)
+    skin.round(bg)
     local text = gui.new_text_node(vmath.vector3(0, 0, 0), place.name)
     gui.set_font(text, theme.fonts.body)
     gui.set_color(text, theme.ink)
     gui.set_parent(text, bg)
+    -- a chip in the building's own colour, as on its roof, door and sign
+    local chip = gui.new_box_node(vmath.vector3(-width / 2 + 4, 0, 0), vmath.vector3(8, 30, 0))
+    local rc = place.roof or { 0.90, 0.70, 0.34, 1 }
+    gui.set_color(chip, vmath.vector4(rc[1] * 0.85, rc[2] * 0.85, rc[3] * 0.85, 1))
+    gui.set_parent(chip, bg)
     local top = place.h and (place.h + LABEL_HEIGHT) or 3.6
-    self.labels[#self.labels + 1] = { id = place.id, name = place.name, node = bg, text = text, width = width,
+    self.labels[#self.labels + 1] = { id = place.id, name = place.name, node = bg, text = text, chip = chip, width = width,
       x = place.x, y = top, z = place.z }
   end
   self.prompt_bg = gui.new_box_node(vmath.vector3(theme.W / 2 - 160, theme.NAV_HEIGHT + 40, 0), vmath.vector3(560, 40, 0))
   gui.set_color(self.prompt_bg, theme.bar)
+  skin.round(self.prompt_bg)
   self.prompt = gui.new_text_node(vmath.vector3(0, 0, 0), "")
   gui.set_font(self.prompt, theme.fonts.body)
   gui.set_color(self.prompt, theme.white)
@@ -491,6 +746,10 @@ end
 local SIDE_MARK = { left = "< %s", right = "%s >", up = "^ %s", down = "v %s" }
 
 local function update_labels(self)
+  if self.screen and self.wide then -- nothing of the campus is left to name
+    for _, label in ipairs(self.labels) do gui.set_enabled(label.node, false); label.shown = nil end
+    return
+  end
   local entries, names = {}, {}
   for _, label in ipairs(self.labels) do
     local nx, ny = view.to_ndc(label.x, label.y, label.z)
@@ -506,24 +765,37 @@ local function update_labels(self)
       local dx, dz = label.x - shared.player.x, label.z - shared.player.z
       x = theme.W / 2 + (dx * math.cos(view.yaw) - dz * math.sin(view.yaw)) * 20
     end
+    label.words = label.name
+    if self.badges[label.id] then label.words = self.badges[label.id] .. ": " .. label.name
+    elseif self.offers[label.id] then label.words = label.name .. " (" .. self.offers[label.id] .. ")" end
+    label.width = (#label.words + 2) * theme.char_width.body + 32 -- room for a direction mark
     entries[#entries + 1] = { id = label.id, x = x, y = y, w = label.width,
       priority = label.id == self.goal_place and 2 or (label.id == "board" and 1 or 0) }
     names[label.id] = label
   end
-  local right = self.screen and (theme.PANEL_X - theme.PANEL_W / 2) or theme.W
-  local placed = labels.arrange(entries, { left = 0, right = right, bottom = theme.NAV_HEIGHT + 46,
-    top = theme.H - theme.TOP_HEIGHT })
+  local right = self.screen and self.panel_left or theme.W
+  local bottom = self.guide_top or (theme.NAV_HEIGHT + (self.screen and 4 or (self.prompt_tall or 40) + 18))
+  local placed = labels.arrange(entries, { left = 0, right = right, bottom = bottom,
+    top = theme.H - theme.TOP_HEIGHT - (self.toast and self.toast_h + 8 or 0) })
   for id, tag in pairs(placed) do
     local label = names[id]
+    -- with a panel open the campus is a backdrop: name only what is in sight
+    if tag.side and self.screen and id ~= self.goal_place then
+      gui.set_enabled(label.node, false)
+      label.shown = nil
+    else
     gui.set_position(label.node, vmath.vector3(tag.x, tag.y, 0))
-    local text = tag.side and string.format(SIDE_MARK[tag.side], label.name) or label.name
-    if self.badges[id] then text = self.badges[id] .. ": " .. label.name end
+    local text = tag.side and string.format(SIDE_MARK[tag.side], label.words) or label.words
     if label.shown ~= text then
       label.shown = text
       gui.set_text(label.text, text)
+      gui.set_size(label.node, vmath.vector3(label.width, 30, 0))
+      gui.set_position(label.chip, vmath.vector3(-label.width / 2 + 4, 0, 0))
     end
-    gui.set_color(label.node, id == self.goal_place and vmath.vector4(1, 0.80, 0.30, 0.97) or vmath.vector4(1, 0.97, 0.90, 0.92))
+    gui.set_color(label.node, id == self.goal_place and vmath.vector4(1, 0.80, 0.30, 0.97) or
+      (self.offers[id] and vmath.vector4(0.80, 0.94, 0.86, 0.95) or vmath.vector4(1, 0.97, 0.90, 0.92)))
     gui.set_enabled(label.node, true)
+    end
   end
 end
 
@@ -538,24 +810,42 @@ local function update_prompt(self)
   local p = shared.player
   local near = not self.screen and movement.nearest(self.doors, p.x, p.z, INTERACT_RADIUS) or nil
   self.near = near and near.id or nil
-  local text = near and ("Enter or F: go into " .. locations.get(near.id).name) or (not self.screen and self.guide)
+  -- the student usually stands at a door, so the guide goes under the door's line
+  local guide = not self.screen and not self.guide_top and self.guide or nil
+  local door = near and ("Enter or F: go into " .. locations.get(near.id).name) or nil
+  local text = door and guide and (door .. "\n" .. guide) or door or guide
+  local tall = door and guide and 64 or 40
   if text and text ~= self.prompt_text then
     self.prompt_text = text
     gui.set_text(self.prompt, text)
+    gui.set_size(self.prompt_bg, vmath.vector3(math.max(door and #door or 0, guide and #guide or 0) * theme.char_width.body + 40, tall, 0))
   end
+  -- above the guide card when there is one, centred when the view is
+  gui.set_position(self.prompt_bg, vmath.vector3(theme.W / 2, (self.guide_top or theme.NAV_HEIGHT + 12) + 8 + tall / 2, 0))
+  self.prompt_tall = tall
   gui.set_enabled(self.prompt_bg, text and true or false)
 end
 
 function init(self)
   msg.post(".", "acquire_input_focus")
+  skin.init()
   self.ui = widgets.new()
   self.stack = {}
   local notice
+  tab_guard.claim()
+  quick_input.start()
   self.data, notice = storage.load(story_sim.sanitize)
+  -- somebody new gets what they asked their system for; afterwards it is their choice here
+  if html5 and not self.data.story and #self.data.story_history == 0 and not self.data.settings.tutorial_seen and
+    html5.run("String(!!(window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches))") == "true" then
+    self.data.settings.reduced_motion = true
+  end
   shared.settings.reduced_motion = self.data.settings.reduced_motion
   self.ctx = context(self)
   self.held = {}
-  self.badges = {}
+  self.badges, self.offers = {}, {}
+  -- offered once, and only where there is nothing yet to lose sight of
+  self.offer = not self.data.story and #self.data.story_history == 0 and not self.data.settings.tutorial_seen
   self.doors = interactables()
   create_labels(self)
   refresh_campus(self)
@@ -581,6 +871,13 @@ function update(self, dt)
     self.toast = nil
     render(self)
   end
+  if self.show_until and now > self.show_until then
+    self.show_until, shared.pose.cheer, shared.pose.prop, shared.pose.act = nil, false, nil, nil
+  end
+  if self.party then
+    self.party = self.party - dt
+    if self.party <= 0 then self.party = nil; celebrate() end
+  end
   if self.trans then
     local tr = self.trans
     tr.t = tr.t + dt
@@ -603,6 +900,7 @@ function update(self, dt)
   if not self.screen then
     shared.input.x, shared.input.y = held_axis(self)
   end
+  drawn(self)
   update_labels(self)
   update_prompt(self)
 end
@@ -639,7 +937,18 @@ local function handle_click(self, action)
   local item = ui:item_at(action.x, action.y)
   if item then
     ui.keyboard = false
+    play(self, "tap")
     ui:activate(item)
+    render(self)
+    self.pressed = item.id
+    return
+  end
+  local spot = ui:spot_at(action.x, action.y)
+  if spot then
+    ui.keyboard = false
+    self.dragging = spot.drop and spot.id or nil
+    play(self, "tap")
+    spot.fn(action.x, action.y)
     render(self)
     return
   end
@@ -648,9 +957,11 @@ local function handle_click(self, action)
     self.ctx.open_place(label)
     return
   end
-  local over_panel = self.screen and action.x > theme.PANEL_X - theme.PANEL_W / 2
+  local over_panel = self.screen and action.x > self.panel_left and action.y > (self.panel_bottom or 0)
   local over_bars = action.y < theme.NAV_HEIGHT or action.y > theme.H - theme.TOP_HEIGHT
-  if over_panel or over_bars then return end
+  local over_guide = self.guide_top and action.y < self.guide_top and
+    math.abs(action.x - self.guide_x) < GUIDE_W / 2
+  if over_panel or over_bars or over_guide then return end
   -- A form with typed input is not discarded by a stray click on the campus.
   if self.screen and screens[self.screen].keeps_input then return end
   local gx, gz = view.ground_from_ndc(action.x / theme.W * 2 - 1, action.y / theme.H * 2 - 1)
@@ -661,8 +972,22 @@ local function handle_click(self, action)
 end
 
 function on_input(self, action_id, action)
-  if not action_id then return false end
   local ui = self.ui
+  if not action_id then
+    if action.x then
+      local spot = self.dragging and ui:spot_named(self.dragging)
+      if spot and spot.drag then spot.drag(action.x, action.y) else ui:hover(action.x, action.y) end
+    end
+    return false
+  end
+  drawn(self) -- what is pressed must be what is there now
+  if action_id == A.click and action.released and self.dragging then
+    local spot = ui:spot_named(self.dragging)
+    self.dragging = nil
+    if spot and spot.drop then spot.drop(action.x, action.y); render(self) end
+    return true
+  end
+  if action_id == A.shift then self.shift = not action.released; return true end
   if ui.editing and handle_text_entry(self, action_id, action) then return true end
 
   local move = MOVE_KEYS[action_id]
@@ -670,8 +995,18 @@ function on_input(self, action_id, action)
     if action.pressed then self.held[move] = true elseif action.released then self.held[move] = false end
     return true
   end
-  if not (action.pressed or (action.repeated and (action_id == A.up or action_id == A.down or action_id == A.tab))) then
+  if not (action.pressed or (action.repeated and (action_id == A.up or action_id == A.down or action_id == A.left or action_id == A.right or action_id == A.tab))) then
     return false
+  end
+
+  -- something the keyboard works inside, such as the timetable, goes first
+  local inside = self.screen and ui.keyboard and ui:focused()
+  local key = inside and inside.keys and KEY_NAMES[action_id]
+  if key and inside.keys[key] then
+    play(self, "tap")
+    inside.keys[key]()
+    render(self)
+    return true
   end
 
   if action_id == A.click then
@@ -685,15 +1020,24 @@ function on_input(self, action_id, action)
     if not self.screen then shared.input.zoom = action_id == A.zoom_in and -1 or 1 end
   elseif action_id == A.turn_left or action_id == A.turn_right then
     if not self.screen then shared.input.turn = action_id == A.turn_left and -1 or 1 end
-  elseif action_id == A.tab or (self.screen and (action_id == A.up or action_id == A.down or action_id == A.left or action_id == A.right)) then
-    local delta = (action_id == A.up or action_id == A.left) and -1 or 1
-    ui:move_focus(delta)
+  elseif action_id == A.tab then
+    ui:move_focus(self.shift and -1 or 1)
+    render(self)
+  elseif self.screen and (action_id == A.up or action_id == A.down or action_id == A.left or action_id == A.right) then
+    ui:move_towards(action_id == A.left and -1 or (action_id == A.right and 1 or 0), action_id == A.down and -1 or (action_id == A.up and 1 or 0))
     render(self)
   elseif (action_id == A.confirm or action_id == A.interact) and not self.just_submitted then
     local item = ui.keyboard and ui:focused()
+    -- with nothing focused, Enter presses the panel's main button
+    if not item and self.screen and action_id == A.confirm then
+      item = ui:primary()
+      if item then ui.keyboard = true end
+    end
     if item then
+      play(self, "tap")
       ui:activate(item)
       render(self)
+      self.pressed = item.id
     elseif not self.screen and self.near then
       self.ctx.open_place(self.near)
     end
@@ -706,4 +1050,6 @@ end
 
 function final(self)
   if self.data then save(self) end
+  self.ui:clear()
+  skin.final()
 end

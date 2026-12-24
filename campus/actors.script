@@ -1,57 +1,45 @@
--- The player and campus residents: movement, animation and their shared mesh.
+-- The student: movement, animation and mesh. Everybody else is in
+-- campus/crowd.script.
 -- Movement rules live in campus/movement.lua; this script feeds them input
 -- from campus/shared.lua and redraws the people each frame.
 local shared = require "campus.shared"
 local view = require "campus.view"
 local movement = require "campus.movement"
+local route = require "campus.route"
 local collision = require "campus.collision"
 local locations = require "campus.locations"
 local figures = require "campus.figures"
 local geometry = require "campus.geometry"
 local mesh_buffer = require "campus.mesh_buffer"
+local walk_cache = require "campus.walk_cache"
 
 local PROFILE = false -- true: print the average actor update cost every 300 frames (debug builds)
-local SLOT = 1200 -- vertices reserved per person (the busiest full-detail look is about 1100)
-local WAVE_DISTANCE = 5
-local FAR_DISTANCE = 20 -- beyond this a person is drawn with the cheaper LOD
-local CULL_DISTANCE = 45
+local SLOT = 1560 -- vertices reserved for a person; tests/campus_test.lua keeps every look inside it
 local IDLE_BOB = 0.025
--- Rebuild cadence in seconds (not frames, so fast displays cost no more):
--- moving or waving people stay smooth, idle ones only drift and breathe, and
--- people off screen or far away are left as they were.
-local PLAYER_IDLE_INTERVAL, NPC_WAVE_INTERVAL, NPC_IDLE_INTERVAL = 1 / 20, 1 / 30, 1 / 8
+local PLAYER_IDLE_INTERVAL = 1 / 20 -- seconds, not frames, so fast displays cost no more
 
 local function bounds()
   local b = locations.BOUNDS
   return { b.min_x, 0, b.min_z, b.max_x, 3, b.max_z }
 end
 
--- Is the ground point inside (or just outside) the camera's view?
-local function on_screen(x, z)
-  local vp = view.view_projection
-  if not vp then return true end
-  local v = vp * vmath.vector4(x, 0.9, z, 1)
-  if v.w <= 0 then return false end
-  return math.abs(v.x / v.w) < 1.25 and math.abs(v.y / v.w) < 1.25
-end
-
 function init(self)
   self.mesh_path = go.get("#mesh", "vertices")
-  local actors = #locations.list + 1
-  self.target = mesh_buffer.create(SLOT * actors)
+  self.target = mesh_buffer.create(SLOT)
   self.world = collision.world()
   local start = locations.PLAYER_START
   self.player = movement.new(start.x, start.z)
   self.clock = 0
+  self.walk = walk_cache.new()
   self.builder = geometry.builder() -- reused every rebuild: no per-frame tables
-  self.slots = { 0 } -- vertices currently written per slot (1 = player)
-  self.npcs = {}
-  for i, place in ipairs(locations.list) do
-    local x, z, yaw = locations.npc_point(place)
-    self.npcs[i] = { id = place.id, x = x, z = z, yaw = yaw, shirt = place.npc.shirt, phase = i * 1.7,
-      look = (i % (#figures.looks - 1)) + 2, slot = i + 1, next = i * 0.013 }
-    self.slots[i + 1] = 0
-  end
+  self.used = 0 -- vertices written last time
+end
+
+-- Someone standing still shifts their weight and looks about, unhurriedly and
+-- out of step with everyone else.
+local function idle(t)
+  local look = math.sin(t * 0.23) + math.sin(t * 0.13 + 1.7)
+  return math.sin(t * 0.4) * 0.05, look > 0.8 and (look - 0.8) * 0.6 or (look < -0.9 and (look + 0.9) * 0.6 or 0)
 end
 
 local function sync_shared(self)
@@ -60,18 +48,19 @@ local function sync_shared(self)
   shared.player.moving = p.moving
 end
 
--- Rebuilds one person into its slot of the shared buffer.
-local function draw(self, slot, x, z, yaw, pose)
+local function draw(self, x, z, yaw, pose)
   local b = self.builder
   b.count = 0
   figures.person(b, x, z, yaw, pose)
-  self.slots[slot] = mesh_buffer.write_slot(self.target, b, (slot - 1) * SLOT, SLOT, self.slots[slot])
+  self.used = mesh_buffer.write_slot(self.target, b, 0, SLOT, self.used)
 end
 
 function update(self, dt)
   local input = shared.input
   if input.target then
-    self.player.target = input.target
+    local way = route.find(self.world, self.player.x, self.player.z, input.target.x, input.target.z)
+    self.player.target = table.remove(way, 1)
+    self.player.way = way
     input.target = nil
   end
   local pose = shared.pose
@@ -85,36 +74,28 @@ function update(self, dt)
   local p = self.player
 
   -- the player: every frame while walking, otherwise at a lower rate
-  if p.moving or self.clock >= (self.player_next or 0) or self.slots[1] == 0 or self.last_slump ~= pose.slump then
+  if p.moving or (pose.act and not calm) or self.clock >= (self.player_next or 0) or self.used == 0 or self.last_slump ~= pose.slump then
     self.player_next = self.clock + PLAYER_IDLE_INTERVAL
     local bounce = 0
     if not p.moving and not calm then
       bounce = pose.cheer and math.abs(math.sin(self.clock * 4)) * 0.08 or math.sin(self.clock * 2) * IDLE_BOB
     end
     self.last_slump = pose.slump
-    draw(self, 1, p.x, p.z, p.yaw, { shirt = figures.colors.student, phase = p.moving and p.phase or self.clock * 3, moving = p.moving,
-      slump = pose.slump, bounce = bounce, marker = true, cheer = pose.cheer and not calm })
+    local sway, glance = 0, 0
+    if not p.moving and not calm then sway, glance = idle(self.clock * 3) end
+    local act = not p.moving and not calm and pose.act or nil
+    if p.moving and not (pose.cheer and not calm) then
+      self.used = mesh_buffer.write_slot(self.target, walk_cache.get(self.walk, p.yaw, p.phase, pose.slump, figures.colors.student),
+        0, SLOT, self.used, p.x, p.z)
+    else
+      draw(self, p.x, p.z, p.yaw, { shirt = figures.colors.student, phase = act == "run" and self.clock * 8 or p.moving and p.phase or self.clock * 3, moving = p.moving or act == "run",
+        act = act ~= "run" and act or nil,
+        slump = pose.slump, bounce = bounce, marker = true, cheer = pose.cheer and not calm,
+        prop = not p.moving and pose.prop or nil, sway = sway, glance = glance })
+    end
     dirty = true
   end
 
-  for _, npc in ipairs(self.npcs) do
-    npc.phase = npc.phase + dt * 3
-    local d2 = (npc.x - p.x) ^ 2 + (npc.z - p.z) ^ 2
-    local near = d2 < WAVE_DISTANCE * WAVE_DISTANCE
-    local alert = shared.npc.alert[npc.id]
-    local waving = (near or alert) and not calm
-    local interval = waving and NPC_WAVE_INTERVAL or NPC_IDLE_INTERVAL
-    local first = self.slots[npc.slot] == 0
-    if first or (self.clock >= npc.next and d2 < CULL_DISTANCE * CULL_DISTANCE and on_screen(npc.x, npc.z)) then
-      npc.next = self.clock + interval
-      local yaw = npc.yaw
-      if near or alert then yaw = math.atan2(p.x - npc.x, p.z - npc.z) end
-      draw(self, npc.slot, npc.x, npc.z, yaw, { shirt = npc.shirt, look = npc.look, phase = npc.phase, moving = false,
-        wave = waving, far = d2 > FAR_DISTANCE * FAR_DISTANCE,
-        bounce = calm and 0 or math.sin(npc.phase * 0.7) * IDLE_BOB })
-      dirty = true
-    end
-  end
   if dirty then mesh_buffer.commit(self.mesh_path, self.target, bounds()) end
 
   if PROFILE then
@@ -133,7 +114,7 @@ function on_message(self, message_id, message)
     self.player.target = nil
     sync_shared(self)
   elseif message_id == hash("daylight") then
-    go.set("#mesh", "tint", vmath.vector4(message.tint[1], message.tint[2], message.tint[3], 1))
+    go.set("#mesh", "tint", vmath.vector4(message.tint[1], message.tint[2], message.tint[3], message.glow or 0))
     go.set("#mesh", "haze", vmath.vector4(message.haze[1], message.haze[2], message.haze[3], 1))
   end
 end

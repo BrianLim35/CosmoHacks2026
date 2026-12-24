@@ -18,7 +18,7 @@ function M.build(ui, ctx, args)
   y = y - layout.label(ui, y, "Choose a fictional student's circumstances. They shape the fixed commitments in " ..
     "the timetable and the surprises that can happen. Nothing here is about you.", { font = "small", color = theme.story }) - 10
   ui:text(layout.LEFT, y - 16, "First name", { pivot = gui.PIVOT_W, font = "small", color = theme.muted })
-  ui:field(theme.PANEL_X + 50, y - 16, layout.WIDTH - 100, 32, d.model, { id = "story_name", max = profile.NAME_MAX })
+  ui:field(theme.PANEL_X + 50, y - 16, layout.WIDTH - 100, 32, d.model, { id = "story_name", name = "First name", max = profile.NAME_MAX })
   y = y - 44
   for _, field in ipairs(profile.fields) do
     ui:text(layout.LEFT, y - 14, field.label, { pivot = gui.PIVOT_W, font = "small", color = theme.muted })
@@ -35,7 +35,7 @@ function M.build(ui, ctx, args)
     y = y - layout.label(ui, y, line, { font = "small", color = theme.muted }) - 1
   end
   if d.error then y = y - layout.label(ui, y, d.error, { font = "small", color = theme.red }) end
-  layout.row(ui, layout.BOTTOM + 10, 40, {
+  layout.footer(ui, y, 40, {
     { label = "Plan the semester", id = "story:start", style = "story", run = function()
       d.name = d.model.value
       local ok, reason = ctx.story_start(d)

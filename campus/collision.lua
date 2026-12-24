@@ -9,6 +9,7 @@ local BUILDING_MARGIN = 0.3
 local TREE_RADIUS = 0.7
 local PLANTER_RADIUS = 1.0
 local LAMP_RADIUS = 0.25
+local BENCH_RADIUS, SIGN_RADIUS = 0.8, 0.6
 local RESOLVE_PASSES = 3
 
 -- Builds the static collision world from campus/locations.lua.
@@ -26,6 +27,12 @@ function M.world()
     min_z = board.z - board.d / 2, max_z = board.z + board.d / 2, id = board.id }
   for _, t in ipairs(locations.trees) do circles[#circles + 1] = { x = t[1], z = t[2], r = TREE_RADIUS } end
   for _, l in ipairs(locations.lamps) do circles[#circles + 1] = { x = l[1], z = l[2], r = LAMP_RADIUS } end
+  for _, p in ipairs(locations.benches) do circles[#circles + 1] = { x = p.x, z = p.z, r = BENCH_RADIUS } end
+  for _, place in ipairs(locations.list) do
+    local x, z = locations.sign_point(place)
+    circles[#circles + 1] = { x = x, z = z, r = SIGN_RADIUS }
+  end
+  for _, p in ipairs(locations.props) do circles[#circles + 1] = { x = p.x, z = p.z, r = p.r } end
   for _, p in ipairs(locations.planters) do circles[#circles + 1] = { x = p.x, z = p.z, r = PLANTER_RADIUS } end
   return { bounds = locations.BOUNDS, boxes = boxes, circles = circles }
 end

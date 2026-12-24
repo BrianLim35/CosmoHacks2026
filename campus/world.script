@@ -3,6 +3,7 @@
 local campus_mesh = require "campus.campus_mesh"
 local locations = require "campus.locations"
 local mesh_buffer = require "campus.mesh_buffer"
+local shared = require "campus.shared"
 
 local SKY = vmath.vector4(0.67, 0.85, 0.95, 1)
 local MSG_PROGRESS = hash("progress")
@@ -22,6 +23,16 @@ function init(self)
   rebuild(self, {})
 end
 
+function update(self, dt)
+  local eye, p = shared.camera.eye, shared.player
+  if not eye or (eye.open == 0 and self.closed) then return end
+  self.closed = eye.open == 0
+  local dx, dz = eye.x - p.x, eye.z - p.z
+  local d = math.sqrt(dx * dx + dz * dz + (eye.y - 1) ^ 2)
+  go.set("#mesh", "eye", vmath.vector4(eye.x, eye.y, eye.z, eye.open))
+  go.set("#mesh", "student", vmath.vector4(p.x, 1, p.z, 1 - 1.2 / d))
+end
+
 -- Time of day: tint the baked scene and sky (message sent by the campus UI).
 local MSG_DAYLIGHT = hash("daylight")
 
@@ -29,7 +40,7 @@ function on_message(self, message_id, message)
   if message_id == MSG_PROGRESS then
     rebuild(self, message)
   elseif message_id == MSG_DAYLIGHT then
-    go.set("#mesh", "tint", vmath.vector4(message.tint[1], message.tint[2], message.tint[3], 1))
+    go.set("#mesh", "tint", vmath.vector4(message.tint[1], message.tint[2], message.tint[3], message.glow or 0))
     go.set("#mesh", "haze", vmath.vector4(message.haze[1], message.haze[2], message.haze[3], 1))
     msg.post("@render:", "clear_color", { color = vmath.vector4(message.haze[1], message.haze[2], message.haze[3], 1) })
   end

@@ -33,7 +33,7 @@ function M.new_draft(items)
   for _, item in ipairs(items) do
     draft.items[#draft.items + 1] = {
       key = item.key, title = item.title, kind = item.kind, place = item.place, estimate = item.estimate,
-      due = item.due, important = item.important == true, clue = item.clue, typical = item.typical,
+      opens = item.opens, due = item.due, important = item.important == true, clue = item.clue, typical = item.typical,
     }
   end
   draft.items[#draft.items + 1] = { key = "buffer", title = "Contingency", kind = "buffer" }
@@ -134,15 +134,36 @@ local function new_slot(plan, key, day, start, finish, extra)
   return slot
 end
 
+-- The first start from `from` on (or, failing that, earlier) with room for `len` minutes, or nil.
+function M.next_free(plan, day, from, len)
+  for _, first in ipairs({ from, clock.PLAN_FROM }) do
+    for start = first, clock.MIDNIGHT - len, clock.STEP do
+      if M.check(plan, day, start, start + len, day) then return start end
+    end
+  end
+  return nil
+end
+
 -- Fixed commitments are created only by the game when the profile is chosen.
 function M.add_fixed(plan, key, day, start, finish, series)
   return new_slot(plan, key, day, start, finish, { fixed = true, series = series })
+end
+
+-- Why an assignment cannot be planned on `day` yet, or nil. Items saved
+-- before hand-out days existed have none and are open from day 1.
+function M.too_early(item, day)
+  if item and (item.opens or 1) > 1 and type(day) == "number" and day < item.opens then
+    return item.title .. " is handed out on day " .. item.opens .. "."
+  end
+  return nil
 end
 
 function M.add_slot(plan, key, day, start, finish, days)
   local item = M.find(plan, key)
   if not item then return nil, "Unknown activity." end
   if item.kind == "fixed" then return nil, "Fixed commitments cannot be added or moved." end
+  local early = M.too_early(item, day)
+  if early then return nil, early end
   local ok, reason = M.check(plan, day, start, finish, days)
   if not ok then return nil, reason end
   return new_slot(plan, key, day, start, finish)
@@ -154,6 +175,8 @@ function M.add_recurring(plan, key, day_list, start, finish, days)
   if not item or item.kind == "fixed" then return nil, "That cannot be repeated." end
   if #day_list == 0 then return nil, "Choose at least one day." end
   for _, day in ipairs(day_list) do
+    local early = M.too_early(item, day)
+    if early then return nil, early end
     local ok, reason = M.check(plan, day, start, finish, days)
     if not ok then return nil, "Day " .. day .. ": " .. reason end
   end
@@ -189,6 +212,8 @@ function M.move_slot(plan, id, day, start, finish, days)
   local s = M.slot_by_id(plan, id)
   if not s then return nil, "No such slot." end
   if s.fixed then return nil, "A fixed commitment cannot be moved." end
+  local early = M.too_early(M.find(plan, s.item), day)
+  if early then return nil, early end
   local ok, reason = M.check(plan, day, start, finish, days, id)
   if not ok then return nil, reason end
   s.day, s.start, s.finish, s.series = day, start, finish, nil
@@ -212,13 +237,18 @@ end
 
 -- Warnings shown before confirming. None blocks the plan: learning to plan
 -- includes making a plan that turns out too tight. `capacity` is the usable
--- study minutes per day for this student.
-function M.warnings(plan, days, capacity)
+-- study minutes per day for this student, `reserve` the contingency that covers
+-- ordinary overruns (story/evaluate.lua, the same figure the results use).
+function M.warnings(plan, days, capacity, reserve)
   local out = {}
   local estimates = 0
   for _, item in ipairs(plan.items) do
     if item.kind == "task" then
       estimates = estimates + item.estimate
+      if item.typical and item.estimate <= item.typical.lo then
+        out[#out + 1] = item.title .. ": " .. clock.hm(item.estimate) .. (item.estimate < item.typical.lo and " is less than anybody has ever needed." or
+          " is about the least it has ever taken.")
+      end
       local sched = M.scheduled(plan, item.key)
       if sched <= 0 then
         out[#out + 1] = item.title .. " has no time scheduled."
@@ -247,13 +277,16 @@ function M.warnings(plan, days, capacity)
   local buffer = M.total_of_kind(plan, "buffer")
   if buffer <= 0 then
     out[#out + 1] = "No contingency time is reserved. Estimates are often wrong and surprises happen."
-  elseif buffer < estimates * 0.1 then
-    out[#out + 1] = "Contingency is only " .. clock.hm(buffer) .. ", under a tenth of your estimates."
+  elseif buffer < (reserve and reserve * 0.85 or estimates * 0.06) then
+    out[#out + 1] = "Contingency is only " .. clock.hm(buffer) .. (reserve and ("; about " .. clock.hm(math.ceil(reserve / 15) * 15) .. " covers ordinary overruns.") or
+      ", under a tenth of your estimates.")
   end
   return out
 end
 
--- A starting timetable: each task in blocks before its deadline, a short
+-- A starting timetable: each task in blocks of up to 90 minutes, spread over
+-- the days between being handed out and the day before it is due (always on
+-- the lightest day that still has room, never crammed into the first), a short
 -- contingency block right after the day's last study block, and free time in
 -- the evening. The player can change all of it.
 function M.autoplan(plan, days, capacity)
@@ -265,31 +298,39 @@ function M.autoplan(plan, days, capacity)
   for _, item in ipairs(order) do
     local remaining = item.estimate
     local last = math.max(1, math.min(days, item.due - 1))
-    for _ = 1, 8 do
-      for day = 1, last do
-        if remaining <= 0 then break end
-        local block = math.min(90, remaining)
-        if M.day_load(plan, day) + block <= capacity then
+    while remaining > 0 do
+      local block = math.min(90, remaining)
+      local best, best_load, best_start
+      for day = math.min(item.opens or 1, last), last do
+        local load = M.day_load(plan, day)
+        if load + block <= capacity and (not best or load < best_load) then
           for _, start in ipairs(starts) do
             if M.check(plan, day, start, start + block, days) then
-              new_slot(plan, item.key, day, start, start + block)
-              remaining = remaining - block
+              best, best_load, best_start = day, load, start
               break
             end
           end
         end
       end
-      if remaining <= 0 then break end
+      if not best then break end
+      new_slot(plan, item.key, best, best_start, best_start + block)
+      remaining = remaining - block
+    end
+  end
+  local final = {}
+  for day = 1, days do
+    for _, s in ipairs(M.slots_on(plan, day)) do
+      local item = M.find(plan, s.item)
+      if item and item.kind == "task" then final[s.item] = s.id end
     end
   end
   for day = 1, days do
-    local slots = M.slots_on(plan, day)
-    local last_end
-    for _, s in ipairs(slots) do
-      local item = M.find(plan, s.item)
-      if item and item.kind == "task" then last_end = s.finish end
+    -- contingency follows the last session of each task, where an overrun shows
+    for _, s in ipairs(M.slots_on(plan, day)) do
+      if final[s.item] == s.id and M.check(plan, day, s.finish, s.finish + 30, days) then
+        new_slot(plan, "buffer", day, s.finish, s.finish + 30)
+      end
     end
-    if last_end and M.check(plan, day, last_end, last_end + 30, days) then new_slot(plan, "buffer", day, last_end, last_end + 30) end
     if M.check(plan, day, 1170, 1260, days) then new_slot(plan, "free", day, 1170, 1260) end
   end
   return true
@@ -298,16 +339,27 @@ end
 ---------------------------------------------------------------------------
 -- Baseline
 ---------------------------------------------------------------------------
+-- Joins values as text. tostring gives numbers the same text table.concat
+-- would, and turns anything a damaged save put there into text that cannot
+-- match the checksum, instead of an error.
+local function join(values, sep)
+  for i = 1, #values do values[i] = tostring(values[i]) end
+  return table.concat(values, sep)
+end
+
 local function canonical(plan)
   local parts = {}
   for _, item in ipairs(plan.items) do
-    parts[#parts + 1] = table.concat({ item.key, item.kind, item.estimate or 0, item.due or 0, item.important and 1 or 0 }, ",")
+    local fields = { item.key, item.kind, item.estimate or 0, item.due or 0, item.important and 1 or 0 }
+    -- only when present, so timetables locked before hand-out days still match
+    if item.opens then fields[#fields + 1] = item.opens end
+    parts[#parts + 1] = join(fields, ",")
   end
   local slots = {}
   for _, s in ipairs(plan.slots) do slots[#slots + 1] = s end
   table.sort(slots, function(a, b) if a.day ~= b.day then return a.day < b.day end return a.start < b.start end)
   for _, s in ipairs(slots) do
-    parts[#parts + 1] = table.concat({ s.day, s.start, s.finish, s.item, s.fixed and 1 or 0 }, ":")
+    parts[#parts + 1] = join({ s.day, s.start, s.finish, s.item, s.fixed and 1 or 0 }, ":")
   end
   return table.concat(parts, ";")
 end

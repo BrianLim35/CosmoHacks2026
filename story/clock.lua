@@ -57,13 +57,22 @@ end
 local KEYS = {
   { 0,    { 0.38, 0.42, 0.62 }, { 0.10, 0.12, 0.24 } },
   { 360,  { 0.62, 0.62, 0.80 }, { 0.45, 0.50, 0.70 } },
-  { 450,  { 0.95, 0.88, 0.82 }, { 0.80, 0.80, 0.86 } },
-  { 600,  { 1.00, 1.00, 1.00 }, { 0.67, 0.85, 0.95 } },
-  { 960,  { 1.00, 0.97, 0.88 }, { 0.72, 0.84, 0.92 } },
-  { 1110, { 1.00, 0.78, 0.60 }, { 0.95, 0.66, 0.50 } },
+  { 420,  { 1.10, 0.99, 0.86 }, { 0.95, 0.86, 0.80 } }, -- a clear early start: the first thing a player sees
+  { 600,  { 1.09, 1.08, 1.05 }, { 0.67, 0.85, 0.95 } },
+  { 960,  { 1.09, 1.04, 0.92 }, { 0.72, 0.84, 0.92 } },
+  { 1110, { 1.06, 0.80, 0.60 }, { 0.95, 0.66, 0.50 } },
   { 1230, { 0.62, 0.58, 0.80 }, { 0.30, 0.28, 0.48 } },
   { 1440, { 0.38, 0.42, 0.62 }, { 0.10, 0.12, 0.24 } },
 }
+
+-- How far lamps and windows show, 0 by day to 1 at night.
+function M.glow(minute)
+  minute = minute % M.MIDNIGHT
+  if minute < 360 or minute >= 1230 then return 1 end
+  if minute < 420 then return (420 - minute) / 60 end
+  if minute < 1020 then return 0 end
+  return (minute - 1020) / 210
+end
 
 function M.light(minute)
   minute = math.max(0, math.min(M.MIDNIGHT, minute))

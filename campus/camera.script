@@ -14,7 +14,24 @@ local CAMERA_ID = hash("campus_camera")
 -- With a panel open on the right the student is kept in the visible left part:
 -- the camera looks a few metres to the student's screen-right.
 local PANEL_SHIFT = 5.5
+local PANEL_ZOOM = 0.86 -- a little closer while a panel is open: the place matters then
+local VISIT_PITCH, VISIT_ZOOM = math.rad(31), 1.0 -- inside a place: lower, so its front fills the picture
+-- The first seconds: glide down from a view of the whole campus.
+local INTRO_SECONDS, INTRO_DISTANCE, INTRO_PITCH = 2.6, 2.1, 0.22
 local ZOOM_STEP, ZOOM_MIN, ZOOM_MAX = 0.12, 0.6, 1.4
+
+-- Which way the door the student stands at faces, or true away from any door.
+local DOOR_REACH = 3
+local function door_side(x, z)
+  for _, place in ipairs(locations.list) do
+    local dx, dz = locations.door_point(place)
+    if (dx - x) ^ 2 + (dz - z) ^ 2 < DOOR_REACH * DOOR_REACH then
+      local fx, fz = locations.face_direction(place.door)
+      return { x = fx, z = fz, visit = shared.camera.visit and shared.player.moving ~= true }
+    end
+  end
+  return true
+end
 
 local function approach(current, target, rate, dt)
   return current + (target - current) * math.min(1, rate * dt)
@@ -28,7 +45,39 @@ function init(self)
   self.zoom = 1
   self.offset, self.offset_target = 0, 0
   self.pitch, self.distance = view.PITCH, view.DISTANCE
+  self.intro = 0
   msg.post("@render:", "use_camera_projection")
+end
+
+-- Standing at a door the view may swing round the building instead of looking
+-- down on its roof. Walking on keeps the new direction, so it never swings back.
+local STAND_SECONDS = 0.35
+local function settle(self, dt)
+  local p = shared.player
+  self.still = p.moving and 0 or (self.still or 0) + dt
+  if shared.camera.panel or (self.still > STAND_SECONDS and self.zoom <= 1.05) then
+    self.settled = door_side(p.x, p.z)
+    if type(self.settled) ~= "table" and not shared.camera.panel then self.settled = nil end
+  else
+    if self.settled and self.offset_target ~= 0 then
+      self.yaw, self.target_yaw = self.yaw + self.offset, self.yaw + self.offset_target
+      self.offset, self.offset_target = 0, 0
+    end
+    self.settled = nil
+  end
+  return self.settled
+end
+
+-- The view for a student who stands still is worked out once, not every frame.
+local function steady(self, settled, ...)
+  if not settled then self.kept = nil; return occlusion.solve_view(...) end
+  local key = tostring(type(settled) == "table" and settled.visit or false)
+  for i = 1, 7 do key = key .. string.format(":%.1f", (select(i, ...))) end
+  if not self.kept or self.kept.key ~= key then
+    local offset, pitch, distance = occlusion.solve_view(...)
+    self.kept = { key = key, offset = offset, pitch = pitch, distance = distance }
+  end
+  return self.kept.offset, self.kept.pitch, self.kept.distance
 end
 
 function update(self, dt)
@@ -55,11 +104,14 @@ function update(self, dt)
   local want = shared.camera.panel and PANEL_SHIFT or 0
   self.shift = instant and want or approach(self.shift, want, TURN_RATE, dt)
   -- screen-right on the ground for the current yaw (see view.eye)
+  local settled = settle(self, dt)
   local tx = self.x + math.cos(self.yaw + self.offset) * self.shift
   local tz = self.z - math.sin(self.yaw + self.offset) * self.shift
+  local base_x, base_z = self.x + math.cos(self.yaw) * self.shift, self.z - math.sin(self.yaw) * self.shift
+  local visit = type(settled) == "table" and settled.visit
   -- raise or draw in the camera when scenery would hide the student
-  local offset, want_pitch, want_distance = occlusion.solve_view(p.x, p.z, tx, tz, self.yaw, view.PITCH,
-    view.DISTANCE * self.zoom, self.offset_target)
+  local offset, want_pitch, want_distance = steady(self, settled, p.x, p.z, settled and base_x or tx, settled and base_z or tz, self.yaw,
+    visit and VISIT_PITCH or view.PITCH, view.DISTANCE * self.zoom * (visit and VISIT_ZOOM or shared.camera.panel and PANEL_ZOOM or 1), self.offset_target, settled)
   self.offset_target = offset
   if instant then
     self.pitch, self.distance, self.offset = want_pitch, want_distance, offset
@@ -68,11 +120,26 @@ function update(self, dt)
     self.distance = approach(self.distance, want_distance, TURN_RATE, dt)
     self.offset = approach(self.offset, offset, TURN_RATE, dt)
   end
+  local pitch, distance = self.pitch, self.distance
+  if self.intro < INTRO_SECONDS and not instant then
+    -- moving hurries it along rather than cutting it off
+    local hurry = (input.x ~= 0 or input.y ~= 0 or input.target or shared.camera.panel) and 4 or 1
+    self.intro = self.intro + math.min(dt, 0.05) * hurry
+    local f = math.min(1, self.intro / INTRO_SECONDS)
+    f = 1 - (1 - f) ^ 3
+    pitch, distance = pitch + INTRO_PITCH * (1 - f), distance * (1 + (INTRO_DISTANCE - 1) * (1 - f))
+  end
   -- Controls follow the picture actually on screen, including while it turns
   -- or swings, so "forward" always means up the screen.
   local yaw = self.yaw + self.offset
   view.yaw = yaw
-  local ex, ey, ez = view.eye(tx, view.TARGET_HEIGHT, tz, yaw, self.pitch, self.distance)
+  local ex, ey, ez = view.eye(tx, view.TARGET_HEIGHT, tz, yaw, pitch, distance)
+  -- the opening in whatever still hides the student (campus.fp, world.script)
+  local eye = shared.camera.eye or {}
+  shared.camera.eye = eye
+  eye.x, eye.y, eye.z = ex, ey, ez
+  local hidden = occlusion.blocked(p.x, p.z, ex, ey, ez)
+  eye.open = math.max(0, math.min(1, (eye.open or 0) + (hidden and 4 or -4) * dt))
   local w, h = window.get_size()
   local aspect = (h > 0) and (w / h) or (16 / 9)
   local view_matrix = vmath.matrix4_look_at(vmath.vector3(ex, ey, ez), vmath.vector3(tx, view.TARGET_HEIGHT, tz), UP)

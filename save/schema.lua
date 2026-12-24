@@ -118,7 +118,10 @@ function M.sanitize(raw, story_sanitizer)
   data.real = sanitize_real(raw.real, issues)
   -- Stories from earlier formats are kept verbatim, read-only, never discarded.
   data.story_archive = is_table(raw.story_archive) and raw.story_archive or {}
-  data.story_history = is_table(raw.story_history) and raw.story_history or {}
+  -- earlier semesters: only well-formed records, in order (never reordered)
+  for _, h in ipairs(is_table(raw.story_history) and raw.story_history or {}) do
+    if is_table(h) then data.story_history[#data.story_history + 1] = h end
+  end
   if story_sanitizer then
     data.story = story_sanitizer(raw.story, issues, data)
   elseif raw.story ~= nil then
@@ -127,6 +130,8 @@ function M.sanitize(raw, story_sanitizer)
   local settings = is_table(raw.settings) and raw.settings or {}
   data.settings.reduced_motion = settings.reduced_motion == true
   data.settings.tips_off = settings.tips_off == true
+  data.settings.sound_off = settings.sound_off == true or nil
+  data.settings.tutorial_seen = settings.tutorial_seen == true or nil
   data.settings.tips_seen = {}
   for id, seen in pairs(is_table(settings.tips_seen) and settings.tips_seen or {}) do
     if type(id) == "string" and seen == true then data.settings.tips_seen[id] = true end

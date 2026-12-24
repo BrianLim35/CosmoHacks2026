@@ -1,32 +1,53 @@
 # The Opportunity Atlas
 
-A Defold game for first-year students rehearsing a semester plan. Players choose two priorities, explore opportunities, spend a limited weekly time budget, adapt to midterms and automatically generated surprises, and leave with a draft plan. All numbers and outcomes are illustrative scenario assumptions, not predictions or advice.
+A Defold game about planning a university semester. You create a fictional student, estimate how long each piece of coursework will take, build a day-by-day timetable for a compressed two-week semester, and lock it. Then you live it: work, classes, shifts and rest run almost instantly on a simulated clock, tasks take as long as they really take (which you cannot see in advance), and surprises arrive on their own. At the end the game compares your original plan with what happened and gives you lessons for the next semester's plan.
 
-## Current milestone: playable atlas with surprise scenarios
+Everything in the game is fiction and all numbers are illustrative. It never reads or stores real personal data.
 
-This repository was an empty README before the Cosmo Hacks build window. The current code was added December 20, 2026 (Singapore time), within the official December 19, 2026–January 18, 2027 build window. The project compiled in Defold 1.14.2 and an HTML5 build loaded through the editor's local server. No public hosted demo has been produced yet.
+## Run it
 
-Open `game.project` in the [Defold editor](https://defold.com/). Build and run from the editor. For a browser bundle, use **Project → Bundle → HTML5 Application**, then serve the output over HTTP. Defold's [HTML5 manual](https://defold.com/manuals/html5/) explains why opening `index.html` directly is insufficient.
+- **Editor:** open `game.project` in [Defold](https://defold.com/) 1.14.2 and choose **Project > Build HTML5** (or **Project > Build** for desktop).
+- **Command line:** `bash scripts/build_html5.sh` builds a release bundle into `dist/html5/` with Defold's `bob.jar` (JDK 25 needed; set `BOB` and `JAVA` if they are not on the default paths; `VARIANT=debug` for a debug build). Serve it over HTTP, for example `python -m http.server -d "dist/html5/TheOpportunityAtlas"`, and open the address. Defold's [HTML5 manual](https://defold.com/manuals/html5/) explains why opening `index.html` directly does not work.
+- **Tests:** `python -m pip install -r tests/requirements.txt`, then `python tests/run_tests.py`. Every test runs under Lua 5.1 and LuaJIT 2.1. `python tests/run_balance.py 1 100` compares twenty-seven kinds of student and plan over the same seeds.
+- **Web package:** `python scripts/package_web.py` checks the release build and packs it for a web host; `python scripts/package_web.py serve` plays the package locally. See [web release](docs/web-release.md). Nothing is hosted yet.
 
-Mouse: begin on the welcome screen; choose two priorities; set flexible hours and effort tolerance; select a map location; adjust its sample hours with −/+; take or release a commitment; use **Check Week** to place activities into three-hour windows and mark fixed busy time; advance chapters; review both plan pages. Midterms and late semester each apply a random surprise without asking the player to select it. Keyboard: Up/Down moves the visible focus outline, Enter or Space activates the focused action, Escape closes a card, and M toggles sound. Locked places can be inspected to see what opens them.
+The game saves in the browser (IndexedDB). A private window starts fresh.
 
-See [how to use the weekly check and final plan](docs/how-to-use.md) for the time-window meanings, fixed-time mode, and overlap colors.
+## How to play
 
-## Architecture and rules
+| Key | Does |
+|---|---|
+| W A S D or arrows, or click the ground | Walk |
+| Q / E, mouse wheel | Turn and zoom the view |
+| F or Enter at a door, or click a sign | Enter a building |
+| 1-5 | Campus, Schedule, Activities, Performance, Profile |
+| Tab, Shift+Tab or arrows, Enter | Move between buttons and press them; Enter alone presses the panel's main button |
+| On the timetable | Arrows move the block, Enter books it, - and + set its length, Q and E choose the work, Backspace removes, F goes to the review |
+| Esc | Back; on the campus, the pause menu |
 
-- `main/content.lua`: 12 opportunity records and three chapter events. Each card has ID, title, category, first available round, hours, estimated effort, benefit, uncertainty, takeaway, optional prerequisite, and either weekly or one-time cadence.
-- `main/sim.lua`: deterministic state transitions. The player sets 0–40 flexible hours per week after fixed commitments and essential needs, using one or five hour steps, and can revise each card's sample duration. Chosen weekly activities continue using time in later chapters; one-time activities use hours only in their chosen chapter. A choice that exceeds the current week's cap is rejected with an explanation. Automatically generated surprises subtract from the hours currently available, so their effects carry forward instead of resetting to the starting estimate; availability stops at zero. A previously valid weekly plan can become overloaded, and the player releases or revises commitments before finishing. Releasing a prerequisite also releases dependent choices that have not already happened.
-- `main/sim.lua` also prepares the final priority review. It checks whether each selected priority has a related, chosen activity with time reserved. An intention alone never counts as support. For academic progress, **Extra study blocks** and **Study group** count; **Extra elective** adds academic workload but does not by itself show how existing coursework will be supported.
-- `main/atlas.gui_script`: Defold GUI and input handling. The UI shows open, chosen, and locked places, card details, event feedback, and the closing plan.
-- `main/world.script`, `main/world.mesh`, and `main/world.material`: procedural isometric 3D campus mesh and shader. Buildings have raised fronts, roofs, and windows; trees sway; a student walks to the selected location and meets a waving campus peer. Raised destinations represent locked, open, and chosen paths. Choosing a prerequisite animates its route; chapter changes animate newly available places. Signs sit above the buildings and longer card text is left aligned for readability.
-- `main/scenarios.lua` and `main/sim.lua`: a local event library and a 100-week stress test. Each new playthrough gets its own random seed; Midterms and late semester automatically draw and apply one eligible disruption with a random cost. The player responds by revising their commitments. Results are scenario rehearsals, not predictions; see [scenario assumptions](docs/scenario-assumptions.md).
-- `main/sim.lua` also tracks a rough weekly time grid: seven days with morning, afternoon, and evening three-hour windows. Players can mark windows blocked by fixed duties and place chosen activities into other windows. The game flags overlapping windows and commitment hours still without a window. Fixed duties are already excluded from the flexible-hour estimate and are **not subtracted twice**. These windows are placeholders, not exact appointments or a complete calendar.
+New players are offered a three-day **practice semester** with a guide. It never touches the real save, and Esc on the campus opens it again.
 
-The default 20-hour opening budget is a **fictional example** of flexible time after classes, required study, sleep, travel, care, and existing work. Players can change it in one-hour or five-hour steps, and change the hours on individual cards. The game does not verify a calendar; actual students should replace every estimate with their own schedule. Effort is a qualitative check against the player's own low, medium, or high tolerance selection. The 0/1/2 effort markers on cards are rough assumptions, scaled when the player changes hours, and are not a measurement of health, character, or productivity; protected downtime reserves time but does not magically increase capacity. The final screen describes a busy-week plan, not a fixed schedule for every week of a semester. The numbers are not sourced averages.
+1. **Create a student** (Activities, or the Atlas Board). Course load, job, commute and family duties decide the fixed commitments.
+2. **Estimate** each task. The game shows what the same task took five other students; how long it takes yours is hidden.
+3. **Build the timetable** (Schedule): pick a day, an activity, a start time and a length, then add it. **Quick plan** makes a starting point. Add **Contingency** blocks (spare time for work that runs long) and **Free time**.
+4. **Review and lock.** Warnings never block you. Once locked, the timetable never changes.
+5. **Live it** (Activities). **Start** runs time to the next point that needs you; **Follow the plan** keeps going until something needs you. When work runs past its planned time, the game stops and asks: use contingency or free time, give up another planned activity, keep going in unplanned time, or stop. Every choice ends exactly where it says.
+   In free time, **campus activities** (friends, feedback, a mock interview) are there to find. They are never scored.
+6. **Events** happen by chance from day 2: invitations you can decline, and disruptions you cannot. Each option says what it costs now and what it adds later.
+7. **Weekly reviews** on days 7 and 14, then **semester results**: eight scores, your estimates against what each task needed, what each score cost, ranked lessons, and the moments worth remembering. The lessons appear when you plan the next semester.
+8. **Next semester** brings different assignments and dates. **Restart semester** and **New student** (Profile) ask before leaving a semester in progress and keep it in the history as unfinished.
 
-The revised opportunity wording follows [Cornell's guidance on regular study blocks and balanced schedules](https://lsc.cornell.edu/how-to-study/studying-for-and-taking-exams/guidelines-for-creating-a-study-schedule/) and [UC San Diego's advice to calendar coursework, breaks, and obligations](https://digitallearning.ucsd.edu/learners/learning-remotely/strategies.html). Those sources support the planning approach; they do not validate the fictional hour estimates. See the [planning audit](docs/planning-audit.md) for checked flows and the [roadmap](docs/roadmap.md) for the remaining iterations.
+See [how to use](docs/how-to-use.md) for a fuller guide, [minute-clock semester](docs/minute-clock-semester.md) for the exact rules, [does the feedback teach?](docs/learning.md), the [playtest guide](docs/playtest-guide.md) and the [roadmap](docs/roadmap.md).
 
-There is no account, persistence, external API call, or collection of personal data. The ending has two pages: ongoing and one-time actions, then a priority/tradeoff review. It explicitly flags a selected priority without a related commitment, names paths left out, and gives a next action. Applied surprises are reflected in the available hours and tradeoff review. **Revise Map** and **Play Again** remain available. The current profile is fictional; screen reader support and automatic saving remain later work.
+## Architecture
+
+- `app/`: the bootstrap collection. `campus/`: the 3D campus (procedural meshes, movement, labels) and `campus.gui_script`, which presents the semester.
+- `story/`: the semester simulation, pure Lua with no engine calls. `sim.lua` (clock, runner, decisions, days, saving), `timetable.lua` (draft and checksummed locked baseline), `events.lua` (situations), `evaluate.lua` (reviews, scores, lessons), `content.lua`, `profile.lua`, `clock.lua`.
+- `ui/`: panels drawn with Defold GUI. `save/`: local save with validation, a last good copy, and a guard against two open tabs.
+- `tests/`: headless tests and the strategy simulator (`balance.lua`).
+- `main/`: the earlier weekly-hours prototype. It is no longer loaded by the game.
+
+There is no account, backend, analytics or external API call.
 
 ## Workshop and integration decisions
 
@@ -38,13 +59,13 @@ There is no account, persistence, external API call, or collection of personal d
 
 **Momen:** An optional companion could let a player edit and save their plan, but that would add account and privacy complexity. No Momen page is claimed. The in-game plan remains available without it.
 
-**Building with AI:** Codex assisted with research, architecture, code, and draft copy. The builder must review and be able to explain these parts. No generated art or external asset has been used. Defold built-in font and materials are used.
+**Building with AI:** Codex assisted with research, architecture, code, and draft copy. Claude Code (Anthropic) assisted with the minute-clock semester, the campus art and interface code, the practice semester, the tests and the documentation. The builder must review and be able to explain these parts. No AI-generated images or audio have been used. Defold's built-in font and materials are used; see [third-party material](docs/third-party.md).
 
 ProtoFlow and Doriax are not in the game because this scenario needs neither hardware nor a second engine. Workshop attendance bonus depends on the event's attendance rules, not use in code.
 
 ## Submission status
 
-The [official rules](https://cosmohacks.devpost.com/) require a public GitHub repository, a two-to-three-minute video naming the entrant's division at its start, a Devpost explanation, original work in the build window, and AI disclosure. This repo is not yet a complete submission. The entrant must confirm the correct division; it cannot be inferred from the game's fictional user.
+The [official rules](https://cosmohacks.devpost.com/) require a public GitHub repository, a two-to-three-minute video naming the entrant's division at its start, a Devpost explanation, original work in the build window, and AI disclosure. This repo is not yet a complete submission. The entrant must confirm the correct division; it cannot be inferred from the game's fictional user. See the [submission checklist](docs/submission-checklist.md) (with a draft AI disclosure) and the [demo script](docs/demo-script.md).
 
 ## Reference inspiration
 
