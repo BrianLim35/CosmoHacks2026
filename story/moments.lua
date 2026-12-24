@@ -243,7 +243,7 @@ function M.hope_line(state)
   local h = M.hope(state)
   local bits = {}
   if h.note then return "Hope for " .. h.name .. ": " .. h.note:sub(1, 1):lower() .. h.note:sub(2) .. "." end
-  for _, p in ipairs(h.parts) do bits[#bits + 1] = p.label .. " " .. p.have .. "/" .. p.want .. (p.unit and (" " .. p.unit) or "") end
+  for _, p in ipairs(h.parts) do bits[#bits + 1] = p.label .. " " .. (p.time and (clock.hm(math.floor(p.have / 15) * 15) .. " of " .. clock.hm(p.want)) or (p.have .. "/" .. p.want)) end
   return "Hope for " .. (h.name or HOPE_SHORT[h.focus]) .. ": " .. table.concat(bits, ", ") .. (h.reached and ". Reached!" or "")
 end
 

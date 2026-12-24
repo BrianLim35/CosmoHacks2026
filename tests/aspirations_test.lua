@@ -148,4 +148,38 @@ suite:test("another hope can be chosen for the next semester", function()
   check.equal(s.profile.focus, "career", "the finished semester stays as it was")
 end)
 
+suite:test("the targets shown and the ending follow one rule", function()
+  for _, id in ipairs(IDS) do
+    for seed = 1, 16 do
+      for _, way in ipairs({ { "big", 420 }, { "big" }, { "small", 180 } }) do
+        local s = play(id, seed, way[1], way[2], "sensible", nil, "half")
+        local h, all = s.hope, true
+        for _, p in ipairs(aspirations.spec(s).parts(s, h.scope)) do if p.have < p.want then all = false end end
+        if h.scope and h.scope ~= "no" and h.placed ~= false and not h.marks.missed and not h.marks.withdrew and (id ~= "career" or h.placed) then
+          if all then check.equal(h.out, (id == "career" and h.scope == "small" and h.out ~= "top") and "good" or "top", id .. " with every target met")
+          else check.truthy(h.out ~= "top", id .. " with a target missed") end
+        end
+      end
+    end
+  end
+end)
+
+suite:test("a deadline that was missed is not called an application, and nothing is built twice", function()
+  local s = play("career", 3, "big", nil, "follow", nil, "never")
+  check.equal(aspirations.status(s).result, "Missed the internship deadline")
+  for seed = 1, 8 do
+    local b = play("build", seed, "small", 420, "sensible", nil, "half")
+    if b.hope.scope ~= "no" then check.truthy(aspirations.worth(b, "hope_build") < b.hope.need + 60, "stops when it is built") end
+  end
+end)
+
+suite:test("a damaged event or decision in a save does not stop it opening", function()
+  for _, key in ipairs({ "day_event", "decision" }) do
+    local s = play("build", 2, "big", nil, "sensible", nil, "half")
+    s[key] = "broken"
+    local back = sim.sanitize(s)
+    check.truthy(back and back[key] == nil, key .. " is dropped")
+  end
+end)
+
 return suite:run()

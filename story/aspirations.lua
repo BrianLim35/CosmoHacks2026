@@ -104,6 +104,7 @@ function M.open(state, m)
   if not own(state, m.hope) or state.hope.out then return false end
   if not m.when(state) then return false, m.missing end
   local minutes, n = M.spent(state, m.id)
+  if m.id == "hope_build" and state.hope.need and M.worth(state, m.id) >= state.hope.need then return false, "Finished: nothing left to build" end
   if m.flex and minutes >= m.limit then return false end
   if m.flex and M.spent(state, m.id, true) >= M.A_DAY then return false, "Enough for one day" end
   if m.id == "hope_build" and state.baseline then -- not alone in the morning when the team meets in the evening
@@ -118,7 +119,14 @@ function M.open(state, m)
 end
 
 -- How much longer a piece of open length can go on, today and in all.
-function M.left(state, m) return math.min(m.limit - M.spent(state, m.id), M.A_DAY - M.spent(state, m.id, true)) end
+-- Building stops when everything is built.
+function M.left(state, m, alone)
+  local left = math.min(m.limit - M.spent(state, m.id), M.A_DAY - M.spent(state, m.id, true))
+  if m.id == "hope_build" and state.hope.need then
+    left = math.min(left, math.ceil((state.hope.need - M.worth(state, m.id)) / (alone and M.ALONE or 1) / 15) * 15)
+  end
+  return left
+end
 
 -- Does time spent on this belong to the aspiration?
 function M.counts(state, id)
@@ -137,55 +145,61 @@ end
 
 M.list = {
   career = {
-    name = "a summer internship", short = "Internship", book = "Internship application", hours = "Good applications took others 3 to 4 hours",
+    name = "a summer internship", short = "Internship", book = "Internship application", hours = "Good applications took others about 4 hours, plus practice",
     preview = function(h) return { "Applications open on day " .. h.open .. " and close on day " .. h.close .. ". If yours is good enough, an interview follows between day 11 and day 13, at a time you choose.",
       "Two hours a day at most. The CV clinic and the practice interview at the Career Centre (weekdays, 9:00 to 17:00) help too." } end,
-    parts = function(state)
-      local out = { { label = "application", have = math.floor(M.spent(state, "hope_form") / 60), want = state.hope.scope == "small" and 2 or 3, unit = "h" } }
-      out[2] = { label = "practice", have = math.min(1, times(state, "mock")) + math.min(1, times(state, "cv")), want = state.hope.scope == "small" and 1 or 2 }
-      return out
+    parts = function(state, scope)
+      return { { label = "application", have = M.spent(state, "hope_form"), want = scope == "small" and 120 or 240, time = true },
+        { label = "practice", have = math.min(1, times(state, "mock")) + math.min(1, times(state, "cv")) + math.min(1, times(state, "employers")),
+          want = scope == "small" and 1 or 2 } }
     end,
-    outcome = function(state)
-      local n = math.min(4, math.floor(M.spent(state, "hope_form") / 60)) + math.min(1, times(state, "cv")) + math.min(1, times(state, "mock")) + math.min(1, times(state, "employers"))
-      if n >= 6 then return "top", "They stop asking questions and start explaining where your desk would be. The internship is yours." end
-      if n >= 4 then return "good", "A good conversation, and an honest answer: somebody else was better prepared. You are first on the reserve list, and they mean it." end
-      return "try", "They are kind about it. You had not expected the question about teamwork, and now you know it is coming."
+    -- the short version aims for the reserve list and says so
+    small = "good",
+    outcome = function(state, level)
+      if level == "top" then return "They stop asking questions and start explaining where your desk would be. The internship is yours." end
+      if level == "good" and state.hope.scope == "small" then return "Short, and good for its length. You are first on the reserve list, which is what you came for." end
+      if level == "good" then return "A good conversation, and an honest answer: somebody else was better prepared. You are first on the reserve list, and they mean it." end
+      return "They are kind about it. You had not expected the question about teamwork, and now you know it is coming."
     end,
+    -- it can end before anybody meets them
+    ended = function(h) return not h.placed and (h.marks.withdrew and "Withdrew from the internship" or "Missed the internship deadline") or nil end,
     reserve = "A place on the reserve list", won = "Got the internship", tried = "Applied for the internship",
   },
   build = {
     name = "something to show at demo night", short = "Demo night", book = "Hackathon build", hours = "Small ideas took others 4 hours each, big ones 8",
     preview = function(h) return { "On day " .. h.open .. " Priya's team chooses an idea, small or big. Demo night is on day " .. h.final .. ", " .. clock.fmt(h.at) .. ". Whatever works by then is what you show.",
-      "Two hours a day at most. The team works around the hours you book now; at other times you build alone, and slower." } end,
-    parts = function(state) return { { label = "built", have = math.floor(M.worth(state, "hope_build") / 60), want = math.ceil(state.hope.need / 60), unit = "h" } } end,
-    outcome = function(state)
-      local share = M.worth(state, "hope_build") / state.hope.need
-      if share >= 1 then
-        if state.hope.scope == "big" then return "top", "It works, all of it, in front of sixty people. Somebody asks if they can use it. Priya cannot stop grinning." end
-        return "top", "Small, and it works the first time. The big idea at the next table crashes twice. \"Next time we do more,\" says Priya. \"But we finished.\""
-      end
-      if share >= 0.6 then return "good", "Half of it runs and the other half is a slide. People clap for both. You know exactly which two evenings were missing." end
-      return "try", "There is nothing that runs, so you show the whiteboard. The idea gets a laugh and a lot of questions."
+      "Two hours a day at most. The team works around the hours you book now; at other times you build alone, and an hour gets you as far as 40 minutes with them." } end,
+    parts = function(state) return { { label = "built", have = M.worth(state, "hope_build"), want = state.hope.need, time = true } } end,
+    small = "top",
+    outcome = function(state, level)
+      local marks = state.hope.marks
+      if level == "top" and marks.more then return "It works, and so does the extra feature nobody else thought of. People queue to try it. Somebody films it." end
+      if level == "top" and state.hope.scope == "big" then return "It works, all of it, in front of sixty people. Somebody asks if they can use it. Priya cannot stop grinning." end
+      if level == "top" then return "Small, and it works the first time. The big idea at the next table crashes twice. \"Next time we do more,\" says Priya. \"But we finished.\"" end
+      if level == "good" then return "Part of it runs and the rest is a slide. People clap for both. About " ..
+        clock.hm(math.ceil((state.hope.need - M.worth(state, "hope_build")) / 15) * 15) .. " more would have finished it." end
+      return "There is nothing that runs, so you show the whiteboard. The idea gets a laugh and a lot of questions."
     end,
     reserve = "Half a demo, honestly shown", won = "Showed something that works at demo night", tried = "Took a drawing to demo night",
   },
   grades = {
-    name = "Dr Rahman's prize", short = "The prize", book = "Extra question", hours = "The extra question took others 2 to 3 hours",
+    name = "Dr Rahman's prize", short = "The prize", book = "Extra question", hours = "The extra question took others about 3 hours",
     preview = function(h) return { "On day " .. h.open .. " Dr Rahman asks who wants to enter a piece of coursework for the prize. It has to be on time, and there is an extra question to answer. Prize evening is on day " .. h.final .. ", " .. clock.fmt(h.at) .. ".",
       "A piece finished before its deadline can still be polished in the library." } end,
     parts = function(state)
       local t = state.hope.piece and task(state, state.hope.piece)
       return { { label = "on time", have = on_time_piece(state) and 1 or 0, want = 1 },
-        { label = "polished", have = t and t.polished and 1 or 0, want = 1 },
-        { label = "extra question", have = math.floor(M.spent(state, "hope_question") / 60), want = 2, unit = "h" } }
+        { label = "polished", have = t and (t.polished or state.hope.marks.revised) and 1 or 0, want = 1 },
+        { label = "extra question", have = M.spent(state, "hope_question"), want = 180, time = true } }
     end,
-    outcome = function(state)
+    small = "top",
+    needs = function(state) return on_time_piece(state) ~= nil end,
+    outcome = function(state, level)
       local t = on_time_piece(state)
-      if not t then return "try", "Only pieces handed in on time were read. You listen to the winners, and recognise a question you had half answered." end
-      local n = 1 + (t.polished and 1 or 0) + math.min(3, math.floor(M.spent(state, "hope_question") / 60)) + (state.hope.marks.revised and 1 or 0)
-      if n >= 5 then return "top", "Dr Rahman reads out one paragraph and does not say whose it is. Then he does. The prize for the " .. lower(t.title) .. " is yours." end
-      if n >= 3 then return "good", "A commendation for the " .. lower(t.title) .. ", and a note in the margin: \"This last thought deserved another page.\"" end
-      return "try", "The " .. lower(t.title) .. " was sound. The prize went to people who took the extra question further."
+      if not t then return "Only pieces handed in on time were read. You listen to the winners, and recognise a question you had half answered." end
+      if level == "top" then return "Dr Rahman reads out one paragraph and does not say whose it is. Then he does. The prize for the " .. lower(t.title) .. " is yours." end
+      if level == "good" then return "A commendation for the " .. lower(t.title) .. ", and a note in the margin: \"This last thought deserved another page.\"" end
+      return "The " .. lower(t.title) .. " was sound. The prize went to people who took the extra question further."
     end,
     reserve = "A commendation from Dr Rahman", won = "Won Dr Rahman's prize", tried = "Entered for Dr Rahman's prize",
   },
@@ -193,21 +207,20 @@ M.list = {
     name = "a games night with friends", short = "Games night", book = "Games night", hours = "Asking people, a room and food: about 2 to 3 hours in all",
     preview = function(h) return { "On day " .. h.open .. " Sam wants to host an evening before the end of term, around day " .. h.final .. ". It needs people, food and perhaps a room, each at its own time.",
       "Ask people at least three days ahead, or many will be busy. Evenings with friends before then help too." } end,
-    parts = function(state)
-      local out = { { label = "people asked", have = M.invited(state), want = state.hope.scope == "big" and 3 or 2 },
-        { label = "food", have = times(state, "hope_food"), want = 1 } }
-      if state.hope.scope == "big" then table.insert(out, 2, { label = "room", have = times(state, "hope_room"), want = 1 }) end
+    parts = function(state, scope)
+      local big = scope ~= "small"
+      local out = { { label = "people asked", have = M.invited(state), want = big and 3 or 2 },
+        { label = "food", have = times(state, "hope_food"), want = 1 },
+        { label = "time with friends", have = M.campus.thread(state, "friends"), want = big and 2 or 1 } }
+      if big then table.insert(out, 2, { label = "room", have = times(state, "hope_room"), want = 1 }) end
       return out
     end,
-    outcome = function(state)
-      local seen = M.campus.thread(state, "friends")
-      local n = M.invited(state) + math.min(1, times(state, "hope_food")) + math.min(2, math.floor(seen / 2))
-      if state.hope.scope == "big" then
-        if times(state, "hope_room") == 0 then n = math.min(n, 3) end
-        if n >= 5 and times(state, "hope_room") > 0 then return "top", "Fourteen people, one table, three arguments about rules. At midnight Priya is still explaining why she did not cheat." end
-      elseif n >= 4 then return "top", "Six of you around a table for four. Sam's curry, your terrible bluffing, and nobody looks at a phone." end
-      if n >= 3 then return "good", "Fewer than you hoped, and nobody wants to leave. \"Same again next term,\" says Mei." end
-      return "try", "You and Sam, a pack of cards and too few chairs filled. You laugh about it, and agree on who asks people next time."
+    small = "top",
+    outcome = function(state, level)
+      if level == "top" and state.hope.scope == "big" then return "Fourteen people, one table, three arguments about rules. At midnight Priya is still explaining why she did not cheat." end
+      if level == "top" then return "Six of you around a table for four. Sam's curry, your terrible bluffing, and nobody looks at a phone." end
+      if level == "good" then return "Fewer than you hoped, and nobody wants to leave. \"Same again next term,\" says Mei." end
+      return "You and Sam, a pack of cards and too few chairs filled. You laugh about it, and agree on who asks people next time."
     end,
     reserve = "A small games night", won = "Hosted a games night people will remember", tried = "Tried to host a games night",
   },
@@ -223,6 +236,30 @@ function M.invited(state)
 end
 
 function M.spec(state) return state.hope and M.list[state.hope.id] or nil end
+
+-- How it will end, from the same targets the player is shown and nothing else:
+-- all of them is the best ending, about two thirds the middle one. A small
+-- version has smaller targets, and `small` says what they lead to.
+local GOOD = 0.6
+local function share(parts)
+  local got, all = 0, 0
+  for _, p in ipairs(parts) do
+    local unit = p.time and 60 or 1
+    got, all = got + math.min(p.have, p.want) / unit, all + p.want / unit
+  end
+  return got / math.max(all, 0.01)
+end
+function M.level(state)
+  local spec, scope = M.spec(state), state.hope.scope
+  if spec.needs and not spec.needs(state) then return "try" end
+  local got = share(spec.parts(state, scope))
+  if scope == "small" then
+    if got >= 1 and spec.small ~= "top" and share(spec.parts(state, "big")) >= 1 then return "top" end
+    if got >= 1 then return spec.small end
+    return got >= GOOD and spec.small == "top" and "good" or "try"
+  end
+  return got >= 1 and "top" or (got >= GOOD and "good" or "try")
+end
 
 ---------------------------------------------------------------------------
 -- Dates: seeded, clear of the fixed commitments, and known while planning
@@ -281,12 +318,21 @@ local function finale(state, title, day, start, len)
   return { day_offset = day - state.day, start = start, finish = start + len, title = title, hope = true }
 end
 
+-- Its evening, moved to another hour if something was promised for that one.
+local function evening(state)
+  local h = state.hope
+  if not clear(state, h.final, h.at, h.len) then
+    for _, at in ipairs({ H(18), H(17), H(19), H(16) }) do if clear(state, h.final, at, h.len) then h.at = at; break end end
+  end
+  return h.at
+end
+
 local BEATS = {
   career_open = { title = "The internship opens", build = function(state)
-    return "Mr Okafor: \"The internship is open until day " .. state.hope.close .. ". Most people spend three or four hours on it. A short version is better than none, if you know it is short.\"",
-      { { id = "big", label = "Go for it properly", minutes = 10, scope = "big", note = "About 3 to 4 h by day " .. state.hope.close,
+    return "Mr Okafor: \"The internship is open until day " .. state.hope.close .. ". Most people spend about four hours on it, and practise twice. A short version can still put you on the reserve list.\"",
+      { { id = "big", label = "Go for it properly", minutes = 10, scope = "big", note = "About 4 h by day " .. state.hope.close .. ", and two practice steps. Aims for the internship",
           outcome = "You take the folder. The application is yours to fit in before day " .. state.hope.close .. "." },
-        { id = "small", label = "Aim for a short version", minutes = 10, scope = "small", note = "About 2 h by day " .. state.hope.close,
+        { id = "small", label = "Aim for a short version", minutes = 10, scope = "small", note = "About 2 h by day " .. state.hope.close .. ", and one practice step. Aims for the reserve list",
           outcome = "Two good hours, then. You mark day " .. state.hope.close .. " on the folder." },
         { id = "no", label = "Not this semester", minutes = 0, scope = "no", note = "Keeps those hours free", outcome = "Mr Okafor nods. \"It opens every term.\"" } }
   end },
@@ -311,7 +357,7 @@ local BEATS = {
   end },
   build_open = { title = "Priya has an idea", build = function(state)
     local h = state.hope
-    local night = finale(state, "Demo night", h.final, h.at, h.len)
+    local night = finale(state, "Demo night", h.final, evening(state), h.len)
     return "Priya: \"Demo night is on day " .. h.final .. ". There is a small idea, about four hours each. And there is the big one. Eight each, at least.\"",
       { { id = "big", label = "The big one", minutes = 15, scope = "big", need = 480, overlay = night, note = "About 8 h by day " .. h.final, outcome = "Priya draws it across the whole whiteboard. It is glorious. It is a lot." },
         { id = "small", label = "The small one, finished", minutes = 15, scope = "small", need = 240, overlay = night, note = "About 4 h by day " .. h.final, outcome = "\"Small and finished,\" says Priya, and writes it at the top of the board." },
@@ -321,7 +367,7 @@ local BEATS = {
     local h = state.hope
     local done = M.worth(state, "hope_build")
     if done < h.need * 0.5 then
-      local less = math.max(180, done + 60)
+      local less = math.max(180, math.ceil((done + 60) / 15) * 15)
       return "Priya: \"We are behind. " .. hours(done) .. " of about " .. hours(h.need) .. " each. Honest question: what do we do?\"",
         { { id = "cut", label = "Cut it down to what matters", minutes = 30, need = math.min(h.need, less), mark = "cut", note = "About " .. hours(math.max(0, math.min(h.need, less) - done)) .. " left to do",
             outcome = "Half the whiteboard is wiped clean. What is left could actually be finished." },
@@ -330,7 +376,7 @@ local BEATS = {
     end
     return "Priya: \"We are on track! " .. hours(done) .. " in. There is one more thing we could add. Or we could just make it solid.\"",
       { { id = "solid", label = "Make it solid", minutes = 10, mark = "solid", outcome = "Nobody ever regretted the boring choice the night before." },
-        { id = "more", label = "Add the extra feature", minutes = 10, need = h.need + 120, mark = "more", note = "About 2 h more", outcome = "Everybody's eyes light up. The to-do list gets longer again." } }
+        { id = "more", label = "Add the extra feature", minutes = 10, need = h.need + 120, mark = "more", note = "About 2 h more. If it is not done in time, part of the demo will not run", outcome = "Everybody's eyes light up. The to-do list gets longer again." } }
   end },
   grades_open = { title = "Dr Rahman's extra question", build = function(state)
     local options = {}
@@ -338,7 +384,7 @@ local BEATS = {
       local t = task(state, key)
       if t and #options < 2 and t.status ~= "done" and t.due < state.hope.final and t.due > state.day then
         options[#options + 1] = { id = key, label = "Enter the " .. lower(t.title) .. " (due day " .. t.due .. ")", minutes = 10, scope = "big", piece = key,
-          note = "On time, plus 2 to 3 h of your own", outcome = "Dr Rahman writes your name on a list that is shorter than you expected." }
+          note = "On time, polished, plus about 3 h of your own", outcome = "Dr Rahman writes your name on a list that is shorter than you expected." }
       end
     end
     options[#options + 1] = { id = "no", label = "Not this semester", minutes = 0, scope = "no", note = "Keeps those hours free", outcome = "\"Another time,\" says Dr Rahman, and sounds as if he means it." }
@@ -364,8 +410,8 @@ local BEATS = {
   end },
   balance_open = { title = "Sam wants to host", build = function(state)
     return "Sam: \"One evening before everybody disappears. The common room and half the corridor? Or just our table? Somebody has to do it, and it is us.\"",
-      { { id = "big", label = "The common room", minutes = 10, scope = "big", note = "A room, people and food: about 2 h 30 min", outcome = "Sam is already making a list. Your name is next to most of it." },
-        { id = "small", label = "Just our table", minutes = 10, scope = "small", note = "People and food: about 1 h 30 min", outcome = "\"Six people and one pan,\" says Sam. \"That we can do.\"" },
+      { { id = "big", label = "The common room", minutes = 10, scope = "big", note = "A room, three rounds of asking and food: about 3 h", outcome = "Sam is already making a list. Your name is next to most of it." },
+        { id = "small", label = "Just our table", minutes = 10, scope = "small", note = "Two rounds of asking and food: about 2 h", outcome = "\"Six people and one pan,\" says Sam. \"That we can do.\"" },
         { id = "no", label = "Not this semester", minutes = 0, scope = "no", note = "Keeps those hours free", outcome = "Sam shrugs. \"Next term, then. I am not doing it alone.\"" } }
   end },
   balance_mid = { title = "Which evening?", build = function(state)
@@ -432,7 +478,7 @@ function M.choose(state, option)
   if option.overlay then h.final, h.at = state.day + option.overlay.day_offset, option.overlay.start; h.placed = true end
   if option.out then h.out = option.out end
   -- the prize evening is known from the start
-  if h.id == "grades" and option.scope == "big" then return { overlay = finale(state, "Prize evening", h.final, h.at, h.len) } end
+  if h.id == "grades" and option.scope == "big" then return { overlay = finale(state, "Prize evening", h.final, evening(state), h.len) } end
 end
 
 ---------------------------------------------------------------------------
@@ -466,19 +512,19 @@ end
 
 -- The last evening is over: what came of it. Told once, kept in state.hope.out.
 function M.finish(state)
-  local text
-  state.hope.out, text = M.spec(state).outcome(state)
-  return text
+  state.hope.out = M.level(state)
+  return M.spec(state).outcome(state, state.hope.out)
 end
 
+-- What it is called afterwards.
 local OUT = { top = "won", good = "reserve", try = "tried" }
 
 -- Parts for the progress line, whether it was reached, and one line for later.
 function M.status(state)
   local h, spec = state.hope, M.spec(state)
   if not spec or not h.scope or h.scope == "no" then return nil end
-  return { name = spec.name, short = spec.short, parts = spec.parts(state), reached = h.out == "top", out = h.out,
-    result = h.out and spec[OUT[h.out]] or nil }
+  return { name = spec.name, short = spec.short, parts = spec.parts(state, h.scope), reached = h.out == "top", out = h.out,
+    result = h.out and (spec.ended and spec.ended(h) or (h.out == "top" and h.marks.more and "Showed more than anybody expected at demo night") or spec[OUT[h.out]]) or nil }
 end
 
 -- Where its hours came from, by what the locked timetable said at the time.
@@ -512,7 +558,8 @@ function M.reflect(state)
   for _, t in ipairs(state.tasks) do if not t.unplanned and not compare.on_time(t) then late = late + 1 end end
   if s.out == "top" and late > 0 then lines[#lines + 1] = "Something gave way for it: " .. late .. (late == 1 and " assignment was" or " assignments were") .. " late or unfinished. Worth it? Only you can say."
   elseif s.out == "top" and h.booked * 2 >= h.total then lines[#lines + 1] = "The hours were there because you had booked them. That is what a plan is for."
-  elseif s.out == "top" then lines[#lines + 1] = "You found the hours as you went along. Booked ahead, they would have cost less juggling."
+  elseif s.out == "top" then lines[#lines + 1] = "You found the hours as you went along. A fuller semester might not have them to spare; booked hours are there either way."
+  elseif s.out == "good" and h2.scope == "small" and h2.id == "career" then lines[#lines + 1] = "You set a smaller goal and met it. That is planning too."
   elseif state.hope.marks.cut then lines[#lines + 1] = "Cutting it down halfway was sound. Choosing the smaller version at the start would have saved more."
   elseif h.booked == 0 then lines[#lines + 1] = "None of it was booked ahead. Next time, put its hours on the timetable before you lock it."
   elseif state.hope.marks.missed then lines[#lines + 1] = "You were somewhere else on day " .. h2.final .. " at " .. clock.fmt(h2.at) .. ". Two promises for one hour: one of them is lost."

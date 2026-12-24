@@ -105,11 +105,12 @@ end
 
 -- A see-through block that follows the mouse without redrawing the screen.
 -- A thin frame around a time worth keeping in mind that is not booked.
-function M.mark(ui, g, day, start, finish)
+function M.mark(ui, g, day, start, finish, sign)
   local x, a, b, w = M.x(g, day), M.y(g, start), M.y(g, finish), g.w - 6
   for _, e in ipairs({ { x, a, w, 2 }, { x, b, w, 2 }, { x - w / 2, (a + b) / 2, 2, a - b }, { x + w / 2, (a + b) / 2, 2, a - b } }) do
     ui:box(e[1], e[2], e[3], e[4], theme.story)
   end
+  if sign and a - b >= 15 then ui:text(x, (a + b) / 2, sign, { font = "small", color = theme.story }) end
 end
 
 function M.shadow(ui, g)

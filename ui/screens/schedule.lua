@@ -229,7 +229,7 @@ end
 local function prepare(plan, args, item, from)
   local left = item.kind == "task" and item.estimate - timetable.scheduled(plan, item.key) or 0
   args.dur = left > 0 and math.min(120, left) or 60
-  if item.kind == "task" and (timetable.too_early(item, args.day) or args.day > item.due) then args.day = item.opens or 1 end
+  if timetable.too_early(item, args.day) or (item.kind == "task" and args.day > item.due) then args.day = item.opens or 1 end
   args.start = timetable.next_free(plan, args.day, from or 540, args.dur) or args.start or 540
 end
 
@@ -390,7 +390,7 @@ local function timetable_step(ui, ctx, story, args)
   local ghost = not picked and { day = args.day, start = args.start, finish = math.min(clock.MIDNIGHT, args.start + args.dur) } or nil
   grid.draw(ui, g, plan, { day = args.day, ghost = ghost, selected = args.selected })
   if story.hope and story.hope.id ~= "career" and story.hope.id ~= "balance" then
-    grid.mark(ui, g, story.hope.final, story.hope.at, story.hope.at + story.hope.len)
+    grid.mark(ui, g, story.hope.final, story.hope.at, story.hope.at + story.hope.len, args.signs and args.signs.hope)
   end
   local shadow = grid.shadow(ui, g)
 
@@ -608,6 +608,11 @@ local function confirm_side(ui, ctx, story, args)
   local y = layout.TOP
   y = y - layout.label(ui, y, "Once locked, this timetable cannot change until the semester ends.", { color = theme.red }) - 6
   y = y - layout.label(ui, y, "You still decide how to spend each day. Work can run over, and surprises will need answers.", { font = "small" }) - 10
+  if story.hope then
+    local booked = timetable.scheduled(story.plan, "hope")
+    y = y - layout.label(ui, y, aspirations.spec(story).short .. ": " .. (booked > 0 and clock.hm(booked) .. " booked for it." or
+      "nothing booked. It gets the hours that are left over."), { font = "small", color = theme.story }) - 8
+  end
   local warnings = sim.plan_warnings(story)
   if #warnings > 0 then
     y = y - layout.label(ui, y, "Worth a look first (" .. #warnings .. "):", {}) - 4

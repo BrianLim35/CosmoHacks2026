@@ -153,7 +153,7 @@ end
 -- before hand-out days existed have none and are open from day 1.
 function M.too_early(item, day)
   if item and (item.opens or 1) > 1 and type(day) == "number" and day < item.opens then
-    return item.title .. " is handed out on day " .. item.opens .. "."
+    return item.title .. (item.kind == "task" and " is handed out on day " or " starts on day ") .. item.opens .. "."
   end
   return nil
 end

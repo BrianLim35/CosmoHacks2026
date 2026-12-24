@@ -2001,6 +2001,8 @@ function M.sanitize(raw, issues, data)
   raw.event_count = is_number(raw.event_count) and raw.event_count or 0
   raw.wake_delay = is_number(raw.wake_delay) and raw.wake_delay or 0
   raw.next_overlay = is_number(raw.next_overlay) and raw.next_overlay or (#raw.overlays + 1)
+  if type(raw.day_event) ~= "table" then raw.day_event = nil end
+  if type(raw.decision) ~= "table" then raw.decision = nil end
   if raw.day_event and events.get(raw.day_event.id) and events.get(raw.day_event.id).hope and not raw.hope then raw.day_event = nil end
   if raw.decision and raw.decision.kind == "event" and not (events.get(raw.decision.event) and situation(raw, raw.decision.event).options[1]) then raw.decision = nil end
   if raw.phase == "finished" and type(raw.result) ~= "table" then raw.result = evaluate.evaluate(raw) end
