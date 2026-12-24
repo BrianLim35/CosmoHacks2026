@@ -167,7 +167,7 @@ end
 local function begin_transition(self, from, to)
   local story = self.data.story
   local minutes = math.abs(to - from)
-  local seconds = clock.transition_seconds(minutes, shared.settings.reduced_motion)
+  local seconds = clock.transition_seconds(minutes, shared.settings.reduced_motion) * (self.fast and 0.6 or 1)
   if seconds <= 0 or minutes == 0 then
     self.trans = nil
     post_daylight(self, light_minute_for(self))
@@ -316,7 +316,7 @@ end
 -- hours running past on the clock. The first time for each kind of activity
 -- takes a little longer; any key or click ends it. The simulation has already
 -- finished, so nothing depends on the scene being watched.
-local FIRST_SCENE, NEXT_SCENE, FAST_SCENE = 2.8, 1.5, 1.0
+local FIRST_SCENE, NEXT_SCENE, FAST_SCENE = 2.8, 1.5, 0.8
 local seen_scenes = {}
 local function doing(self, place, kind, title, what)
   self.doing = place and rooms.has(place) and { place = place, kind = rooms.kind_of(place, kind, what), title = title, what = what } or nil
@@ -358,7 +358,7 @@ end
 -- it waits whenever something needs the player: a decision, work falling
 -- behind, a review, or simply a panel being open. Deciding stays theirs.
 ---------------------------------------------------------------------------
-local FAST_WALK, FAST_WALK_LIMIT, FAST_READ = 3.2, 2.5, 1.6
+local FAST_WALK, FAST_WALK_LIMIT, FAST_READ = 4.5, 1.6, 1.2
 local function fast_offered(self)
   local story = self.data.story
   return story and story.phase == "locked" and not self.practice
@@ -426,7 +426,7 @@ local function fast_tick(self, now)
     end
   end
   if self.trans or now < (f.next_at or 0) then return end
-  f.going, f.next_at = nil, now + (shared.settings.reduced_motion and 0.9 or 0.12)
+  f.going, f.next_at = nil, now + (shared.settings.reduced_motion and 0.9 or 0.05)
   self.ctx.fast_step(v)
 end
 
