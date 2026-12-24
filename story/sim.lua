@@ -436,12 +436,30 @@ end
 -- Three plain reasons, each with a plain cure. The effort a task needs never
 -- changes: being tired only means an hour at the desk moves it on by less, so
 -- a sound estimate stays sound and the time lost is recorded on its own.
-function M.pace(state)
-  local why = {}
+-- PROTOTYPE (branch experiment/settling-in): the first quarter of an hour back
+-- at a piece of work goes half as fast, finding the place again. A short stop
+-- (under half an hour) on the same work costs nothing.
+M.SETTLE, M.SETTLE_LOSS = 15, 50
+local function settling(state, key)
+  local total, at = 0, state.minute
+  for i = #state.exec.segments, 1, -1 do
+    local g = state.exec.segments[i]
+    if g.day ~= state.day or at - g.finish >= M.BREAK_MINUTES then break end
+    if g.type == "work" then
+      if g.key ~= key then break end
+      total, at = total + g.finish - g.start, g.start
+    end
+  end
+  return math.max(0, M.SETTLE - total)
+end
+
+function M.pace(state, key)
+  local why, slow = {}, 0
+  if key and settling(state, key) > 0 then slow = M.SETTLE_LOSS end
   if stretch(state) >= M.MAX_STRETCH then why[#why + 1] = "stretch" end
   if worked_today(state) >= M.LONG_DAY then why[#why + 1] = "long_day" end
   if state.stress > M.BANDS[2].max then why[#why + 1] = "overloaded" end
-  return 100 - M.TIRED * math.min(2, #why), why
+  return 100 - slow - M.TIRED * math.min(2, #why), why
 end
 
 -- Clock minutes until `effort` more of the work is done at `pace` percent.
@@ -529,7 +547,9 @@ local function run(state, act)
     if act.type == "fixed" then e = math.min(e, act.finish) end
     local pace = 100
     if task then
-      pace = M.pace(state)
+      pace = M.pace(state, act.key)
+      local new = settling(state, act.key)
+      if new > 0 then e = math.min(e, t + new) end
       e = math.min(e, t + clock_for(task, task.need - task.done, pace))
       local estimate = original_estimate(state, task.key) or task.estimate
       if not task.past_estimate and task.done < estimate then e = math.min(e, t + clock_for(task, estimate - task.done, pace)) end

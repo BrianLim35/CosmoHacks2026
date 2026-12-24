@@ -89,6 +89,38 @@ M.LIST = {
   { id = "exploit: fills the week", plan = with(guess(1.2), function(s) for h = 8, 21 do every(s, "buffer", 1, h * 60, h * 60 + 60) end end), behaviour = "follow" },
 }
 
+-- The same honest hours in sittings of different length, over the same days.
+local function sittings(long) return function(s)
+  sim.plan_autoplan(s)
+  tasks(s, function(i) sim.plan_set_estimate(s, i.key, evaluate.middle(i)) end)
+  timetable.clear_flexible(s.plan)
+  for pass = 1, 2 do tasks(s, function(i)
+    for day = i.opens or 1, i.due do
+      for start = 480, 1260, 15 do
+        local got = timetable.scheduled(s.plan, i.key)
+        local len = pass == 1 and long or 30
+        if got >= i.estimate then return end
+        len = math.min(len, i.estimate - got)
+        -- half an hour between sittings, and no more than four hours a day
+        local near, load = false, 0
+        for _, x in ipairs(s.plan.slots) do if x.day == day and not x.fixed then
+          load = load + x.finish - x.start
+          if x.start < start + len + 30 and x.finish > start - 30 then near = true end
+        end end
+        if not near and load + len <= 270 then sim.plan_add_slot(s, i.key, day, start, start + len) end
+      end
+    end
+  end) end
+  for day = 2, 13, 2 do for _, start in ipairs({ 1140, 1200, 1260, 900 }) do
+    if sim.plan_add_slot(s, "buffer", day, start, start + 45) then break end
+  end end
+end end
+for _, long in ipairs({ 30, 60, 90, 150 }) do
+  for _, how in ipairs({ "sensible", "follow" }) do
+    M.LIST[#M.LIST + 1] = { id = "sittings of " .. long .. " min, " .. how, plan = sittings(long), behaviour = how }
+  end
+end
+
 M.METRICS = { "estimation", "coverage", "adherence", "completion", "commitments", "contingency", "sustainability", "unexpected" }
 M.FIELDS = { "overall", "ontime", "missed", "missedc", "stress", "late", "rest", "unplanned", "planned", "used", "worked", "lost", "events",
   "choices", "idle", "hours" }
