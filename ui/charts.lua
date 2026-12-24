@@ -18,7 +18,7 @@ function M.records(story)
   local out = {}
   for day = 1, story.days do
     local s = story.exec.settled[day]
-    if type(s) == "table" then out[#out + 1] = { day = day, load = s.held and s.worked + s.held or tonumber(s.load) or 0, stress = tonumber(s.stress) } end
+    if type(s) == "table" then out[#out + 1] = { day = day, load = s.held and s.worked + s.held + (tonumber(s.hope) or 0) or tonumber(s.load) or 0, stress = tonumber(s.stress) } end
   end
   return out
 end

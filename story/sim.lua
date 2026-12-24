@@ -19,6 +19,7 @@ local content = require "story.content"
 local moments = require "story.moments"
 local steps = require "story.steps"
 local shapes = require "story.shapes"
+local aspirations = require "story.aspirations"
 local timetable = require "story.timetable"
 local evaluate = require "story.evaluate"
 local compare = require "story.compare"
@@ -91,6 +92,9 @@ local function log(state, text)
   table.insert(state.log, 1, "Day " .. state.day .. " " .. clock.fmt(state.minute) .. ": " .. text)
   while #state.log > M.LOG_SIZE do table.remove(state.log) end
 end
+
+local function situation(state, id) return aspirations.situation(state, id) or events.get(id) end
+M.situation = situation
 
 local function change_stress(state, delta)
   state.stress = clamp(state.stress + delta, 0, 10)
@@ -226,6 +230,7 @@ function M.new(profile, seed, opts)
     if not f.loads or f.loads[clean.load] then items[#items + 1] = { key = f.key, title = f.title, kind = "fixed", place = f.place } end
   end
   state.plan = timetable.new_draft(items)
+  state.next_overlay = 1
   for _, f in ipairs(fixed) do
     for _, day in ipairs(practice and f.key == "lecture" and practice.lectures or f.days) do
       if day <= state.days then timetable.add_fixed(state.plan, f.key, day, f.start, f.finish, f.key) end
@@ -251,6 +256,17 @@ function M.new(profile, seed, opts)
         end
       end
     end
+  end
+  if not practice and not opts.no_events and not opts.no_hope then
+    -- its own draws, so hidden effort and surprises stay those of the seed
+    local h, text = 5381, "hope:" .. seed .. ":" .. clean.focus
+    for i = 1, #text do h = (h * 33 + text:byte(i)) % 2147483629 end
+    local draw = { rng = h + 1 }
+    next_random(draw)
+    state.hope = aspirations.new(state, function(n) return math.floor(next_random(draw) * n) + 1 end)
+    local item, at = aspirations.item(state), 1
+    for i, other in ipairs(state.plan.items) do if other.kind == "optional" then at = i end end
+    if item then table.insert(state.plan.items, at + 1, item) end
   end
   return state
 end
@@ -338,7 +354,7 @@ end
 local function block_at(state, minute)
   for _, o in ipairs(state.overlays) do
     if o.day == state.day and o.start <= minute and minute < o.finish then
-      return { kind = "fixed", id = o.id, key = "overlay", title = o.title, start = o.start, finish = o.finish, overlay = true, story = o.story, helps = o.helps }
+      return { kind = "fixed", id = o.id, key = "overlay", title = o.title, start = o.start, finish = o.finish, overlay = true, story = o.story, helps = o.helps, hope = o.hope }
     end
   end
   local s = timetable.slot_at(state.baseline, state.day, minute)
@@ -348,8 +364,18 @@ local function block_at(state, minute)
     finish = s.finish, place = item.place }
 end
 
+-- What time booked for the student's hope goes to, `at` a minute of today.
+local function hope_step(state, b, at)
+  local now = state.minute
+  state.minute = math.max(at or now, b.start)
+  local step = aspirations.step(state, b.finish - state.minute, moments.available)
+  state.minute = now
+  return step
+end
+
 local function effective_kind(state, b)
   if not b then return "gap" end
+  if b.key == aspirations.KEY and not hope_step(state, b) then return "free" end -- nothing to do for it now
   if b.kind == "task" then
     local t = M.find_task(state, b.key)
     if not t or t.status == "done" or steps.waiting(state, t) then return "open" end
@@ -537,7 +563,7 @@ local function fire_event(state, act)
   local seen = state.seen[ev.id] or { count = 0, last = 0 }
   seen.count, seen.last = seen.count + 1, state.day
   state.seen[ev.id] = seen
-  state.event_count = state.event_count + 1
+  if not events.get(ev.id).hope then state.event_count = state.event_count + 1 end
   log(state, "Interrupted: " .. events.get(ev.id).title)
 end
 
@@ -581,7 +607,7 @@ local function run(state, act)
       local needs_grant, grant = false, b and b.id
       if act.is_break then pool = "break"
       elseif kind == "task" and act.type == "work" and b.key == act.key then pool = "own"
-      elseif kind == "optional" and act.type == "rest" and b.key == act.key then pool = "own"
+      elseif kind == "optional" and act.type == "rest" and (b.key == act.key or (b.key == aspirations.KEY and aspirations.counts(state, act.key))) then pool = "own"
       elseif kind == "buffer" or kind == "free" then pool, needs_grant = kind, true
       elseif kind == "task" or kind == "optional" then pool, needs_grant = "displaced", true
       elseif act.type == "work" and not started and last_pool ~= "open" then
@@ -765,7 +791,10 @@ function M.attend(state)
   local start = state.minute
   local res = run(state, { type = "fixed", key = b.key, finish = b.finish })
   state.exec.attended[b.id] = (state.exec.attended[b.id] or 0) + (state.minute - start)
-  if b.story and res.reason == "scheduled_end" then res.outcome = b.story end
+  if b.hope and state.hope and not state.hope.out and state.exec.attended[b.id] >= (b.finish - b.start) / 2 then
+    change_stress(state, state.hope.id == "balance" and -2 or -1)
+    res.outcome = aspirations.finish(state)
+  elseif b.story and res.reason == "scheduled_end" then res.outcome = b.story end
   if b.key == "meeting" and res.reason == "scheduled_end" then res.outcome = steps.meet(state, M.find_task(state, "group"), state.exec.attended[b.id] >= (b.finish - b.start) / 2) end
   if b.helps and res.reason == "scheduled_end" then
     local t, before = M.find_task(state, b.helps.key), nil
@@ -790,14 +819,14 @@ M.rest_spec = rest_spec
 
 -- Applies a completed rest, activity or campus moment. Returns the moment's
 -- outcome text, if it is one.
-local function rested(state, kind, spec)
+local function rested(state, kind, spec, minutes, booked)
   change_stress(state, spec.stress)
   -- a campus moment is a rest only when it says so (an office hour is not)
   local moment = moments.get(kind)
   if spec.rest or not moment then state.exec.rested[state.day] = (state.exec.rested[state.day] or 0) + 1 end
   if moment then
     log(state, spec.label)
-    return moments.complete(state, moment)
+    return moments.complete(state, moment, minutes, booked)
   end
   if spec.optional then state.exec.optional_done[kind] = (state.exec.optional_done[kind] or 0) + 1 end
   log(state, spec.label)
@@ -831,7 +860,7 @@ function M.rest(state, kind, at_place)
     if kind == "breather" and not moment and worked_today(state) == 0 and not attended_today(state) then
       res.outcome = state.stress > 4 and "A quiet half hour. A break helps after work; stress like this needs a light day or good company."
         or "A quiet half hour. There was nothing to recover from yet."
-    else res.outcome = rested(state, kind, spec) end
+    else res.outcome = rested(state, kind, spec, moment and moment.flex and state.minute - from or nil) end
   end
   return finish_run(state, res)
 end
@@ -878,6 +907,13 @@ function M.scheduled_rest(state)
   local early = pre_event(state); if early then return early end
   local b = block_at(state, state.minute)
   if not b or effective_kind(state, b) ~= "optional" then return nil, "Nothing like that is planned right now." end
+  if b.key == aspirations.KEY then
+    local step, from = hope_step(state, b), state.minute
+    local finish = step.flex and math.min(b.finish, from + aspirations.left(state, step)) or from + step.minutes
+    local res = run(state, { type = "rest", key = step.id, until_minute = finish })
+    if res.reason == "done" or (state.minute - from) * 2 >= finish - from then res.outcome = rested(state, step.id, step, step.flex and state.minute - from or nil, true) end
+    return finish_run(state, res)
+  end
   local res = run(state, { type = "rest", key = b.key, until_minute = b.finish })
   if res.reason == "done" then rested(state, b.key, rest_spec(b.key)) end
   return finish_run(state, res)
@@ -930,7 +966,9 @@ function M.opening(state)
   local free, now, best, at = M.free_until(state), state.minute, nil, nil
   for _, m in ipairs(moments.list) do
     local from = math.max(now, m.from, M.OFFER_FROM)
-    if m.thread == THREAD[state.profile.focus] and (offered[m.id] or 0) <= moments.count(state, m.id)
+    local wanted = m.thread == THREAD[state.profile.focus]
+    if state.hope then wanted = aspirations.status(state) and aspirations.counts(state, m.id) and not m.max or m.hope ~= nil end
+    if wanted and (offered[m.id] or 0) <= moments.count(state, m.id)
       and from + m.minutes <= free and (not at or from < at) then
       state.minute = from
       if moments.available(state, m) then best, at = m, from end
@@ -1200,7 +1238,7 @@ function M.decision_info(state)
   local d = state.decision
   if not d then return nil end
   if d.kind == "event" then
-    local ev = events.get(d.event)
+    local ev = situation(state, d.event)
     local options = {}
     for _, o in ipairs(ev.options) do
       local entry = { id = o.id, label = fill(state, o.label), minutes = o.minutes or 0, outcome = fill(state, o.outcome),
@@ -1229,9 +1267,9 @@ function M.decision_info(state)
       if not short or entry.minutes <= short.minutes then short = entry end
     end
     if not open then short.disabled = nil end
-    return { kind = "event", title = ev.title, text = fill(state, ev.text), unavoidable = ev.kind == "unavoidable", options = options, room = room_line(state),
+    return { kind = "event", title = ev.title, text = fill(state, ev.text), unavoidable = ev.kind == "unavoidable", options = options, room = room_line(state), hope = ev.hope,
       note = aided and ("Going takes " .. clock.hm(60) .. " and saves about " .. clock.hm(helps.minutes) .. " of the " .. fill(state, "{" .. aided.key .. "}") .. ". You can say no.") or ev.kind == "unavoidable" and "This is a disruption, not an invitation. Decide how to respond." or
-        "A request, not a duty. You can say no." }
+        (ev.hope and "This is about what " .. state.profile.name .. " hopes for. It is not part of the score." or "A request, not a duty. You can say no.") }
   end
   if d.kind == "resume" then
     local task = M.find_task(state, d.key)
@@ -1361,7 +1399,7 @@ local function apply_effects(state, option, resume)
     local day = state.day + option.overlay.day_offset
     if day <= state.days then
       state.overlays[#state.overlays + 1] = { id = "o" .. state.next_overlay, day = day, start = option.overlay.start,
-        finish = option.overlay.finish, title = option.overlay.title, story = option.overlay.story,
+        finish = option.overlay.finish, title = option.overlay.title, story = option.overlay.story, hope = option.overlay.hope,
         helps = option.overlay.helps and { key = help_key(state, option.overlay.helps), minutes = option.overlay.helps.minutes } or nil }
       state.next_overlay = state.next_overlay + 1
     end
@@ -1377,7 +1415,7 @@ function M.decide(state, option_id)
     state.exec.told[d.key] = state.day
   end
   if d.kind == "event" then
-    local ev = events.get(d.event)
+    local ev = situation(state, d.event)
     local option
     for _, o in ipairs(ev.options) do if o.id == option_id then option = o end end
     if not option then return nil, "Unknown choice." end
@@ -1389,8 +1427,12 @@ function M.decide(state, option_id)
     state.decision = nil
     local at = state.minute
     pass_time(state, option.minutes or 0, "event", ev.id, unavoidable)
+    if ev.hope then
+      local more = aspirations.choose(state, option)
+      if more then apply_effects(state, more, d.resume) end
+    end
     apply_effects(state, option, d.resume)
-    state.exec.events[#state.exec.events + 1] = { id = ev.id, day = state.day, at = at, option = option.id, q = q, why = why,
+    state.exec.events[#state.exec.events + 1] = { id = ev.id, day = state.day, at = at, option = option.id, q = q, why = not ev.hope and why or nil, hope = ev.hope,
       unavoidable = unavoidable, minutes = state.minute - at }
     choice_log(state, "event", ev.id .. ":" .. option.id)
     log(state, ev.title .. ": " .. option.label)
@@ -1522,6 +1564,11 @@ function M.view(state)
   elseif kind == "optional" then
     v.action = { id = "recreation", label = b.title, key = b.key, until_minute = b.finish }
     v.objective, v.place = b.title, b.place
+    if b.key == aspirations.KEY then
+      local step = hope_step(state, b)
+      v.action.label, v.place = step.label, step.place
+      v.action.until_minute = step.flex and math.min(b.finish, state.minute + aspirations.left(state, step)) or state.minute + step.minutes
+    end
   else
     local nxt = next_edge(state, state.minute)
     local nb = block_at(state, nxt)
@@ -1733,6 +1780,15 @@ local function schedule_event(state)
     if state.day == e.day then state.day_event = { id = e.id, at = e.minute } end
     return
   end
+  local beat = aspirations.due(state)
+  if beat then
+    -- it takes the place of the day's surprise, so the days get no fuller
+    state.day_event = { id = beat, at = math.max(aspirations.ask_at(state), state.minute + 1) }
+    state.last_event_day = state.day
+    return
+  end
+  -- the evening somebody worked towards is the event of that day
+  for _, o in ipairs(state.overlays) do if o.hope and o.day == state.day then return end end
   if state.no_events or state.day < 2 or state.event_count >= M.MAX_EVENTS then return end
   if state.last_event_day and state.day - state.last_event_day < 2 then return end
   if next_random(state) > M.EVENT_CHANCE then return end
@@ -1831,22 +1887,26 @@ local function settle_day(state)
       s.event_unavoidable, s.event_voluntary, s.displaced = s.event_unavoidable + ev_u, s.event_voluntary + ev_v, s.displaced + other
     elseif item.kind == "optional" then
       s.rec_planned = s.rec_planned + len
-      s.rec_done = s.rec_done + sum(slot.id, function(g) return g.type == "rest" and g.key == slot.item end)
+      s.rec_done = s.rec_done + sum(slot.id, function(g) return g.type == "rest" and (g.key == slot.item or (slot.item == aspirations.KEY and aspirations.counts(state, g.key))) end)
     elseif item.kind == "buffer" then
       s.buffer_used = s.buffer_used + sum(slot.id, function(g) return g.pool == "buffer" and g.type == "work" end)
     elseif item.kind == "free" then
       s.free_used = s.free_used + sum(slot.id, function(g) return g.pool == "free" and g.type == "work" end)
-      s.free_kept = (s.free_kept or 0) + sum(slot.id, function(g) return g.type == "idle" or g.type == "rest" end)
+      -- an application is no rest, even in free time
+      s.free_kept = (s.free_kept or 0) + sum(slot.id, function(g) return g.type == "idle" or g.type == "rest" and not (moments.get(g.key) or {}).flex end)
     end
   end
   for _, o in ipairs(state.overlays) do
-    if o.day == day then
+    if o.day == day and not o.hope then
       s.obligations = s.obligations + 1
       if (state.exec.attended[o.id] or 0) >= (o.finish - o.start) / 2 then s.attended = s.attended + 1
       else s.missed_obligations = s.missed_obligations + 1 end
     end
   end
-  s.load = s.worked -- a lecture or shift tires half as much as study; `held` is their full length
+  -- an application or a build is work: an hour of it tires like an hour of study
+  s.hope = 0
+  for _, g in ipairs(segs) do if g.day == day and g.type == "rest" and (moments.get(g.key) or {}).flex then s.hope = s.hope + g.finish - g.start end end
+  s.load = s.worked + s.hope -- a lecture or shift tires half as much as study; `held` is their full length
   s.held = 0
   for _, slot in ipairs(timetable.slots_on(state.baseline, day)) do
     if slot.fixed then s.load, s.held = s.load + (state.exec.attended[slot.id] or 0) / 2, s.held + (state.exec.attended[slot.id] or 0) end
@@ -1930,6 +1990,7 @@ function M.end_day(state, confirmed)
   if state.day > state.days then
     state.finished = true
     state.phase = "finished"
+    if aspirations.status(state) and not state.hope.out then state.hope.out, state.hope.marks.missed = "try", state.day end
     state.day = state.days
     state.minute = clock.MIDNIGHT
     state.result = evaluate.evaluate(state)
@@ -2081,7 +2142,7 @@ end
 -- Builds a fresh planning state for the next semester, carrying a short
 -- summary of this one so its lessons show up as hints. The finished semester
 -- is left as it was.
-function M.next_semester(old, seed)
+function M.next_semester(old, seed, focus) -- focus: another hope, if the player chose one
   if old.phase ~= "finished" or not old.result then return nil, "Finish the semester first." end
   local estimates = {}
   for _, item in ipairs(old.baseline.items) do
@@ -2095,8 +2156,12 @@ function M.next_semester(old, seed)
   end
   local happened = {}
   for id in pairs(old.seen) do happened[id] = true end
-  return M.new(old.profile, seed or (old.seed + 1), { semester = (old.semester or 1) + 1, previous = { overall = old.result.overall,
-    hope = moments.hope(old).reached or nil,
+  local who = {}
+  for k, v in pairs(old.profile) do who[k] = v end
+  who.focus = focus or who.focus
+  local hoped = aspirations.status(old)
+  return M.new(who, seed or (old.seed + 1), { semester = (old.semester or 1) + 1, previous = { overall = old.result.overall,
+    hope = moments.hope(old).reached or nil, hoped = hoped and hoped.result or nil,
     shapes = old.shapes, bias = old.result.bias, lessons = old.result.lessons, lesson_ids = old.result.lesson_ids, measures = compare.measures(old), estimates = estimates, events = happened } })
 end
 
@@ -2173,6 +2238,11 @@ function M.sanitize(raw, issues, data)
   if type(raw.warned) ~= "table" then raw.warned = nil end
   raw.exec.moments = kept
   if type(raw.exec.released) ~= "table" then raw.exec.released = nil end
+  if raw.hope ~= nil then
+    local h = raw.hope
+    if type(h) ~= "table" or h.id ~= raw.profile.focus or not aspirations.list[h.id] or type(h.marks) ~= "table"
+      or not (is_number(h.open) and is_number(h.mid) and is_number(h.final) and is_number(h.at) and is_number(h.len)) then raw.hope = nil end
+  end
   if not is_number(raw.exec.lost) then raw.exec.lost = nil end
   if not is_number(raw.no_rest) then raw.no_rest = nil end
   if not is_number(raw.stats.no_rest) then raw.stats.no_rest = nil end
@@ -2180,6 +2250,10 @@ function M.sanitize(raw, issues, data)
   raw.event_count = is_number(raw.event_count) and raw.event_count or 0
   raw.wake_delay = is_number(raw.wake_delay) and raw.wake_delay or 0
   raw.next_overlay = is_number(raw.next_overlay) and raw.next_overlay or (#raw.overlays + 1)
+  if type(raw.day_event) ~= "table" then raw.day_event = nil end
+  if type(raw.decision) ~= "table" then raw.decision = nil end
+  if raw.day_event and events.get(raw.day_event.id) and events.get(raw.day_event.id).hope and not raw.hope then raw.day_event = nil end
+  if raw.decision and raw.decision.kind == "event" and not (events.get(raw.decision.event) and situation(raw, raw.decision.event).options[1]) then raw.decision = nil end
   if raw.phase == "finished" and type(raw.result) ~= "table" then raw.result = evaluate.evaluate(raw) end
   local d = raw.decision
   if d ~= nil then

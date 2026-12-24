@@ -417,7 +417,8 @@ local WHY = { tight = " with so little time to spare", worn = " when you were al
   room = " when there was time to spare" }
 
 local function unexpected(state)
-  local list = state.exec.events
+  local list = {}
+  for _, e in ipairs(state.exec.events) do if not e.hope then list[#list + 1] = e end end -- a hope is not part of the score
   if #list == 0 then return { score = nil, summary = "A quiet semester: nothing unexpected arrived." } end
   local total, unavoidable, optional, notes = 0, 0, 0, {}
   for _, e in ipairs(list) do
@@ -567,7 +568,7 @@ local function lessons(state, parts, cost)
       (reserve and ("About " .. reserve .. " of contingency would have protected them.") or "Contingency nearer that work would have protected them."))
   end
   for _, e in ipairs(state.exec.events) do
-    if e.q < 0.5 then
+    if e.q < 0.5 and not e.hope then
       local title = event_words(state, e)
       add(40, "event", (title and (title .. ", day " .. e.day) or ("The surprise on day " .. e.day)) .. ": a different answer would have cost less" .. (e.day < state.days and " later" or "") .. (WHY[e.why] or "") .. ".")
       break

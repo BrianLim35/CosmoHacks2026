@@ -568,7 +568,7 @@ suite:test("situations are seeded, contextual, varied and often absent", functio
   local days_with, quiet, per_day_two = 0, 0, 0
   for seed = 1, 40 do
     local p = profile.default()
-    local s = assert(sim.new(p, seed, { exact_need = true }))
+    local s = assert(sim.new(p, seed, { exact_need = true, no_hope = true }))
     assert(sim.plan_autoplan(s))
     assert(sim.confirm_plan(s))
     check.equal(s.day_event, nil, "nothing on day 1")
@@ -2336,6 +2336,16 @@ suite:test("semesters are compared by share of the work, never by raw score", fu
   check.equal(numbers("Ben", 3), "1,2", "semesters given up in between do not count")
   check.equal(numbers("Ana", 2), "", "another student came after")
   check.equal(#compare.finished({ { overall = 3, name = "Ben" }, entry("Ben", 2) }, "Ben", 3), 1, "a shortened entry ends the row")
+end)
+
+suite:test("an hour for an application or a build tires like an hour of study", function()
+  local s = sim.new((function() local p = profile.default(); p.focus = "build"; return p end)(), 5, { no_events = true })
+  assert(sim.confirm_plan(s))
+  s.exec.segments = { { day = 1, start = 600, finish = 720, type = "rest", key = "hope_build" } }
+  s.minute = 1320
+  assert(sim.end_day(s, true))
+  check.equal(s.exec.settled[1].hope, 120)
+  check.equal(s.exec.settled[1].load - s.exec.settled[1].held / 2, 120)
 end)
 
 return suite:run()

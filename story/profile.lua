@@ -15,7 +15,7 @@ M.fields = {
   { id = "care", label = "Family duties", options = {
     { id = "none", label = "None" }, { id = "some", label = "Some" } } },
   { id = "focus", label = "Hoping for", options = {
-    { id = "grades", label = "Grades" }, { id = "career", label = "Career" }, { id = "balance", label = "Balance" } } },
+    { id = "grades", label = "Grades" }, { id = "career", label = "Career" }, { id = "build", label = "Build" }, { id = "balance", label = "Balance" } } },
 }
 
 local valid = {}

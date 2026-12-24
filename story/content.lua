@@ -149,9 +149,10 @@ end
 
 -- What the student hopes for, in a line.
 function M.hope(profile)
-  local hopes = { grades = "Hopes to finish everything on time, with extra care on two pieces of work.",
-    career = "Hopes to take three career steps: clinics, talks, applications.",
-    balance = "Hopes to see friends three times and take a rest break on five days." }
+  local hopes = { grades = "Hopes for Dr Rahman's prize: one piece on time, polished, and an extra question.",
+    career = "Hopes for a summer internship: an application, practice, an interview.",
+    build = "Hopes to show something that works at demo night, built with Priya's team.",
+    balance = "Hopes to host a games night before everybody leaves: people, food, a room." }
   return hopes[profile.focus]
 end
 

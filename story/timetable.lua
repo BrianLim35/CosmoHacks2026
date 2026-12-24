@@ -155,16 +155,26 @@ end
 -- before hand-out days existed have none and are open from day 1.
 function M.too_early(item, day)
   if item and (item.opens or 1) > 1 and type(day) == "number" and day < item.opens then
-    return item.title .. " is handed out on day " .. item.opens .. "."
+    return item.title .. (item.kind == "task" and " is handed out on day " or " starts on day ") .. item.opens .. "."
+  end
+  if item and item.closes and type(day) == "number" and day > item.closes then
+    return item.title .. " is over after day " .. item.closes .. "."
   end
   return nil
+end
+
+-- Some things have hours of their own: time booked outside them would be lost.
+local function shut(item, start, finish)
+  if item.from and clock.valid_time(start) and clock.valid_time(finish) and (start < item.from or finish > item.to) then
+    return item.title .. " fits between " .. clock.fmt(item.from) .. " and " .. clock.fmt(item.to) .. "."
+  end
 end
 
 function M.add_slot(plan, key, day, start, finish, days)
   local item = M.find(plan, key)
   if not item then return nil, "Unknown activity." end
   if item.kind == "fixed" then return nil, "Fixed commitments cannot be added or moved." end
-  local early = M.too_early(item, day)
+  local early = M.too_early(item, day) or shut(item, start, finish)
   if early then return nil, early end
   local ok, reason = M.check(plan, day, start, finish, days)
   if not ok then return nil, reason end
@@ -177,7 +187,7 @@ function M.add_recurring(plan, key, day_list, start, finish, days)
   if not item or item.kind == "fixed" then return nil, "That cannot be repeated." end
   if #day_list == 0 then return nil, "Choose at least one day." end
   for _, day in ipairs(day_list) do
-    local early = M.too_early(item, day)
+    local early = M.too_early(item, day) or shut(item, start, finish)
     if early then return nil, early end
     local ok, reason = M.check(plan, day, start, finish, days)
     if not ok then return nil, "Day " .. day .. ": " .. reason end
@@ -214,7 +224,8 @@ function M.move_slot(plan, id, day, start, finish, days)
   local s = M.slot_by_id(plan, id)
   if not s then return nil, "No such slot." end
   if s.fixed then return nil, "A fixed commitment cannot be moved." end
-  local early = M.too_early(M.find(plan, s.item), day)
+  local moved = M.find(plan, s.item)
+  local early = M.too_early(moved, day) or shut(moved, start, finish)
   if early then return nil, early end
   local ok, reason = M.check(plan, day, start, finish, days, id)
   if not ok then return nil, reason end

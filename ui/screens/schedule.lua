@@ -14,6 +14,7 @@ local grid = require "ui.grid"
 local steps = require "story.steps"
 local shapes = require "story.shapes"
 local examples = require "story.examples"
+local aspirations = require "story.aspirations"
 local budget = require "story.budget"
 local charts = require "ui.charts"
 
@@ -124,7 +125,9 @@ local function guess_list(ui, ctx, story, args, tasks)
   if story.news and (story.semester or 1) > 1 then
     y = y - layout.label(ui, y + 2, (shape and shape.title and "Also: " or "New this time: ") .. table.concat(story.news, "; ") .. ".", { font = "small", color = theme.muted }) - 4
   end
-  local tall = math.min(56, (y - layout.BOTTOM - 30) / #tasks)
+  -- the hope and the notebook share the column with a returning player's work
+  local below = story.hope and (story.previous and 170 or 78) or 30
+  local tall = math.max(44, math.min(56, (y - layout.BOTTOM - below) / #tasks))
   for _, item in ipairs(tasks) do
     local selected = args.sel == item.key
     ui:button(layout.X, y - tall / 2, layout.WIDTH, tall - 6, "", function() args.sel = item.key; args.part = nil; ctx.render() end,
@@ -136,6 +139,14 @@ local function guess_list(ui, ctx, story, args, tasks)
       { pivot = gui.PIVOT_W, font = "small", color = selected and theme.ink or theme.muted })
     ui:text(layout.RIGHT - 12, y - tall / 2, args.looked[item.key] and short_hours(item.estimate) .. " h" or "?", { pivot = gui.PIVOT_E })
     y = y - tall
+  end
+  local hope = aspirations.preview(story)
+  if hope and y - 74 > layout.BOTTOM - 20 then
+    y = y - 10
+    y = y - layout.label(ui, y, "And what " .. story.profile.name .. " hopes for", { color = theme.story }) - 6
+    ui:button(layout.X, y - 21, layout.WIDTH, 42, aspirations.spec(story).short, function() args.sel = "hope"; ctx.render() end,
+      { id = "est:hope", style = args.sel == "hope" and "selected" or "secondary", name = "Hope: " .. hope.title })
+    y = y - 48
   end
   -- all of it together, once every piece has been guessed
   local seen = true
@@ -166,6 +177,20 @@ local function guess_list(ui, ctx, story, args, tasks)
     end
     layout.label(ui, y, together, { font = "small" })
   end
+end
+
+-- What the student hopes for: the dates and the hours, so they can be planned
+-- around. Nothing to guess here, and nothing that must be done.
+local function hope_detail(ui, ctx, story)
+  local hope, y = aspirations.preview(story), layout.TOP
+  y = y - layout.label(ui, y, story.profile.name .. " hopes for " .. hope.title, { font = "head" }) - 8
+  if story.previous and story.previous.hoped then
+    y = y - layout.label(ui, y, "Last semester: " .. story.previous.hoped .. ".", { color = theme.green }) - 8
+  end
+  for _, line in ipairs(hope.lines) do y = y - layout.label(ui, y, line, {}) - 8 end
+  y = y - layout.label(ui, y, hope.hours .. ".", {}) - 14
+  y = y - layout.label(ui, y, "It is not part of the score, and it wants the same hours as everything else. Book time for \"" ..
+    aspirations.spec(story).book .. "\" in the next step, or see during the semester what is left over.", { color = theme.story }) - 8
 end
 
 local function guess_detail(ui, ctx, story, args, item, onward)
@@ -265,7 +290,8 @@ local function estimates_step(ui, ctx, story, args)
     ctx.render()
   end
   layout.column(layout.LEFT, 370, guess_list, ui, ctx, story, args, tasks)
-  layout.column(layout.LEFT + 410, layout.WIDTH - 410, guess_detail, ui, ctx, story, args, timetable.find(story.plan, args.sel), onward)
+  if args.sel == "hope" then layout.column(layout.LEFT + 410, layout.WIDTH - 410, hope_detail, ui, ctx, story)
+  else layout.column(layout.LEFT + 410, layout.WIDTH - 410, guess_detail, ui, ctx, story, args, timetable.find(story.plan, args.sel), onward) end
   layout.row(ui, layout.BOTTOM - 6, 38, {
     unseen and { label = "Next guess: " .. unseen.title, id = "plan:next_task", style = "story", run = onward } or
     { label = "Next: book the time", id = "plan:to_timetable", style = "story", run = onward },
@@ -280,7 +306,7 @@ end
 local function prepare(plan, args, item, from)
   local left = item.kind == "task" and item.estimate - timetable.scheduled(plan, item.key) or 0
   args.dur = left > 0 and math.min(120, left) or 60
-  if item.kind == "task" and (timetable.too_early(item, args.day) or args.day > item.due) then args.day = item.opens or 1 end
+  if timetable.too_early(item, args.day) or (item.kind == "task" and args.day > item.due) then args.day = item.opens or 1 end
   args.start = timetable.next_free(plan, args.day, from or 540, args.dur) or args.start or 540
 end
 
@@ -360,7 +386,7 @@ local function work_list(ui, ctx, story, args, items)
           ui:box(layout.X - w / 2 + w * full / 2, middle - tall / 2 + 5, w * full, 3, full >= 1 and theme.green or theme.blue)
         end
       else
-        ui:text(layout.LEFT + 42, middle - 7, booked > 0 and (clock.hm(booked) .. " booked") or "none booked", { pivot = gui.PIVOT_W, font = "small", color = muted })
+        ui:text(layout.LEFT + 42, middle - 7, (booked > 0 and (clock.hm(booked) .. " booked") or "none booked") .. (item.opens and item.kind == "optional" and (", days " .. item.opens .. " to " .. (story.hope.close or story.hope.final)) or ""), { pivot = gui.PIVOT_W, font = "small", color = muted })
       end
     end
     y = y - tall
@@ -440,6 +466,9 @@ local function timetable_step(ui, ctx, story, args)
   local g = grid.new(left, layout.TOP + 10, width, layout.TOP + 10 - (strip + 68), days)
   local ghost = not picked and { day = args.day, start = args.start, finish = math.min(clock.MIDNIGHT, args.start + args.dur) } or nil
   grid.draw(ui, g, plan, { day = args.day, ghost = ghost, selected = args.selected, meter = sim.LOAD_FREE })
+  if story.hope and story.hope.id ~= "career" and story.hope.id ~= "balance" then
+    grid.mark(ui, g, story.hope.final, story.hope.at, story.hope.at + story.hope.len, args.signs and args.signs.hope)
+  end
   local shadow = grid.shadow(ui, g)
 
   local full = budget.load(plan, args.day) > sim.LOAD_FREE and "Day " .. args.day .. " is fuller than an unhurried day: see the line above it."
@@ -657,6 +686,11 @@ local function confirm_side(ui, ctx, story, args)
   local y = layout.TOP
   y = y - layout.label(ui, y, "Once locked, this timetable cannot change until the semester ends.", { color = theme.red }) - 6
   y = y - layout.label(ui, y, "You still decide how to spend each day. Work can run over, and surprises will need answers.", { font = "small" }) - 10
+  if story.hope then
+    local booked = timetable.scheduled(story.plan, "hope")
+    y = y - layout.label(ui, y, aspirations.spec(story).short .. ": " .. (booked > 0 and clock.hm(booked) .. " booked for it." or
+      "nothing booked. It gets the hours that are left over."), { font = "small", color = theme.story }) - 8
+  end
   local warnings = sim.plan_warnings(story)
   if #warnings > 0 then
     y = y - layout.label(ui, y, "Worth a look first (" .. #warnings .. "):", {}) - 4
@@ -681,6 +715,9 @@ local function confirm_step(ui, ctx, story, args)
   local room = layout.TOP - layout.BOTTOM > 400 and 118 or 0 -- the practice guide leaves none
   local g = grid.new(layout.LEFT, layout.TOP + 10, width, layout.TOP + 10 - (layout.BOTTOM + 50 + room - (room > 0 and 34 or 0)), story.days)
   grid.draw(ui, g, story.plan, { meter = sim.LOAD_FREE })
+  if story.hope and story.hope.id ~= "career" and story.hope.id ~= "balance" then
+    grid.mark(ui, g, story.hope.final, story.hope.at, story.hope.at + story.hope.len, grid.signs(story.plan).hope)
+  end
   if room > 0 then layout.column(layout.LEFT, width, function()
     local b, y = budget.of(story.plan, story.days), g.top - g.h - 30
     y = y - layout.label(ui, y, "Where " .. budget.hours(b.awake) .. " awake go. The line over a day shows how full it is.", { font = "small", color = theme.story }) - 2
