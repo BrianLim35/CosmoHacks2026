@@ -189,7 +189,7 @@ function M:hover(x, y)
   if item and item.kind ~= "button" then item = nil end
   if self.hot == (item and item.node) then return end
   for _, other in ipairs(self.items) do
-    if other.node == self.hot then gui.set_color(other.node, other.fill) end
+    if self.hot and other.node == self.hot then gui.set_color(other.node, other.fill) end
   end
   self.hot = item and item.node
   if item then gui.set_color(item.node, hovered(item.fill)) end

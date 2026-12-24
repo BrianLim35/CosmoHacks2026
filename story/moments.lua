@@ -144,6 +144,7 @@ end
 function M.complete(state, m)
   local n = M.count(state, m.id)
   local task = m.needs and m.needs(state)
+  if type(task) ~= "table" then task = nil end -- some only ask whether something happened
   if task and m.polish then task.polished = true end
   if task and m.helps then
     local need = math.max(math.min(task.need, task.done + clock.STEP), task.need - m.helps)
