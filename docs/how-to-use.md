@@ -66,13 +66,13 @@ Reviews appear after days 7 and 14. The results compare your **original** plan w
 | Estimation accuracy (25%) | How close were your estimates, for the work you attempted? Too high and too low count the same. |
 | Study time booked (10%) | Did the timetable hold the time each task called for before its deadline? A guess below what anybody needed is counted as the lowest anybody needed. |
 | Following the plan (10%) | Did the work happen in its planned time? Planned work done early counts for part. With no study planned, work done anyway scores 0 here. |
-| Work completed (25%) | Was the work finished on time? Priority work counts double. |
+| Work completed (25%) | Was the work finished on time? Work marked "counts double" does. |
 | Commitments attended (5%) | Did you turn up to classes and shifts? |
 | Contingency time (10%) | Did you reserve sensibly for what could go wrong, where it could help (before deadlines, after the work began)? This looks at the plan, not at your luck: a sound reserve that you never needed still counts in full. Far more than was sensible eases the score down. |
 | Sustainable workload (10%) | Late nights, very long days, skipped breaks, high stress, too many full days in a row, for the share of work you did |
 | Handling surprises (5%) | How well did you respond, given the time you had to spare? |
 
-A score with nothing to judge shows "n/a" and is left out of the total. The right-hand column says how many points each score cost, and **Work on first** names the most useful change. **Compare** draws the plan next to what happened, with your guess marked on each task. **Lessons** lists the mistakes that mattered most; they appear again when you plan the next semester. From the second semester, **Lessons > Since last time** compares the two.
+A score with nothing to judge shows "n/a" and is left out of the total. The right-hand column says how many points each score cost, and **Work on first** names the most useful change. **Plan vs reality** draws the plan next to what happened, with your guess marked on each task. **Lessons** lists the mistakes that mattered most; they appear again when you plan the next semester. From the second semester, **Lessons > Your planning so far** shows up to three semesters of the same student side by side and names a habit if there is one. The scores themselves are not called better or worse, because no two semesters ask the same.
 
 ## 4. Again (Next semester, Profile, key 5)
 
