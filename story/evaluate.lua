@@ -575,7 +575,13 @@ local function lessons(state, parts, cost)
     local again = earlier[found[i].id] and found[i].id ~= "luck"
     out[i], ids[i] = (again and "Again: " or "") .. found[i].text, found[i].id
   end
-  if #out == 0 then out[1] = "Your plan covered the work and you followed it. Keep the margin you left." end
+  if #out == 0 then
+    -- too small a miss to be a lesson, but the one thing there is to learn from
+    local r = rows[1]
+    out[1] = "Your plan covered the work and you followed it. " .. (r and r.status ~= "skipped" and r.error >= 30 and
+      ("The widest guess was " .. r.title .. ": " .. hm(r.estimate) .. ", and it needed " .. hm(r.need) .. (r.need > r.estimate and ". The margin you left took care of it." or "."))
+      or "Keep the margin you left.")
+  end
   return out, ids
 end
 

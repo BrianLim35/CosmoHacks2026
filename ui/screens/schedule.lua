@@ -156,7 +156,7 @@ local function guess_detail(ui, ctx, story, args, item, onward)
       { font = "small", color = theme.story }) - 4
   end
   -- one result is one roll of the dice: the five are the better guide
-  if prev and times then
+  if times then
     local more = 0
     for _, e in ipairs(times) do if e.minutes > item.estimate then more = more + 1 end end
     if more >= 4 then y = y - layout.label(ui, y, (more == 5 and "All" or "Four of the") .. " five needed longer than your guess.", { font = "small" }) - 4 end
