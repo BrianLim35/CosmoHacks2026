@@ -21,7 +21,8 @@ The game saves in the browser (IndexedDB). A private window starts fresh.
 | Q / E, mouse wheel | Turn and zoom the view |
 | F or Enter at a door, or click a sign | Enter a building |
 | 1-5 | Campus, Schedule, Activities, Performance, Profile |
-| Tab / arrows, Enter | Move between buttons and press them; Enter alone presses the panel's main button |
+| Tab, Shift+Tab or arrows, Enter | Move between buttons and press them; Enter alone presses the panel's main button |
+| On the timetable | Arrows move the block, Enter books it, - and + set its length, Q and E choose the work, Backspace removes, F goes to the review |
 | Esc | Back; on the campus, the pause menu |
 
 New players are offered a three-day **practice semester** with a guide. It never touches the real save, and Esc on the campus opens it again.
