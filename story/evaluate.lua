@@ -488,8 +488,8 @@ local function lessons(state, parts, cost)
           -- a fair guess that lost: more hours on every estimate is the wrong lesson
           add(weight - 22, "luck", "Unlucky with " .. facts .. "Your guess was fair. Contingency is for this.")
         else
-          add(weight, "low", "You underestimated " .. facts .. (mid and (r.need >= mid + 60 and ("Start from the middle of what others needed (" .. hm(mid) .. "); contingency is for the rest.") or
-            "Start from what others needed, and take the one in the middle.") or ("Allow about " .. hm(r.need) .. " for work like it.")))
+          add(weight, "low", "You underestimated " .. facts .. (mid and (r.need >= mid + 60 and ("Give each part more time, then check it against the middle of what others needed (" .. hm(mid) .. "); contingency is for the rest.") or
+            "Give each part more time, then check it against the middle student.") or ("Allow about " .. hm(r.need) .. " for work like it.")))
         end
       elseif not high or r.estimate > high then
         add(weight - 20, "high", "You overestimated " .. r.title .. " by " .. hm(r.error) .. " (needed " .. hm(r.need) .. ").")
@@ -647,7 +647,7 @@ local function met(state, parts, t)
     none = late and "work was late", after = late and "work was late", short = (late or t.unplanned_work >= 120) and "booked study was not enough",
     tight = (late or long) and "the tight days were too tight", low = short and "a low guess ran over",
     reserve = scarce and "contingency ran out", placement = scarce and "contingency was in the wrong place",
-    heavy = long and "the full days ran long", busy = below("sustainability", 75) and "there was no room to breathe",
+    heavy = long and "the full days ran long", stress = state.stats.peak_stress > 3.5 and "stress did climb", busy = below("sustainability", 75) and "there was no room to breathe",
     rest = below("sustainability", 75) and "there was too little rest", night = below("sustainability", 75) and "late hours cost sleep",
   }
 end

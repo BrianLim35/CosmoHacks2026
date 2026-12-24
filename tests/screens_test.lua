@@ -7,6 +7,7 @@ gui = gui or { PIVOT_NW = 1, PIVOT_W = 2, PIVOT_E = 3, move_below = function() e
 vmath = vmath or { vector4 = function(x, y, z, w) return { x = x, y = y, z = z, w = w } end, vector3 = function() return {} end }
 
 local sim = require "story.sim"
+local clock = require "story.clock"
 local profile = require "story.profile"
 local schema = require "save.schema"
 local activities = require "ui.screens.activities"
@@ -19,6 +20,7 @@ local tutorial = require "ui.tutorial"
 local theme = require "ui.theme"
 require "campus.story_activities"
 
+local tidy -- further down
 local function fake_ui()
   local ui = { nodes = {}, buttons = {} }
   ui.texts = {}
@@ -172,7 +174,7 @@ local layout = require "ui.layout"
 local function spot(day, minute)
   local g
   layout.wide(false, function()
-    g = grid.new(layout.LEFT + 310, layout.TOP + 10, layout.WIDTH - 310, layout.TOP + 10 - (layout.BOTTOM + 106), 14)
+    g = grid.new(layout.LEFT + 310, layout.TOP + 10, layout.WIDTH - 310, layout.TOP + 10 - (layout.BOTTOM + 106 + grid.STRESS_ROOM), 14)
   end)
   return grid.x(g, day), grid.y(g, minute)
 end
@@ -266,25 +268,82 @@ suite:test("the whole timetable can be built with a few keys", function()
   key("previous"); key("next"); key("more"); key("less"); key("left")
 end)
 
-suite:test("the guess can be set on the chart, with buttons or with keys", function()
+suite:test("your own guess comes first, part by part, and only then what others needed", function()
   local s = story()
   local args, ui = { step = "estimates" }, nil
   local ctx = ctx_for(s)
-  ctx.story_plan_estimate = function(key, m) timetable.set_estimate(s.plan, key, m); ctx.render() end
-  ctx.render = function() ui = fake_ui(); schedule.build(ui, ctx, args) end
+  ctx.story_plan_estimate = function(key, m) sim.plan_set_estimate(s, key, m); ctx.render() end
+  ctx.story_plan_part = function(key, i, m) assert(sim.plan_set_part(s, key, i, m)); ctx.render() end
+  ctx.story_plan_compare = function(key) return assert(sim.plan_compare(s, key)) end
+  ctx.render = function() local focus = ui and ui.focus_id; ui = fake_ui(); ui.focus_id = focus; schedule.build(ui, ctx, args) end
+  local function says(text) for _, n in ipairs(ui.nodes) do if type(n) == "string" and n:find(text, 1, true) then return true end end return false end
   ctx.render()
   local item = timetable.find(s.plan, args.sel)
-  ui.areas.guess.keys.right(); check.equal(item.estimate, 195)
-  ui.areas.guess.keys.less(); check.equal(item.estimate, 135)
+  check.falsy(says("five made-up students"), "nobody else's times yet")
+  check.falsy(says(clock.hm(item.estimate)), "and no figure to copy")
+  check.equal(ui.buttons["plan:compare"].enabled, false)
+  ui.areas["part:1"].keys.enter(); check.equal(ui.focus_id, "part:2")
+  ui.areas["part:1"].keys.right(); ui.areas["part:1"].keys.more()
+  check.equal(item.parts[1], 90)
+  ui.areas["part:3"].keys.enter(); check.equal(ui.focus_id, "part:2", "Enter goes to the part without a time")
+  check.falsy(sim.plan_compare(s, item.key), "not before every part has a time")
+  ui.spots["part:2"](1000); ui.areas["part:3"].keys.right()
+  check.equal(item.estimate, item.parts[1] + item.parts[2] + item.parts[3], "the parts are the guess")
+  ui.areas["part:3"].keys.enter()
+  check.truthy(item.compared and says("five made-up students"), "now the others")
+  local before = item.estimate
+  ui.areas.guess.keys.right(); check.equal(item.estimate, before + 15)
+  ui.areas.guess.keys.less(); check.equal(item.estimate, before - 45)
   ui.spots.guess(900); local low = item.estimate
   ui.spots.guess(1000); check.truthy(item.estimate > low, "further right is longer")
-  check.falsy(ui.buttons["step:timetable"].enabled ~= false, "booking waits until every guess was looked at")
-  local tasks = 0
-  for _, i in ipairs(s.plan.items) do if i.kind == "task" then tasks = tasks + 1 end end
-  for _ = 1, tasks - 1 do ui.areas.guess.keys.enter() end
-  check.equal(args.step, "estimates")
-  ui.areas.guess.keys.enter()
+  check.falsy(ui.buttons["step:timetable"].enabled ~= false, "booking waits until every guess was made")
+  for _ = 1, 20 do
+    if args.step ~= "estimates" then break end
+    if ui.areas.guess then ui.areas.guess.keys.enter()
+    else
+      for i = 1, 4 do if ui.areas["part:" .. i] then ui.areas["part:" .. i].keys.right() end end
+      ui.areas["part:1"].keys.enter(); if ui.areas["part:" .. 2] and not ui.areas.guess then local n = 2; while ui.areas["part:" .. n + 1] do n = n + 1 end; ui.areas["part:" .. n].keys.enter() end
+    end
+  end
   check.equal(args.step, "timetable")
+end)
+
+suite:test("both guessing views fit for every assignment, in a first and a later semester", function()
+  local parts = require "story.parts"
+  for seed = 1, 12 do
+    local p = profile.default(); p.load = "heavy"
+    local s = assert(sim.new(p, seed))
+    local history = {}
+    for round = 1, 2 do
+      for _, item in ipairs(s.plan.items) do
+        if item.kind == "task" then
+          check.truthy(parts.OF[item.title], item.title .. " has parts")
+          local ctx = ctx_for(s); ctx.data.story_history = history
+          local function draw(where) local ui = fake_ui(); schedule.build(ui, ctx, { step = "estimates", sel = item.key }); tidy(ui, item.title .. " " .. where) end
+          draw("unguessed")
+          for i = 1, #parts.titles(item) do assert(sim.plan_set_part(s, item.key, i, 75)) end
+          draw("guessed"); assert(sim.plan_compare(s, item.key)); draw("compared")
+        end
+      end
+      if round == 1 then
+        sim.plan_autoplan(s); assert(sim.confirm_plan(s)); require("tests.balance").run(s, "follow")
+        history = { { name = p.name, semester = 1, measures = require("story.compare").measures(s) } }
+        s = assert(sim.next_semester(s, seed * 31))
+      end
+    end
+  end
+end)
+
+suite:test("both guessing views fit beside the practice guide", function()
+  local s = assert(sim.new(profile.default(), 5, { practice = true }))
+  for _, item in ipairs(s.plan.items) do
+    if item.kind == "task" then
+      local ui = fake_ui(); schedule.build(ui, ctx_for(s), { step = "estimates", sel = item.key }); tidy(ui, "practice " .. item.title)
+      for i = 1, 3 do assert(sim.plan_set_part(s, item.key, i, 75)) end
+      assert(sim.plan_compare(s, item.key))
+      ui = fake_ui(); schedule.build(ui, ctx_for(s), { step = "estimates", sel = item.key }); tidy(ui, "practice compared " .. item.title)
+    end
+  end
 end)
 
 suite:test("a full day with notes and a message stays above the bottom buttons", function()
@@ -335,7 +394,7 @@ suite:test("the Start button keeps one position through the semester", function(
 end)
 
 -- Nothing on a panel may cover a control or run off its bottom.
-local function tidy(ui, where)
+function tidy(ui, where)
   local list = {}
   for id, b in pairs(ui.buttons) do list[#list + 1] = { id = id, b = b } end
   for i, one in ipairs(list) do

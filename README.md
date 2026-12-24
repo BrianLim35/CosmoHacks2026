@@ -29,7 +29,7 @@ The game saves in the browser (IndexedDB). A private window starts fresh.
 New players are offered a three-day **practice semester** with a guide. It never touches the real save, and Esc on the campus opens it again.
 
 1. **About you** (Activities, or the Atlas Board). A name if you like, then what is closest to your own life: course load, job, commute and family duties decide the fixed commitments.
-2. **Estimate** each task. The game shows what the same task took five other students; how long it takes yours is hidden.
+2. **Estimate** each task part by part. Then the game shows what the same task took five other students, and you keep or change your guess; how long it takes yours is hidden.
 3. **Build the timetable** (Schedule): pick a day, an activity, a start time and a length, then add it. **Quick plan** makes a starting point. Add **Contingency** blocks (spare time for work that runs long) and **Free time**.
 4. **Review and lock.** See where all your hours go. Warnings never block you. Once locked, the timetable never changes.
 5. **Live it.** Walk to a building, go in and choose what to do: you see yourself doing it while the clock jumps to the end. The **To do** card shows what is outstanding; study you planned and did not do is carried over and piles up. Or use Activities: **Start** runs time to the next point that needs you; **Follow the plan** keeps going until something needs you. When work runs past its planned time, the game stops and asks: use contingency or free time, give up another planned activity, keep going in unplanned time, or stop. Every choice ends exactly where it says.

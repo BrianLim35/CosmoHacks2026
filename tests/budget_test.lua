@@ -86,4 +86,42 @@ suite:test("a sensible plan is not nagged", function()
   check.truthy(most <= 1, "warnings " .. most)
 end)
 
+suite:test("the stress forecast is what happens when everything goes to plan", function()
+  for seed = 1, 24 do
+    local s = planning(strategies.PEOPLE[seed % 8 + 1], seed * 7919)
+    assert(sim.plan_autoplan(s))
+    local forecast = sim.forecast(s)
+    assert(sim.confirm_plan(s))
+    require("tests.balance").run(s, "follow")
+    for day = 1, s.days do
+      check.truthy(math.abs(s.exec.settled[day].stress - forecast[day]) <= 0.051, "seed " .. seed .. " day " .. day)
+    end
+  end
+end)
+
+suite:test("cramming is forecast and warned of, and rest brings it down", function()
+  local s = planning({ load = "light", job = "none" })
+  for day = 2, 5 do
+    for _, h in ipairs({ 13, 15, 17, 19 }) do assert(sim.plan_add_slot(s, "essay", day, h * 60, h * 60 + 120)) end
+  end
+  local peak, at = budget.peak(sim.forecast(s))
+  check.truthy(peak > 6.5 and at == 5, "peak " .. peak .. " on day " .. at)
+  check.truthy(ids(s).stress and ids(s).stress.text:find("by day 5", 1, true))
+  assert(sim.plan_add_slot(s, "exercise", 3, 540, 600))
+  check.truthy(budget.peak(sim.forecast(s)) < peak, "exercise lowers it")
+end)
+
+suite:test("guesses by part survive a save, damaged ones are dropped, and a locked plan stays as it is", function()
+  local s = planning()
+  for i = 1, 4 do assert(sim.plan_set_part(s, "essay", i, 60 * i)) end
+  assert(sim.plan_compare(s, "essay"))
+  local essay = timetable.find(assert(sim.sanitize(s, {})).plan, "essay")
+  check.equal(essay.estimate, 600); check.equal(#essay.parts, 4); check.equal(essay.compared, true)
+  check.falsy(sim.plan_set_part(s, "lecture", 1, 60)); check.falsy(sim.plan_set_part(s, "essay", 9, 60))
+  essay.parts[2] = "x"
+  check.equal(timetable.find(assert(sim.sanitize(s, {})).plan, "essay").parts, nil)
+  sim.plan_autoplan(s); assert(sim.confirm_plan(s))
+  check.falsy(sim.plan_set_part(s, "essay", 1, 60), "locked")
+end)
+
 return suite:run()

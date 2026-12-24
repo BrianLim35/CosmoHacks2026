@@ -21,6 +21,7 @@ local timetable = require "story.timetable"
 local moments = require "story.moments"
 local story_text = require "ui.story_text"
 local cues = require "ui.cues"
+local charts = require "ui.charts"
 local skin = require "ui.skin"
 local tutorial = require "ui.tutorial"
 local page_text = require "ui.page_text"
@@ -541,6 +542,17 @@ local function context(self)
       if not ok then toast(self, reason, true) end
       changed(self)
     end,
+    story_plan_part = function(key, i, minutes)
+      local ok, reason = story_sim.plan_set_part(story(), key, i, minutes)
+      if not ok then toast(self, reason, true) end
+      changed(self)
+    end,
+    story_plan_compare = function(key)
+      local ok, reason = story_sim.plan_compare(story(), key)
+      if not ok then toast(self, reason, true) end
+      changed(self)
+      return ok
+    end,
     -- returns why not, so the panel can say it beside the button
     story_plan_add = function(key, days, start, finish)
       local ok, reason
@@ -721,12 +733,37 @@ local function nav_action(self, id)
   else open_root(self, id) end
 end
 
+-- Stress is always in sight: ten steps, the figure, and for a few seconds how
+-- it has just changed. Pressing it shows what moved it (Performance).
+local STRESS_X, STRESS_W, CHANGE_SECONDS = 460, 288, 5
+local function stress_meter(self, story)
+  local ui, value = self.ui, story.stress
+  local shown = self.stress_shown
+  if shown and shown.story == story.seed and math.abs(value - shown.value) >= 0.05 then
+    self.stress_change, self.stress_until = value - shown.value, socket.gettime() + CHANGE_SECONDS
+  elseif not shown or shown.story ~= story.seed then self.stress_change = nil end
+  self.stress_shown = { story = story.seed, value = value }
+  local y, left = theme.H - 25, STRESS_X - STRESS_W / 2
+  local change = self.stress_change
+  ui:button(STRESS_X, y, STRESS_W, 34, "", function() open_root(self, "performance") end, { id = "stress", style = "secondary",
+    name = string.format("Stress %.1f of 10, %s", value, story_sim.band(story).label:lower()) .. (change and string.format(", %+.1f just now", change) or "") })
+  ui:text(left + 12, y, "Stress", { pivot = gui.PIVOT_W, font = "small" })
+  charts.stress(ui, left + 194, y, value)
+  ui:text(left + 204, y, string.format("%.1f", value), { pivot = gui.PIVOT_W, font = "small" })
+  if change then ui:text(left + STRESS_W - 8, y, string.format("%+.1f", change), { pivot = gui.PIVOT_E, font = "small", color = change > 0 and theme.red or theme.green }) end
+end
+
 local function top_bar(self)
   local ui = self.ui
+  local lived = self.data.story and self.data.story.phase == "locked"
   ui:box(theme.W / 2, theme.H - theme.TOP_HEIGHT / 2, theme.W, theme.TOP_HEIGHT, theme.bar)
-  ui:text(20, theme.H - 25, "THE OPPORTUNITY ATLAS", { pivot = gui.PIVOT_W, font = "head", color = theme.white })
-  ui:card(470, theme.H - 25, 190, 32, self.practice and theme.blue or theme.story)
-  ui:text(470, theme.H - 25, self.practice and "PRACTICE" or "YOUR SEMESTER", { font = "small", color = theme.white })
+  ui:text(20, theme.H - 25, lived and self.practice and "PRACTICE SEMESTER" or "THE OPPORTUNITY ATLAS",
+    { pivot = gui.PIVOT_W, font = "head", color = lived and self.practice and theme.amber or theme.white })
+  if lived then stress_meter(self, self.data.story)
+  else
+    ui:card(470, theme.H - 25, 190, 32, self.practice and theme.blue or theme.story)
+    ui:text(470, theme.H - 25, self.practice and "PRACTICE" or "YOUR SEMESTER", { font = "small", color = theme.white })
+  end
   -- stays for as long as it is true, unlike the message that explains it
   local trouble = self.save_trouble and tab_guard.SHORT[self.save_trouble]
   ui:text(theme.W - 20, theme.H - 25, trouble or "F enter | Esc menu",
@@ -1096,6 +1133,10 @@ function update(self, dt)
   local now = socket.gettime()
   if self.toast and now > self.toast_until then
     self.toast = nil
+    render(self)
+  end
+  if self.stress_change and now > self.stress_until then
+    self.stress_change = nil
     render(self)
   end
   if self.show_until and now > self.show_until then
