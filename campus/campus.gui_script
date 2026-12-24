@@ -62,7 +62,18 @@ local KEY_NAMES = { [A.up] = "up", [A.down] = "down", [A.left] = "left", [A.righ
 local INTERACT_RADIUS = 3.4
 local LABEL_HEIGHT = 3.2
 
-local render
+-- Asks for the screen to be drawn again. One action can change several things
+-- (a clock, a message, a panel); they are drawn together, once, by `drawn`.
+-- Drawing at every change held all the old nodes until the end of the frame.
+local draw
+local function render(self) self.stale = true end
+
+local function drawn(self)
+  if not self.stale then return end
+  self.stale = false
+  draw(self)
+  if self.pressed then self.ui:flash(self.pressed); self.pressed = nil end
+end
 
 local function interactables()
   local list = {}
@@ -662,7 +673,7 @@ local function guide_card(self)
   if step then ui:point_at(step.target) end
 end
 
-render = function(self)
+draw = function(self)
   local ui = self.ui
   shared.camera.panel = self.screen ~= nil
   shared.camera.visit = self.screen == "place"
@@ -873,6 +884,7 @@ function update(self, dt)
   if not self.screen then
     shared.input.x, shared.input.y = held_axis(self)
   end
+  drawn(self)
   update_labels(self)
   update_prompt(self)
 end
@@ -912,7 +924,7 @@ local function handle_click(self, action)
     play(self, "tap")
     ui:activate(item)
     render(self)
-    ui:flash(item.id)
+    self.pressed = item.id
     return
   end
   local spot = ui:spot_at(action.x, action.y)
@@ -952,6 +964,7 @@ function on_input(self, action_id, action)
     end
     return false
   end
+  drawn(self) -- what is pressed must be what is there now
   if action_id == A.click and action.released and self.dragging then
     local spot = ui:spot_named(self.dragging)
     self.dragging = nil
@@ -1007,7 +1020,7 @@ function on_input(self, action_id, action)
       play(self, "tap")
       ui:activate(item)
       render(self)
-      ui:flash(item.id)
+      self.pressed = item.id
     elseif not self.screen and self.near then
       self.ctx.open_place(self.near)
     end
