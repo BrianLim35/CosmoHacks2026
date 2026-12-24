@@ -55,6 +55,8 @@ Each answer covers exactly the time it names. "Use contingency time until 15:00"
 
 **Events** are not scheduled by you. From day 2 the game may roll one on any day (never two days in a row, at most five a semester, and many days are quiet). Invitations can be declined. Disruptions cannot, and the time they take is not counted against your plan. Under each option you see what it costs now and what it adds: a shift tomorrow, new work and its due day, a moved deadline, more or less stress. Above them, one line says how much time you have to spare before your deadlines. The same offer can be a good idea in a quiet week and a bad one in a full week.
 
+**Stress** is on the top bar all semester, from 0 to 10. When it moves, the change shows beside it for a few seconds. Press the bar to see what moved it lately and why.
+
 **Tiredness.** Work goes at full speed until you have worked three hours without a break, six hours in a day, or your stress is above 6.5. Then the same work takes a little longer (15% for one of these, 30% at most), and the panel says so. Any break, a lighter day or an evening off brings the speed back. What you lose to tiredness is never counted as a bad estimate.
 
 **Inside the buildings.** Walk to a door and go in, and you are in the room: the lecture hall, the library, your dorm. If a class or shift is next, you can go in early and choose **Attend**: the clock jumps to it. Choose something to do there and you see yourself doing it while the clock runs to the end of it, in a couple of seconds; any key moves on. **Follow the plan** skips the scenes and the walking.

@@ -88,9 +88,18 @@ local function log(state, text)
   while #state.log > M.LOG_SIZE do table.remove(state.log) end
 end
 
-local function change_stress(state, delta)
+-- `why` is kept with the latest changes, so the player can see what moved it.
+M.STRAIN_SIZE = 8
+local function change_stress(state, delta, why)
+  local was = state.stress
   state.stress = clamp(state.stress + delta, 0, 10)
   state.stats.peak_stress = math.max(state.stats.peak_stress, state.stress)
+  local by = state.stress - was
+  if math.abs(by) < 0.05 then return end
+  local list = state.exec.strain or {}
+  state.exec.strain = list
+  list[#list + 1] = { day = state.day, by = by, why = why }
+  while #list > M.STRAIN_SIZE do table.remove(list, 1) end
 end
 
 function M.band(state)
@@ -728,7 +737,7 @@ M.rest_spec = rest_spec
 -- Applies a completed rest, activity or campus moment. Returns the moment's
 -- outcome text, if it is one.
 local function rested(state, kind, spec)
-  change_stress(state, spec.stress)
+  change_stress(state, spec.stress, spec.label)
   -- a campus moment is a rest only when it says so (an office hour is not)
   local moment = moments.get(kind)
   if spec.rest or not moment then state.exec.rested[state.day] = (state.exec.rested[state.day] or 0) + 1 end
@@ -1267,7 +1276,7 @@ function M.decision_info(state)
 end
 
 local function apply_effects(state, option, resume)
-  if option.stress then change_stress(state, option.stress) end
+  if option.stress then change_stress(state, option.stress, option.label or "A surprise") end
   if option.need_delta then
     local t = delta_task(state, option.need_delta, resume)
     if t then lighten(state, t, -option.need_delta.minutes) end
@@ -1383,7 +1392,7 @@ function M.decide(state, option_id)
     elseif d.reason ~= "estimate_break" or option_id == "go" then
       local now = stretch(state)
       state.push = { day = state.day, from = now, limit = now + M.PUSH_EXTRA }
-      change_stress(state, M.PUSH_STRESS)
+      change_stress(state, M.PUSH_STRESS, "Worked on without a break")
       state.exec.pushed[state.day] = (state.exec.pushed[state.day] or 0) + 1
     end
     return M.work(state, d.key)
@@ -1875,13 +1884,13 @@ function M.end_day(state, confirmed)
     if t.status == "open" and t.due == state.day then
       t.status = "overdue"
       state.stats.missed = state.stats.missed + 1
-      change_stress(state, 1.5)
+      change_stress(state, 1.5, t.title .. " missed its deadline")
       notes[#notes + 1] = t.title .. " missed its deadline"
     end
   end
   if state.late_today then
     state.stats.late_nights = state.stats.late_nights + 1
-    change_stress(state, M.LATE_NIGHT.stress)
+    change_stress(state, M.LATE_NIGHT.stress, "A late night")
     state.wake_delay = M.LATE_NIGHT.wake_delay
     notes[#notes + 1] = "A late night: you wake later and more tired"
   end
@@ -1890,15 +1899,16 @@ function M.end_day(state, confirmed)
   local rested_today = (state.exec.rested[state.day] or 0) > 0 or (state.exec.settled[state.day].free_kept or 0) >= M.FREE_REST
   if rested_today then state.stats.rest_days = state.stats.rest_days + 1 end
   local load = state.exec.settled[state.day].load
-  if load > M.LOAD_FREE then change_stress(state, math.min(M.LOAD_MAX, (load - M.LOAD_FREE) / 60 * M.LOAD_HOUR)) end
+  if load > M.LOAD_FREE then change_stress(state, math.min(M.LOAD_MAX, (load - M.LOAD_FREE) / 60 * M.LOAD_HOUR), "A full day of study and commitments") end
   state.no_rest = (rested_today or load <= M.LIGHT_DAY) and 0 or (state.no_rest or 0) + 1
   state.stats.no_rest = math.max(state.stats.no_rest or 0, state.no_rest)
   if state.no_rest > M.NO_REST_AFTER then
-    change_stress(state, M.NO_REST)
+    change_stress(state, M.NO_REST, state.no_rest .. " busy days in a row without a rest")
     notes[#notes + 1] = state.no_rest .. " busy days in a row without a rest"
   end
   if not state.late_today and state.stress > M.REST_TO then
-    change_stress(state, -math.min(state.stress - M.REST_TO, load <= M.LIGHT_DAY and M.LIGHT_NIGHT or M.NIGHT))
+    change_stress(state, -math.min(state.stress - M.REST_TO, load <= M.LIGHT_DAY and M.LIGHT_NIGHT or M.NIGHT),
+      load <= M.LIGHT_DAY and "A light day and a night's sleep" or "A night's sleep")
   end
   if state.stress - evening >= 0.5 then notes[#notes + 1] = "Yesterday's hours left stress at " .. string.format("%.1f", state.stress) end
   state.exec.settled[state.day].stress = math.floor(state.stress * 10 + 0.5) / 10
@@ -2148,6 +2158,13 @@ function M.sanitize(raw, issues, data)
     if type(m) == "table" and moments.get(m.id) and is_number(m.day) then kept[#kept + 1] = m end
   end
   if type(raw.warned) ~= "table" then raw.warned = nil end
+  if raw.exec.strain ~= nil then
+    local strain = {}
+    for _, c in ipairs(type(raw.exec.strain) == "table" and raw.exec.strain or {}) do
+      if type(c) == "table" and is_number(c.day) and is_number(c.by) and type(c.why) == "string" then strain[#strain + 1] = c end
+    end
+    raw.exec.strain = strain
+  end
   raw.exec.moments = kept
   if type(raw.exec.released) ~= "table" then raw.exec.released = nil end
   if not is_number(raw.exec.lost) then raw.exec.lost = nil end

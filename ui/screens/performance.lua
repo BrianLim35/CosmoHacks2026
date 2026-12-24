@@ -60,6 +60,21 @@ local function progress_view(ui, ctx, story, args)
     "/10 (" .. sim.band(story).label .. ").", { font = "head" }) - 6
   y = y - layout.label(ui, y, "Your timetable is locked. This only shows how things are going.",
     { font = "small", color = theme.story }) - 6
+  -- what moved the stress lately, newest first, and what it does to the work
+  local strain, pace = story.exec.strain or {}, sim.pace(story)
+  if pace < 100 then
+    y = y - layout.label(ui, y, "You are tired: work goes " .. (100 - pace) .. "% slower until you rest.", { font = "small", color = theme.red }) - 2
+  end
+  local reviews = (story.reviews[1] or story.reviews[2]) and 50 or 0
+  local rows = math.min(3, #strain, math.floor((y - layout.BOTTOM - reviews - 46 - 44 * #story.tasks - 26) / 40)) -- a reason may take two lines
+  if rows > 0 then
+    y = y - layout.label(ui, y, "What moved your stress", { font = "small", color = theme.muted }) - 1
+    for i = #strain, #strain - rows + 1, -1 do
+      local c = strain[i]
+      y = y - layout.label(ui, y, string.format("%+.1f  day %d: %s", c.by, c.day, c.why), { font = "small", color = c.by > 0 and theme.red or theme.green }) - 1
+    end
+    y = y - 5
+  end
   for _, t in ipairs(story.tasks) do
     local status = t.status == "done" and ("done day " .. t.finished_day .. (evaluate.met_deadline(t) and "" or ", late"))
       or (t.status == "overdue" and "overdue" or ("due day " .. t.due))
