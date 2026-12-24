@@ -120,10 +120,10 @@ end
 
 -- How much longer a piece of open length can go on, today and in all.
 -- Building stops when everything is built.
-function M.left(state, m, alone)
+function M.left(state, m)
   local left = math.min(m.limit - M.spent(state, m.id), M.A_DAY - M.spent(state, m.id, true))
   if m.id == "hope_build" and state.hope.need then
-    left = math.min(left, math.ceil((state.hope.need - M.worth(state, m.id)) / (alone and M.ALONE or 1) / 15) * 15)
+    left = math.min(left, math.ceil((state.hope.need - M.worth(state, m.id)) / 15) * 15)
   end
   return left
 end
@@ -188,9 +188,10 @@ M.list = {
       "A piece finished before its deadline can still be polished in the library." } end,
     parts = function(state)
       local t = state.hope.piece and task(state, state.hope.piece)
+      local rewritten = state.hope.marks.revised and 60 or 0 -- stands in for polishing, or else for an hour of the question
       return { { label = "on time", have = on_time_piece(state) and 1 or 0, want = 1 },
-        { label = "polished", have = t and (t.polished or state.hope.marks.revised) and 1 or 0, want = 1 },
-        { label = "extra question", have = M.spent(state, "hope_question"), want = 180, time = true } }
+        { label = "polished", have = t and (t.polished or rewritten > 0) and 1 or 0, want = 1 },
+        { label = "extra question", have = M.spent(state, "hope_question") + (t and t.polished and rewritten or 0), want = 180, time = true } }
     end,
     small = "top",
     needs = function(state) return on_time_piece(state) ~= nil end,
@@ -394,7 +395,7 @@ local BEATS = {
     local t = task(state, state.hope.piece)
     if t and compare.on_time(t) then
       return "Dr Rahman: \"I have read your " .. lower(t.title) .. ". One paragraph is nearly very good. You may still change it, if you have the time.\"",
-        { { id = "revise", label = "Rewrite the paragraph now", minutes = 60, mark = "revised", outcome = "An hour for eleven lines. They are the best eleven lines in it." },
+        { { id = "revise", label = "Rewrite the paragraph now", minutes = 60, mark = "revised", note = t.polished and "Counts as an hour of the extra question" or "Counts as polishing it", outcome = "An hour for eleven lines. They are the best eleven lines in it." },
           { id = "keep", label = "Leave it as it is", minutes = 0, outcome = "It says what you meant. You let it stand." } }
     end
     local options = {}
