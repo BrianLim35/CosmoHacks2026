@@ -105,7 +105,7 @@ function M.open(state, m)
   if not m.when(state) then return false, m.missing end
   local minutes, n = M.spent(state, m.id)
   if m.id == "hope_build" and state.hope.need and M.worth(state, m.id) >= state.hope.need then return false, "Finished: nothing left to build" end
-  if m.flex and minutes >= m.limit then return false end
+  if m.flex and minutes >= M.limit(state, m) then return false, "Finished: as long as it needs to be" end
   if m.flex and M.spent(state, m.id, true) >= M.A_DAY then return false, "Enough for one day" end
   if m.id == "hope_build" and state.baseline then -- not alone in the morning when the team meets in the evening
     for _, s in ipairs(state.baseline.slots) do
@@ -119,9 +119,10 @@ function M.open(state, m)
 end
 
 -- How much longer a piece of open length can go on, today and in all.
--- Building stops when everything is built.
+-- Building stops when everything is built, a short application at its length.
+function M.limit(state, m) return m.id == "hope_form" and state.hope.scope == "small" and 120 or m.limit end
 function M.left(state, m)
-  local left = math.min(m.limit - M.spent(state, m.id), M.A_DAY - M.spent(state, m.id, true))
+  local left = math.min(M.limit(state, m) - M.spent(state, m.id), M.A_DAY - M.spent(state, m.id, true))
   if m.id == "hope_build" and state.hope.need then
     left = math.min(left, math.ceil((state.hope.need - M.worth(state, m.id)) / 15) * 15)
   end
@@ -255,7 +256,6 @@ function M.level(state)
   if spec.needs and not spec.needs(state) then return "try" end
   local got = share(spec.parts(state, scope))
   if scope == "small" then
-    if got >= 1 and spec.small ~= "top" and share(spec.parts(state, "big")) >= 1 then return "top" end
     if got >= 1 then return spec.small end
     return got >= GOOD and spec.small == "top" and "good" or "try"
   end

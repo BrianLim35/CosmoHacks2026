@@ -635,6 +635,9 @@ local function confirm_step(ui, ctx, story, args)
   local side = 380
   local g = grid.new(layout.LEFT, layout.TOP + 10, layout.WIDTH - side - 30, layout.TOP + 10 - (layout.BOTTOM + 50), story.days)
   grid.draw(ui, g, story.plan, {})
+  if story.hope and story.hope.id ~= "career" and story.hope.id ~= "balance" then
+    grid.mark(ui, g, story.hope.final, story.hope.at, story.hope.at + story.hope.len, grid.signs(story.plan).hope)
+  end
   layout.column(layout.RIGHT - side, side, confirm_side, ui, ctx, story, args)
   layout.row(ui, layout.BOTTOM - 6, 38, {
     { label = "Keep editing", id = "plan:edit", style = "secondary", run = function() args.step = "timetable"; ctx.render() end },

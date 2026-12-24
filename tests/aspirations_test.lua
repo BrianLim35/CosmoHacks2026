@@ -156,7 +156,7 @@ suite:test("the targets shown and the ending follow one rule", function()
         local h, all = s.hope, true
         for _, p in ipairs(aspirations.spec(s).parts(s, h.scope)) do if p.have < p.want then all = false end end
         if h.scope and h.scope ~= "no" and h.placed ~= false and not h.marks.missed and not h.marks.withdrew and (id ~= "career" or h.placed) then
-          if all then check.equal(h.out, (id == "career" and h.scope == "small" and h.out ~= "top") and "good" or "top", id .. " with every target met")
+          if all then check.equal(h.out, (id == "career" and h.scope == "small") and "good" or "top", id .. " with every target met")
           else check.truthy(h.out ~= "top", id .. " with a target missed") end
         end
       end
