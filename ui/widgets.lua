@@ -98,10 +98,11 @@ function M:button(x, y, w, h, label, fn, opts)
   if not enabled then fill, ink = theme.disabled, theme.muted end
   local node = skin.round(self:box(x, y, w, h, fill))
   local font = opts.font or "body"
-  self:text(x, y + (opts.hint and 7 or 0), M.fit(label, w - 12, font), { font = font, color = ink })
+  -- opts.name: what it is called when its words are drawn separately
+  if label ~= "" then self:text(x, y + (opts.hint and 7 or 0), M.fit(label, w - 12, font), { font = font, color = ink }) end
   if opts.hint then self:text(x, y - 11, M.fit(opts.hint, w - 10, "small"), { font = "small", color = ink }) end
   if enabled then
-    self.items[#self.items + 1] = { id = opts.id or label, kind = "button", node = node, fn = fn, x = x, y = y, w = w, h = h, fill = fill, label = label,
+    self.items[#self.items + 1] = { id = opts.id or label, kind = "button", node = node, fn = fn, x = x, y = y, w = w, h = h, fill = fill, label = opts.name or label,
       primary = opts.style == "story" }
   end
   return node
@@ -135,8 +136,22 @@ end
 
 -- An area that only answers the mouse, given where it was clicked. Whatever it
 -- does must also be possible with buttons, for the keyboard.
-function M:spot(x, y, w, h, id, fn)
-  self.spots[#self.spots + 1] = { x = x, y = y, w = w, h = h, id = id, fn = fn }
+-- opts: hover(x, y) follows the mouse and is called without a place when it
+-- leaves; drag(x, y) follows it while the button is held; drop(x, y) ends that.
+function M:spot(x, y, w, h, id, fn, opts)
+  opts = opts or {}
+  self.spots[#self.spots + 1] = { x = x, y = y, w = w, h = h, id = id, fn = fn, hover = opts.hover, drag = opts.drag, drop = opts.drop }
+end
+
+function M:spot_named(id)
+  for _, s in ipairs(self.spots) do if s.id == id then return s end end
+  return nil
+end
+
+-- Something the keyboard can work inside, such as the timetable. `keys` is a
+-- table of functions by key name; the ones it leaves out do what they always do.
+function M:area(x, y, w, h, id, label, keys)
+  self.items[#self.items + 1] = { id = id, kind = "area", x = x, y = y, w = w, h = h, label = label, keys = keys }
 end
 
 function M:spot_at(x, y)
@@ -149,7 +164,7 @@ end
 function M:item_at(x, y)
   for i = #self.items, 1, -1 do
     local item = self.items[i]
-    if gui.pick_node(item.node, x, y) then return item end
+    if item.node and gui.pick_node(item.node, x, y) then return item end
   end
   return nil
 end
@@ -166,6 +181,11 @@ end
 -- Lights up the button under the mouse. Only colours change, nothing is rebuilt.
 function M:hover(x, y)
   local item = self:item_at(x, y)
+  local spot = not item and self:spot_at(x, y) or nil
+  local before = self.under and self.under ~= (spot and spot.id) and self:spot_named(self.under)
+  if before and before.hover then before.hover() end
+  self.under = spot and spot.id
+  if spot and spot.hover then spot.hover(x, y) end
   if item and item.kind ~= "button" then item = nil end
   if self.hot == (item and item.node) then return end
   for _, other in ipairs(self.items) do
@@ -215,6 +235,35 @@ function M:move_focus(delta)
   self.keyboard = true
 end
 
+-- Moves to the nearest item in a direction (dx, dy are -1, 0 or 1): what lies
+-- straight ahead counts for more than what is merely close.
+function M:move_towards(dx, dy)
+  local from = self:focused()
+  if not from then return self:move_focus((dx + dy * -1) >= 0 and 1 or -1) end
+  local best, least
+  for _, item in ipairs(self.items) do
+    if item ~= from then
+      -- how far its nearest edge is ahead, and how far it is off to the side
+      local ahead, aside
+      if dx ~= 0 then
+        ahead = (item.x - from.x) * dx - (item.w + from.w) / 2
+        aside = math.max(0, math.abs(item.y - from.y) - (item.h + from.h) / 2 + 4)
+        if (item.x - from.x) * dx <= 4 then ahead = nil end
+      else
+        ahead = (item.y - from.y) * dy - (item.h + from.h) / 2
+        aside = math.max(0, math.abs(item.x - from.x) - (item.w + from.w) / 2 + 4)
+        if (item.y - from.y) * dy <= 4 then ahead = nil end
+      end
+      if ahead and ahead > -8 then
+        local far = math.max(0, ahead) + aside * 3 + (dx ~= 0 and math.abs(item.y - from.y) or math.abs(item.x - from.x)) * 0.05
+        if not least or far < least then best, least = item, far end
+      end
+    end
+  end
+  if best then self.focus_id = best.id end
+  self.keyboard = true
+end
+
 -- Activates an item (click or Enter). Fields start editing instead.
 function M:activate(item)
   if not item then return false end
@@ -224,7 +273,7 @@ function M:activate(item)
     return true
   end
   self.editing = nil
-  item.fn()
+  if item.fn then item.fn() end
   return true
 end
 

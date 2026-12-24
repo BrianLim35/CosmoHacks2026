@@ -32,5 +32,6 @@ M.NAV_HEIGHT = 58
 M.TOP_HEIGHT = 50
 M.PANEL_X, M.PANEL_W = 1000, 500  -- right-hand panel centre and width
 M.PANEL_TOP, M.PANEL_BOTTOM = 650, 72
+M.WIDE_X, M.WIDE_W = 640, 1240    -- planning and results use the whole width
 
 return M
