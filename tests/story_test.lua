@@ -2189,7 +2189,12 @@ suite:test("semesters are compared by share of the work, never by raw score", fu
   local close = { error = 10, guessed = 1000, needed = 1020 }
   check.contains(compare.pattern({ close, close, close }), "skill")
   check.equal(compare.pattern({ {}, {} }), nil, "old saves without figures")
-  check.equal(#compare.finished({ { overall = 3 }, { unfinished = true }, { measures = now } }), 1)
+  local function entry(name, semester, more) more = more or {}; more.name, more.semester, more.measures = name, semester, more.measures or now; return more end
+  local kept = { entry("Ana", 1), entry("Ben", 1), entry("Ben", 2, { unfinished = true }), entry("Ben", 2), entry("Ben", 3, { unfinished = true }) }
+  local function numbers(name, semester) local t = {}; for _, x in ipairs(compare.finished(kept, name, semester)) do t[#t + 1] = x.semester end return table.concat(t, ",") end
+  check.equal(numbers("Ben", 3), "1,2", "semesters given up in between do not count")
+  check.equal(numbers("Ana", 2), "", "another student came after")
+  check.equal(#compare.finished({ { overall = 3, name = "Ben" }, entry("Ben", 2) }, "Ben", 3), 1, "a shortened entry ends the row")
 end)
 
 return suite:run()
