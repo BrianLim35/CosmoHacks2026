@@ -1754,6 +1754,32 @@ suite:test("follow the plan runs the timetable until a decision, and never past 
   check.equal(s.exec.rested and true, true)
 end)
 
+suite:test("fast forward: one step at a time ends exactly where following the plan ends", function()
+  local function play(limit)
+    local s = planning({ load = "standard" }, 11)
+    sim.plan_autoplan(s)
+    assert(sim.confirm_plan(s))
+    local steps = 0
+    for _ = 1, 2000 do
+      if s.phase ~= "locked" then break end
+      if s.decision then
+        local before = s.minute
+        check.equal(sim.follow(s, false, limit), nil, "a decision is never taken for the player")
+        check.equal(s.minute, before)
+        assert(sim.decide(s, sim.decision_info(s).options[1].id))
+      elseif sim.view(s).action.id == "sleep" then assert(sim.end_day(s, true))
+      else assert(sim.follow(s, false, limit)); steps = steps + 1 end
+    end
+    check.equal(s.phase, "finished")
+    return s, steps
+  end
+  local one, many = play(1)
+  local all, few = play(nil)
+  check.truthy(many > few, "it goes in smaller steps")
+  check.equal(evaluate.evaluate(one).overall, evaluate.evaluate(all).overall)
+  for i, task in ipairs(one.tasks) do check.equal(task.done, all.tasks[i].done, task.key) end
+end)
+
 suite:test("follow the plan pauses once when something the student hopes for is open", function()
   local s = planning({ focus = "career" })
   s.exec.offered = nil

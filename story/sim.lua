@@ -1616,11 +1616,13 @@ end
 -- With `nights`, and only while no coursework is left, it also carries on
 -- through the nights: the quiet end of a semester finished early takes one
 -- press instead of two a day. It still stops for every surprise and review.
-function M.follow(state, nights)
+-- `limit` is the most actions to take in one go; fast forward shows them one
+-- by one.
+function M.follow(state, nights, limit)
   local ok, reason = guard(state); if not ok then return nil, reason end
   local from, first_day, steps, finished, res, where = state.minute, state.day, {}, {}, nil, nil
   nights = nights and M.all_work_done(state)
-  for i = 1, nights and 400 or 64 do
+  for i = 1, limit or (nights and 400 or 64) do
     if state.decision or state.phase ~= "locked" then break end
     local v = M.view(state)
     local act = v.action

@@ -54,7 +54,7 @@ local A = {
   forward = hash("move_forward"), backward = hash("move_back"), strafe_left = hash("move_left"),
   strafe_right = hash("move_right"), turn_left = hash("turn_left"), turn_right = hash("turn_right"),
   interact = hash("interact"), tab = hash("tab"), shift = hash("shift"), text = hash("text"), backspace = hash("backspace"),
-  submit = hash("submit"), zoom_in = hash("zoom_in"), zoom_out = hash("zoom_out"),
+  submit = hash("submit"), fast = hash("fast"), zoom_in = hash("zoom_in"), zoom_out = hash("zoom_out"),
 }
 local NAV_KEYS = {}
 for i = 1, 9 do NAV_KEYS[hash("nav_" .. i)] = i end
@@ -167,7 +167,7 @@ end
 local function begin_transition(self, from, to)
   local story = self.data.story
   local minutes = math.abs(to - from)
-  local seconds = clock.transition_seconds(minutes, shared.settings.reduced_motion)
+  local seconds = clock.transition_seconds(minutes, shared.settings.reduced_motion) * (self.fast and 0.6 or 1)
   if seconds <= 0 or minutes == 0 then
     self.trans = nil
     post_daylight(self, light_minute_for(self))
@@ -316,7 +316,7 @@ end
 -- hours running past on the clock. The first time for each kind of activity
 -- takes a little longer; any key or click ends it. The simulation has already
 -- finished, so nothing depends on the scene being watched.
-local FIRST_SCENE, NEXT_SCENE = 2.8, 1.5
+local FIRST_SCENE, NEXT_SCENE, FAST_SCENE = 2.8, 1.5, 0.8
 local seen_scenes = {}
 local function doing(self, place, kind, title, what)
   self.doing = place and rooms.has(place) and { place = place, kind = rooms.kind_of(place, kind, what), title = title, what = what } or nil
@@ -328,7 +328,7 @@ function begin_scene(self, res)
   local key = d.place .. d.kind
   local n = seen_scenes[key] or 0
   seen_scenes[key] = n + 1
-  local seconds = n == 0 and FIRST_SCENE or NEXT_SCENE
+  local seconds = self.fast and FAST_SCENE or (n == 0 and FIRST_SCENE or NEXT_SCENE)
   self.scene = { place = d.place, kind = d.kind, title = d.title, line = rooms.line(d.place, d.kind, n, d.what), from = res.from, to = res.to, t = 0, dur = seconds }
   self.trans = { t = 0, dur = seconds * 0.8, from = res.from, to = res.to }
   if not (self.save_note_until and socket.gettime() < self.save_note_until) then self.toast = nil end -- trouble with saving stays up
@@ -349,6 +349,85 @@ local function walk_to_place(id)
   if not place then return end
   local x, z = locations.door_point(place)
   shared.input.target = { x = x, z = z }
+end
+
+---------------------------------------------------------------------------
+-- Fast forward: the locked plan plays out by itself, in sight. The student
+-- hurries to each place, the rooms are shown briefly and the clock runs on
+-- through the nights. Every step is the one the Start button would take, and
+-- it waits whenever something needs the player: a decision, work falling
+-- behind, a review, or simply a panel being open. Deciding stays theirs.
+---------------------------------------------------------------------------
+local FAST_WALK, FAST_WALK_LIMIT, FAST_READ = 4.5, 1.6, 1.2
+local function fast_offered(self)
+  local story = self.data.story
+  return story and story.phase == "locked" and not self.practice
+end
+
+local function fast_stop(self)
+  if not self.fast then return end
+  self.fast = nil
+  sync_story(self) -- back to a walking pace
+  render(self)
+end
+
+local function fast_toggle(self)
+  if not fast_offered(self) then return end
+  local waiting = self.data.story.decision
+  -- pressed to go on just as the panel closed by itself: that is not a stop
+  if self.fast and self.fast.closed and socket.gettime() - self.fast.closed < 0.5 then return end
+  if self.fast and (waiting or not self.screen) then return fast_stop(self) end
+  if not self.fast then
+    self.fast = {}
+    if not waiting then toast(self, "Fast forward: your plan plays by itself, and stops when something needs you.") end
+  end
+  self.fast.close_at = nil
+  if waiting then if self.screen ~= "activities" then open_root(self, "activities") end
+  elseif self.screen then close(self) end
+  render(self)
+end
+
+local function fast_button(self)
+  if not fast_offered(self) then return end
+  local label, style = ">> Fast (T)", "secondary"
+  if self.fast then
+    label, style = "Stop >> (T)", "selected"
+    if self.data.story.decision then label = "Your choice"
+    elseif self.screen then label = "Go on >> (T)" end
+  end
+  self.ui:button(theme.W - 97, theme.NAV_HEIGHT / 2, 170, 42, label, function() fast_toggle(self) end,
+    { id = "fast", style = style, name = self.fast and "Fast forward is on: " .. label or "Fast forward" })
+end
+
+local function fast_tick(self, now)
+  local f = self.fast
+  if not f then return end
+  local story = self.data.story
+  if not fast_offered(self) then return fast_stop(self) end
+  shared.pose.speed = FAST_WALK
+  if self.scene or story.decision then return end
+  if self.screen then
+    -- what came of a choice stays up long enough to be read
+    if f.close_at and now > f.close_at and self.screen == "activities" then f.close_at, f.closed = nil, now; close(self) end
+    return
+  end
+  f.close_at = nil
+  local v = story_sim.view(story)
+  local place = v.place and v.action and v.action.id ~= "skip" and v.action.id ~= "sleep" and locations.get(v.place)
+  if place then
+    local x, z = locations.door_point(place)
+    local p = shared.player
+    if (p.x - x) ^ 2 + (p.z - z) ^ 2 > 2 then
+      if f.going ~= v.place then
+        f.going, f.late = v.place, now + FAST_WALK_LIMIT
+        shared.input.target = { x = x, z = z }
+      end
+      if now < f.late then return end -- a way that takes too long is cut short by the step itself
+    end
+  end
+  if self.trans or now < (f.next_at or 0) then return end
+  f.going, f.next_at = nil, now + (shared.settings.reduced_motion and 0.9 or 0.05)
+  self.ctx.fast_step(v)
 end
 
 ---------------------------------------------------------------------------
@@ -377,6 +456,7 @@ local function context(self)
     changed(self)
     local shown = begin_scene(self, res)
     local function outcome()
+    if self.fast then self.fast.close_at = socket.gettime() + FAST_READ end
     -- Activities shows what just happened itself; elsewhere it needs a message
     if self.screen ~= "activities" or st.decision or st.phase == "finished" then
       toast(self, story_text.describe_last(st))
@@ -385,14 +465,16 @@ local function context(self)
     if st.phase == "finished" then
       -- the results open over the plaza, not behind whichever roof was last
       local home = locations.PLAYER_START
+      fast_stop(self)
       shared.input.target = nil
       msg.post("/actors#actors", "place_player", { x = home.x, z = home.z })
       open_root(self, "performance", { view = "results" })
     elseif res.reason == "new_day" and res.notes then
       local week = (st.day - 1) % 7 == 0 and (st.day - 1) / 7 or nil
       if week and st.reviews[week] then open_root(self, "performance", { view = "review", week = week }) end
-    elseif st.decision then
+    elseif st.decision or (self.fast and res.reason == "behind") then
       open_root(self, "activities")
+      if self.fast then self.fast.close_at = nil end
     end
     end
     -- what comes of it is told once the scene is over
@@ -553,6 +635,25 @@ local function context(self)
       go_to(where or (res and st.last and st.last.follow and st.last.follow.place))
       after(self, res, err, args)
     end,
+    -- one step of fast forward
+    fast_step = function(v)
+      local st, res, err = story(), nil, nil
+      if v.action.id == "sleep" then
+        res, err = story_sim.end_day(st, false)
+      else
+        if v.action.id ~= "skip" then
+          go_to(v.place)
+          doing(self, v.place, v.action.id == "attend" and "attend" or (v.action.id == "work" and "work" or "rest"), v.objective)
+        end
+        res, err = story_sim.follow(st, false, 1)
+      end
+      if not res then -- something is still ahead today: the player says what to do about it
+        fast_stop(self)
+        open_root(self, "activities")
+        if err == "obligations" then err = "Something is still ahead today. Decide what to do about it." end
+      end
+      after(self, res, err)
+    end,
     story_work = function(key)
       go_to(story_sim.place_of(story(), key))
       doing(self, story_sim.place_of(story(), key), "work", story_sim.find_task(story(), key).title)
@@ -667,6 +768,7 @@ local function nav_bar(self)
     ui:button(x, theme.NAV_HEIGHT / 2, w, 42, i .. " " .. item.label, function() nav_action(self, item.id) end,
       { id = "nav:" .. item.id, style = current and "selected" or "secondary" })
   end
+  fast_button(self)
 end
 
 local function panel(self)
@@ -747,6 +849,7 @@ local function scene_card(self)
   ui:text(theme.W / 2 + 360, 102, time(scene.from) .. " to " .. time(scene.to), { pivot = gui.PIVOT_E, color = theme.story })
   ui:button(theme.W / 2 + 310, 70, 100, 30, "Skip", function() end_scene(self) end, { id = "scene:skip", style = "secondary", font = "small" })
   ui:box(theme.W / 2, 40, 720, 8, vmath.vector4(0.80, 0.80, 0.77, 1))
+  if self.fast then fast_button(self) end
   self.scene_bar = ui:box(theme.W / 2 - 360, 40, 1, 8, theme.story)
   gui.set_pivot(self.scene_bar, gui.PIVOT_W)
 end
@@ -1007,6 +1110,7 @@ function update(self, dt)
     if self.scene_bar and not self.stale then gui.set_size(self.scene_bar, vmath.vector3(720 * math.min(1, self.scene.t / (self.scene.dur * 0.8)), 8, 0)) end
     if self.scene.t >= self.scene.dur then end_scene(self) end
   end
+  fast_tick(self, now)
   where_inside(self)
   if self.trans then
     local tr = self.trans
@@ -1100,6 +1204,7 @@ local function handle_click(self, action)
   local gx, gz = view.ground_from_ndc(action.x / theme.W * 2 - 1, action.y / theme.H * 2 - 1)
   if gx then
     if self.screen then close(self) end
+    fast_stop(self) -- the player walks for themselves again
     shared.input.target = { x = gx, z = gz }
   end
 end
@@ -1114,7 +1219,11 @@ function on_input(self, action_id, action)
     return false
   end
   if self.scene then -- anything pressed moves on; the press is spent on that
-    if action.pressed then end_scene(self) end
+    if action.pressed then
+      local item = self.fast and action_id == A.click and ui:item_at(action.x, action.y)
+      if self.fast and (action_id == A.fast or item and item.id == "fast") then fast_stop(self) end
+      end_scene(self)
+    end
     return true
   end
   drawn(self) -- what is pressed must be what is there now
@@ -1129,7 +1238,7 @@ function on_input(self, action_id, action)
 
   local move = MOVE_KEYS[action_id]
   if move and not self.screen then
-    if action.pressed then self.held[move] = true elseif action.released then self.held[move] = false end
+    if action.pressed then self.held[move] = true; fast_stop(self) elseif action.released then self.held[move] = false end
     return true
   end
   if not (action.pressed or (action.repeated and (action_id == A.up or action_id == A.down or action_id == A.left or action_id == A.right or action_id == A.tab))) then
@@ -1151,6 +1260,9 @@ function on_input(self, action_id, action)
   elseif NAV_KEYS[action_id] then
     local item = NAV[NAV_KEYS[action_id]]
     if item then nav_action(self, item.id) end
+  elseif action_id == A.fast then
+    play(self, "tap")
+    fast_toggle(self)
   elseif action_id == A.back then
     if self.screen then back(self) else open(self, "pause") end
   elseif action_id == A.zoom_in or action_id == A.zoom_out then
