@@ -44,7 +44,7 @@ M.LIST = {
       { key = "lab", title = "Lab report", place = "library", typical = 240, opens = 4, due = 10, important = true, spread = { 0.9, 1.5 }, loads = HEAVY,
         clue = "Lab reports depend on getting the data right first." } } },
   { id = "days", title = "Full timetable", skill = "using short gaps",
-    text = "A lab course takes four afternoons. Less coursework, but the free hours come in pieces.",
+    text = "A lab course takes three hours on four days. Less coursework, but the free hours come in pieces.",
     coursework = { PROBLEMS,
       { key = "essay", title = "Essay draft", place = "library", typical = 300, opens = 1, due = 6, important = true, spread = { 1.0, 1.7 },
         clue = "Essays usually run long: reading, outlining, drafting and editing all take time." },
