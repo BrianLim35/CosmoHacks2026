@@ -124,7 +124,7 @@ local function other_options(ui, ctx, story, view, y)
   return campus_options(ui, ctx, story, view, y - 2, math.min(3, math.floor((y - layout.BOTTOM - 58) / 32)))
 end
 
-local TIRED = { stretch = "Half an hour's break puts that right.", long_day = "Enough study for one day: tomorrow is fresher.",
+local TIRED = { stretch = "Half an hour's break puts that right.", drained = "Low energy. A break helps now, a night's sleep helps most.",
   overloaded = "A light day, an early night or good company brings stress down." }
 
 -- The one primary button sits here on every day and in every state.
@@ -140,7 +140,7 @@ function M.build(ui, ctx, args)
     { font = "head" })
   charts.stress(ui, layout.RIGHT, y - 14, story.stress)
   layout.label(ui, y - 28, "You: " .. sim.band(story).label:lower() .. ", stress " ..
-    string.format("%.1f", story.stress) .. "/10", { font = "small", color = theme.muted })
+    string.format("%.1f", story.stress) .. "/10, energy " .. sim.energy(story) .. "/100", { font = "small", color = theme.muted })
   local early = sim.all_work_done(story)
   local act = view.action
   local confirm = args.confirm

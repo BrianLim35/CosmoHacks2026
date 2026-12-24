@@ -48,6 +48,11 @@ M.NO_REST_AFTER, M.NO_REST = 3, 0.5
 M.FREE_REST = 60 -- minutes of reserved free time left free that count as a rest
 -- Work goes this many percent slower for each reason to be tired (M.pace).
 M.TIRED = 15
+-- EXPERIMENT: energy, 0 to 100, kept in sixtieths so that every minute counts
+-- in whole numbers. What a minute of each kind of time does to it, what a
+-- night gives back, and where work starts to go slower.
+M.ENERGY = { full = 6000, start = 5400, low = 1800, night = 4200, late_night = 2700,
+  minute = { work = -9, fixed = -6, event = -5, rest = 16, idle = 4 } }
 M.WORN = 5 -- stress from which rest is worth more than another good cause
 -- Continuous focused work before a break is offered, how much longer a player
 -- who pushes on goes before being asked again, and its price (provisional).
@@ -137,7 +142,7 @@ function M.new(profile, seed, opts)
   seed = math.floor(tonumber(seed) or 1) % 2147483646 + 1
   local state = {
     version = M.VERSION, phase = "planning", profile = clean, seed = seed, rng = spread_seed(seed), day = 1, minute = clock.WAKE,
-    days = M.DAYS, stress = 2, tasks = {}, seen = {}, log = {}, next_task_id = 1, finished = false,
+    days = M.DAYS, stress = 2, energy = M.ENERGY.start, tasks = {}, seen = {}, log = {}, next_task_id = 1, finished = false,
     reviews = {}, need = {}, previous = opts.previous, no_events = opts.no_events or nil, event_count = 0,
     overlays = {}, next_overlay = 1, wake_delay = 0, decision = nil, day_event = nil,
     stats = { on_time = 0, late = 0, missed = 0, rest_days = 0, late_nights = 0, decisions = 0, peak_stress = 2 },
@@ -320,8 +325,12 @@ local function next_edge(state, minute)
   return edge
 end
 
+local function tire(state, delta) state.energy = clamp(state.energy + delta, 0, M.ENERGY.full) end
+function M.energy(state) return math.floor(state.energy / 60 + 0.5) end
+
 local function record(state, seg)
   seg.day = state.day
+  tire(state, (seg.finish - seg.start) * (M.ENERGY.minute[seg.type] or 0))
   local list = state.exec.segments
   local last = list[#list]
   -- merge with the previous segment when it simply continues it
@@ -443,16 +452,6 @@ local function check_reason(state, task)
   return nil
 end
 
--- Study on the clock today, in minutes.
-local function worked_today(state)
-  local n, segs = 0, state.exec.segments
-  for i = #segs, 1, -1 do
-    if segs[i].day ~= state.day then break end
-    if segs[i].type == "work" then n = n + segs[i].finish - segs[i].start end
-  end
-  return n
-end
-
 -- How fast work goes right now, in percent, and why it is slower than usual.
 -- Three plain reasons, each with a plain cure. The effort a task needs never
 -- changes: being tired only means an hour at the desk moves it on by less, so
@@ -460,7 +459,7 @@ end
 function M.pace(state)
   local why = {}
   if stretch(state) >= M.MAX_STRETCH then why[#why + 1] = "stretch" end
-  if worked_today(state) >= M.LONG_DAY then why[#why + 1] = "long_day" end
+  if state.energy <= M.ENERGY.low then why[#why + 1] = "drained" end
   if state.stress > M.BANDS[2].max then why[#why + 1] = "overloaded" end
   return 100 - M.TIRED * math.min(2, #why), why
 end
@@ -554,8 +553,9 @@ local function run(state, act)
       e = math.min(e, t + clock_for(task, task.need - task.done, pace))
       local estimate = original_estimate(state, task.key) or task.estimate
       if not task.past_estimate and task.done < estimate then e = math.min(e, t + clock_for(task, estimate - task.done, pace)) end
-      local today = worked_today(state)
-      if today < M.LONG_DAY then e = math.min(e, t + M.LONG_DAY - today) end -- the pace changes there
+      if state.energy > M.ENERGY.low then -- the pace changes there
+        e = math.min(e, t + math.ceil((state.energy - M.ENERGY.low) / -M.ENERGY.minute.work))
+      end
       local left = stretch_limit(state) - stretch(state)
       if left > 0 then e = math.min(e, t + left) end
     end
@@ -1873,6 +1873,8 @@ function M.end_day(state, confirmed)
     change_stress(state, -math.min(state.stress - M.REST_TO, load <= M.LIGHT_DAY and M.LIGHT_NIGHT or M.NIGHT))
   end
   if state.stress - evening >= 0.5 then notes[#notes + 1] = "Yesterday's hours left stress at " .. string.format("%.1f", state.stress) end
+  state.exec.settled[state.day].energy = M.energy(state)
+  tire(state, state.late_today and M.ENERGY.late_night or M.ENERGY.night)
   state.exec.settled[state.day].stress = math.floor(state.stress * 10 + 0.5) / 10
   if state.day % 7 == 0 then
     local week = state.day / 7
@@ -2104,6 +2106,7 @@ function M.sanitize(raw, issues, data)
   if not PHASES[raw.phase] then raw.phase = raw.baseline and "locked" or "planning" end
   raw.finished = raw.phase == "finished"
   raw.stress = clamp(raw.stress, 0, 10)
+  raw.energy = clamp(is_number(raw.energy) and raw.energy or M.ENERGY.start, 0, M.ENERGY.full)
   raw.minute = clamp(math.floor(raw.minute), 0, clock.MIDNIGHT)
   raw.days = M.DAYS
   raw.day = clamp(math.floor(raw.day), 1, raw.days)
