@@ -13,6 +13,7 @@ local calendar = require "ui.calendar"
 local grid = require "ui.grid"
 local examples = require "story.examples"
 local budget = require "story.budget"
+local parts = require "story.parts"
 local charts = require "ui.charts"
 
 local M = {}
@@ -46,6 +47,8 @@ local function short_hours(minutes)
   return (string.format("%.2f", minutes / 60):gsub("0+$", ""):gsub("%.$", ""))
 end
 
+local function quarter(m) return math.floor(m / 15 + 0.5) * 15 end
+
 -- A value with a button on each side to change it.
 local function stepper(ui, left, y, w, id, text, change, font)
   ui:button(left + 17, y, 34, 32, "-", function() change(-1) end, { id = id .. ":-s", style = "secondary", name = id .. ": less" })
@@ -66,6 +69,75 @@ end
 ---------------------------------------------------------------------------
 -- Step 1: guesses
 ---------------------------------------------------------------------------
+-- First the parts, from the player's own head: nothing on this view says what
+-- anybody else needed. Then the comparison, where the guess can still change.
+local PART_SCALE = parts.MAX -- minutes a part's bar is wide
+
+-- What the player's own past says, or nil. It is the first thing to go by.
+local function own_record(ctx)
+  if ctx.practice() then return nil end
+  local ratio, n = compare.record(ctx.data.story_history, 3)
+  if not ratio then return nil end
+  local over = n == 1 and "last time" or ("over your last " .. n .. " semesters")
+  local off = math.floor(math.abs(ratio - 1) * 100 + 0.5)
+  if off < 8 then return "Your own record: " .. over .. ", your guesses were about right in all.", ratio end
+  return "Your own record: " .. over .. ", work took " .. off .. "% " .. (ratio > 1 and "longer" or "less") .. " than you guessed.", ratio
+end
+
+local function parts_detail(ui, ctx, story, args, item, onward)
+  local y = layout.TOP
+  y = y - layout.label(ui, y, "How long will the " .. item.title:sub(1, 1):lower() .. item.title:sub(2) .. " take?", { font = "head" }) - 4
+  y = y - layout.label(ui, y, item.clue or "", { color = theme.muted }) - 10
+  y = y - layout.label(ui, y, "Think it through part by part. Click a bar, or use the buttons.", {}) - 8
+  local titles, color = parts.titles(item), calendar.color(story.plan, item.key)
+  local tall = math.max(36, math.min(46, (y - layout.BOTTOM - 130) / #titles))
+  local left, room = layout.LEFT + 236, layout.WIDTH - 236 - 220
+  for i, title in ipairs(titles) do
+    local value, middle = parts.get(item, i), y - tall / 2
+    local function set(minutes) ctx.story_plan_part(item.key, i, math.max(clock.STEP, minutes)) end
+    local function change(by) set(value and value + by or 30) end
+    local function next_part()
+      if i < #titles then ui.focus_id = "part:" .. (i + 1); ctx.render() else onward() end
+    end
+    ui:text(layout.LEFT, middle, ui.fit(i .. " " .. title, 230, "small"), { pivot = gui.PIVOT_W, font = "small" })
+    ui:box(left + room / 2, middle, room, 18, vmath.vector4(1, 1, 1, 0.75))
+    if value then ui:card(left + room * value / PART_SCALE / 2, middle, room * value / PART_SCALE, 18, color) end
+    for hour = 1, 4 do ui:box(left + room * hour * 60 / PART_SCALE, middle, 1, 18, theme.muted) end
+    ui:spot(left + room / 2, middle, room, tall - 4, "part:" .. i, function(px) set(math.floor((px - left) / room * PART_SCALE / 15 + 0.5) * 15) end)
+    ui:area(left + room / 2, middle, room + 4, tall - 6, "part:" .. i, title .. ", " .. (value and clock.hm(value) or "no time yet") ..
+      ". Left and right change it, Enter goes on.", {
+        left = function() change(-15) end, right = function() change(15) end, less = function() change(-60) end, more = function() change(60) end,
+        enter = next_part })
+    stepper(ui, layout.RIGHT - 210, middle, 210, "part:" .. i, value and clock.hm(value) or "?", function(by) change(15 * by) end, "small")
+    y = y - tall
+  end
+  local sum, open = parts.total(item)
+  y = y - 8
+  ui:text(layout.LEFT, y - 14, "Your guess: " .. (sum > 0 and clock.hm(sum) or "?") .. (sum > 0 and open > 0 and " so far" or ""), { pivot = gui.PIVOT_W, font = "head" })
+  y = y - 40
+  -- the player's own past, before anybody else's
+  local function note(text, rows_left)
+    local rows = math.ceil(#text * theme.char_width.small / layout.WIDTH) + (rows_left or 0)
+    if y - rows * theme.line_height.small < layout.BOTTOM + 16 then return end
+    y = y - layout.label(ui, y, text, { font = "small", color = theme.story }) - 4
+  end
+  local first
+  for _, other in ipairs(story.plan.items) do first = first or (other.kind == "task" and other or nil) end
+  local lessons = item == first and story.previous and story.previous.lessons or {}
+  local record = own_record(ctx)
+  if record then note(record) end
+  if lessons[1] then note("From last semester: " .. lessons[1]:gsub("^Again: ", "")) end
+  local prev = story.previous and story.previous.estimates[item.key]
+  if prev then
+    note("Last semester" .. (prev.title and prev.title ~= item.title and ("'s " .. prev.title) or "") .. ": guessed " .. clock.hm(prev.estimate) ..
+      ", needed " .. clock.hm(prev.need) .. "." .. (prev.finished and "" or (" You finished " .. clock.hm(prev.done) .. " of it.")))
+  end
+  if lessons[2] then note("Also: " .. lessons[2]:gsub("^Again: ", "")) end
+  if not story.previous then
+    tips.show(ui, ctx, "plan_estimates", "Your own guess comes first. Then you see what the same work took others, and can change it.", y)
+  end
+end
+
 -- What the same work took other people, as bars, with the guess drawn across
 -- them. Clicking or dragging on the bars sets the guess. Returns the next y.
 local function others(ui, ctx, y, item, times, color, step, args)
@@ -100,8 +172,6 @@ local function others(ui, ctx, y, item, times, color, step, args)
   return y - 24, top
 end
 
-local function quarter(m) return math.floor(m / 15 + 0.5) * 15 end
-
 local function guess_list(ui, ctx, story, args, tasks)
   local y = layout.TOP
   y = y - layout.label(ui, y, "Your work this semester", { color = theme.story }) - 6
@@ -111,8 +181,8 @@ local function guess_list(ui, ctx, story, args, tasks)
   local tall = math.min(56, (y - layout.BOTTOM - 30) / #tasks)
   for _, item in ipairs(tasks) do
     local selected = args.sel == item.key
-    ui:button(layout.X, y - tall / 2, layout.WIDTH, tall - 6, "", function() args.sel = item.key; ctx.render() end,
-      { id = "est:" .. item.key, style = selected and "selected" or "secondary", name = item.title .. ", your guess " .. clock.hm(item.estimate) })
+    ui:button(layout.X, y - tall / 2, layout.WIDTH, tall - 6, "", function() args.sel, args.parts = item.key, nil; ctx.render() end,
+      { id = "est:" .. item.key, style = selected and "selected" or "secondary", name = item.title .. (args.looked[item.key] and ", your guess " .. clock.hm(item.estimate) or ", not guessed yet") })
     ui:card(layout.LEFT + 14, y - tall / 2, 10, tall - 18, calendar.color(story.plan, item.key))
     ui:text(layout.LEFT + 28, y - tall / 2 + 9, item.title, { pivot = gui.PIVOT_W })
     ui:text(layout.LEFT + 28, y - tall / 2 - 11, ((item.opens or 1) > 1 and ("day " .. item.opens .. " to ") or "due day ") .. item.due ..
@@ -156,18 +226,18 @@ local function guess_detail(ui, ctx, story, args, item, onward)
   local plan = story.plan
   local y = layout.TOP
   y = y - layout.label(ui, y, "How long will the " .. item.title:sub(1, 1):lower() .. item.title:sub(2) .. " take?", { font = "head" }) - 4
-  y = y - layout.label(ui, y, item.clue or "", { color = theme.muted }) - 16
+  local sum, open = parts.total(item)
+  if sum > 0 and open == 0 then
+    local ratio = select(2, own_record(ctx))
+    local usual = ratio and math.abs(ratio - 1) >= 0.08 and quarter(sum * ratio)
+    y = y - layout.label(ui, y, "Your parts came to " .. clock.hm(sum) .. "." .. (usual and (" If your own record holds, that means about " .. clock.hm(usual) .. ".") or ""),
+      { color = theme.story }) - 6
+  end
+  y = y - 10
   local times = examples.times(story.seed, item)
-  -- last semester's lessons are about all of the work, so they are said once, with the first piece, and room is kept for the main one
-  local first
-  for _, other in ipairs(plan.items) do first = first or (other.kind == "task" and other or nil) end
-  local lesson = item == first and story.previous and story.previous.lessons[1]
-  lesson = lesson and "From last semester: " .. lesson:gsub("^Again: ", "")
-  local room = y - layout.BOTTOM
-  if lesson then room = room - (math.ceil(#lesson * theme.char_width.small / layout.WIDTH) + 1) * theme.line_height.small - 20 end
   if times then
-    y = y - layout.label(ui, y, "What it took five made-up students last year:", {}) - 24
-    y = others(ui, ctx, y, item, times, calendar.color(plan, item.key), math.max(22, math.min(38, (room - 210) / 5)), args)
+    y = y - layout.label(ui, y, "Now compare. What it took five made-up students last year:", {}) - 24
+    y = others(ui, ctx, y, item, times, calendar.color(plan, item.key), math.max(22, math.min(38, (y - layout.BOTTOM - 180) / 5)), args)
   end
   y = y - 8
   local function change(by) ctx.story_plan_estimate(item.key, item.estimate + by) end
@@ -185,55 +255,50 @@ local function guess_detail(ui, ctx, story, args, item, onward)
       left = function() change(-15) end, right = function() change(15) end, less = function() change(-60) end, more = function() change(60) end,
       enter = onward })
   y = y - 48
-  local prev = story.previous and story.previous.estimates[item.key]
-  if prev then
-    local ratio = prev.estimate > 0 and prev.need / prev.estimate or 1
-    local lean = math.abs(ratio - 1) < 0.08 and "about right" or
-      (ratio > 1 and (math.floor((ratio - 1) * 100 + 0.5) .. "% more than you thought") or
-      (math.floor((1 - ratio) * 100 + 0.5) .. "% less than you thought"))
-    y = y - layout.label(ui, y, "Last semester" .. (prev.title and prev.title ~= item.title and ("'s " .. prev.title) or "") ..
-      ": guessed " .. clock.hm(prev.estimate) .. ", needed " .. clock.hm(prev.need) .. " (" .. lean .. ")." ..
-      (prev.finished and "" or (" You finished " .. clock.hm(prev.done) .. " of it.")),
-      { font = "small", color = theme.story }) - 4
-  end
   -- one result is one roll of the dice: the five are the better guide
   if times then
     local more = 0
     for _, e in ipairs(times) do if e.minutes > item.estimate then more = more + 1 end end
-    if more >= 4 then y = y - layout.label(ui, y, (more == 5 and "All" or "Four of the") .. " five needed longer than your guess.", { font = "small" }) - 4 end
+    y = y - layout.label(ui, y, more == 5 and "All five needed longer than your guess." or (more == 0 and "None of the five needed longer than your guess." or
+      (more .. " of the five needed longer than your guess.")), { font = "small" }) - 4
   end
-  if story.previous then
-    for i = 1, lesson and math.min(2, #story.previous.lessons) or 0 do
-      local text = i == 1 and lesson or ("Also: " .. story.previous.lessons[i]:gsub("^Again: ", ""))
-      local rows = math.ceil(#text * theme.char_width.small / layout.WIDTH) + 1
-      if y - rows * theme.line_height.small < layout.BOTTOM + 14 then break end -- only what fits above the button
-      y = y - layout.label(ui, y, text, { font = "small", color = theme.story }) - 4
-    end
-  else
-    tips.show(ui, ctx, "plan_estimates", "Your guesses will be compared with what really happens. Drag the dark line, or use the buttons. " ..
-      "When to do the work comes next.", y)
-  end
+  if y - theme.line_height.small > layout.BOTTOM + 14 then layout.label(ui, y, "Keep it if you have a reason to, or drag the dark line to change it.", { font = "small", color = theme.muted }) end
 end
 
 local function estimates_step(ui, ctx, story, args)
   local tasks = {}
   for _, item in ipairs(story.plan.items) do if item.kind == "task" then tasks[#tasks + 1] = item end end
-  args.sel = args.sel or tasks[1].key
-  -- every assignment is looked at once before the timetable: guessing is the point
+  -- every assignment is guessed and compared once before the timetable: guessing is the point
   args.looked = args.looked or {}
-  if started(story.plan) then for _, item in ipairs(tasks) do args.looked[item.key] = true end end
-  args.looked[args.sel] = true
+  local begun = started(story.plan)
+  for _, item in ipairs(tasks) do if begun or item.compared then args.looked[item.key] = true end end
   local unseen
   for _, item in ipairs(tasks) do unseen = unseen or (not args.looked[item.key] and item) or nil end
+  args.sel = args.sel or (unseen or tasks[1]).key
+  local item = timetable.find(story.plan, args.sel)
+  local thinking = not args.looked[item.key] or args.parts == item.key
   step_tabs(ui, ctx, story, args, not unseen)
   local function onward()
-    if unseen then args.sel = unseen.key
+    if thinking then
+      for i = 1, #parts.titles(item) do
+        if not parts.get(item, i) then ui.focus_id = "part:" .. i; return ctx.render() end
+      end
+      args.parts = nil
+      ctx.story_plan_compare(item.key)
+      if ui.keyboard then ui.focus_id = "guess" end
+    elseif unseen then
+      args.sel, args.parts = unseen.key, nil
+      if ui.keyboard then ui.focus_id = "part:1" end
     else args.step = "timetable"; if ui.keyboard then ui.focus_id = "grid" end end
     ctx.render()
   end
   layout.column(layout.LEFT, 370, guess_list, ui, ctx, story, args, tasks)
-  layout.column(layout.LEFT + 410, layout.WIDTH - 410, guess_detail, ui, ctx, story, args, timetable.find(story.plan, args.sel), onward)
-  layout.row(ui, layout.BOTTOM - 6, 38, {
+  layout.column(layout.LEFT + 410, layout.WIDTH - 410, thinking and parts_detail or guess_detail, ui, ctx, story, args, item, onward)
+  local ready = select(2, parts.total(item)) == 0
+  layout.row(ui, layout.BOTTOM - 6, 38, thinking and {
+    { label = ready and "Compare with other students" or "Give every part a time first", id = "plan:compare", style = "story", enabled = ready, run = onward },
+  } or {
+    { label = "Back to the parts", id = "plan:parts", style = "secondary", weight = 0.55, run = function() args.parts = item.key; ctx.render() end },
     unseen and { label = "Next guess: " .. unseen.title, id = "plan:next_task", style = "story", run = onward } or
     { label = "Next: book the time", id = "plan:to_timetable", style = "story", run = onward },
   }, { left = layout.LEFT + 410, width = layout.WIDTH - 410 })
@@ -404,9 +469,10 @@ local function timetable_step(ui, ctx, story, args)
 
   local left, width = layout.LEFT + 310, layout.WIDTH - 310
   local foot, strip = layout.BOTTOM - 6, layout.BOTTOM + 38
-  local g = grid.new(left, layout.TOP + 10, width, layout.TOP + 10 - (strip + 68), days)
+  local outlook = not ctx.practice() and sim.forecast(story) or nil
+  local g = grid.new(left, layout.TOP + 10, width, layout.TOP + 10 - (strip + 68 + (outlook and grid.STRESS_ROOM or 0)), days)
   local ghost = not picked and { day = args.day, start = args.start, finish = math.min(clock.MIDNIGHT, args.start + args.dur) } or nil
-  grid.draw(ui, g, plan, { day = args.day, ghost = ghost, selected = args.selected, meter = sim.LOAD_FREE })
+  grid.draw(ui, g, plan, { day = args.day, ghost = ghost, selected = args.selected, meter = sim.LOAD_FREE, stress = outlook, bands = sim.BANDS })
   local shadow = grid.shadow(ui, g)
 
   local full = budget.load(plan, args.day) > sim.LOAD_FREE and "Day " .. args.day .. " is fuller than an unhurried day: see the line above it."
@@ -646,11 +712,11 @@ local function confirm_step(ui, ctx, story, args)
   local side = 380
   local width = layout.WIDTH - side - 30
   local room = layout.TOP - layout.BOTTOM > 400 and 118 or 0 -- the practice guide leaves none
-  local g = grid.new(layout.LEFT, layout.TOP + 10, width, layout.TOP + 10 - (layout.BOTTOM + 50 + room - (room > 0 and 34 or 0)), story.days)
-  grid.draw(ui, g, story.plan, { meter = sim.LOAD_FREE })
+  local g = grid.new(layout.LEFT, layout.TOP + 10, width, layout.TOP + 10 - (layout.BOTTOM + 50 + room - (room > 0 and 34 - grid.STRESS_ROOM or 0)), story.days)
+  grid.draw(ui, g, story.plan, { meter = sim.LOAD_FREE, stress = room > 0 and sim.forecast(story) or nil, bands = sim.BANDS })
   if room > 0 then layout.column(layout.LEFT, width, function()
-    local b, y = budget.of(story.plan, story.days), g.top - g.h - 30
-    y = y - layout.label(ui, y, "Where " .. budget.hours(b.awake) .. " awake go. The line over a day shows how full it is.", { font = "small", color = theme.story }) - 2
+    local b, y = budget.of(story.plan, story.days), g.top - g.h - 30 - grid.STRESS_ROOM
+    y = y - layout.label(ui, y, "Where " .. budget.hours(b.awake) .. " awake go. Under each day: stress if all goes to plan.", { font = "small", color = theme.story }) - 2
     y = charts.budget(ui, y, 14, b) - 2
     local text, how = budget.sentence(story.plan, sim.LOAD_FREE)
     if text then layout.label(ui, y, text, { font = "small", color = how == "over" and theme.red or (how == "close" and theme.ochre or theme.muted) }) end

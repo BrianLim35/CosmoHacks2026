@@ -542,6 +542,17 @@ local function context(self)
       if not ok then toast(self, reason, true) end
       changed(self)
     end,
+    story_plan_part = function(key, i, minutes)
+      local ok, reason = story_sim.plan_set_part(story(), key, i, minutes)
+      if not ok then toast(self, reason, true) end
+      changed(self)
+    end,
+    story_plan_compare = function(key)
+      local ok, reason = story_sim.plan_compare(story(), key)
+      if not ok then toast(self, reason, true) end
+      changed(self)
+      return ok
+    end,
     -- returns why not, so the panel can say it beside the button
     story_plan_add = function(key, days, start, finish)
       local ok, reason

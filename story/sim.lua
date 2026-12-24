@@ -22,6 +22,7 @@ local evaluate = require "story.evaluate"
 local compare = require "story.compare"
 local clock = require "story.clock"
 local budget = require "story.budget"
+local parts = require "story.parts"
 
 local M = {}
 
@@ -36,6 +37,7 @@ M.BANDS = {
   { max = 6.5, id = "stretched", label = "Stretched" },
   { max = 10, id = "overloaded", label = "Overloaded" },
 }
+M.START_STRESS = 2
 M.LATE_NIGHT = { stress = 1, wake_delay = 60 }
 -- What a day does to stress (provisional). The load is study plus half the
 -- time spent at commitments: up to LOAD_FREE costs nothing, each hour beyond
@@ -146,10 +148,10 @@ function M.new(profile, seed, opts)
   seed = math.floor(tonumber(seed) or 1) % 2147483646 + 1
   local state = {
     version = M.VERSION, phase = "planning", profile = clean, seed = seed, rng = spread_seed(seed), day = 1, minute = clock.WAKE,
-    days = M.DAYS, stress = 2, tasks = {}, seen = {}, log = {}, next_task_id = 1, finished = false,
+    days = M.DAYS, stress = M.START_STRESS, tasks = {}, seen = {}, log = {}, next_task_id = 1, finished = false,
     reviews = {}, need = {}, previous = opts.previous, no_events = opts.no_events or nil, event_count = 0,
     overlays = {}, next_overlay = 1, wake_delay = 0, decision = nil, day_event = nil,
-    stats = { on_time = 0, late = 0, missed = 0, rest_days = 0, late_nights = 0, decisions = 0, peak_stress = 2 },
+    stats = { on_time = 0, late = 0, missed = 0, rest_days = 0, late_nights = 0, decisions = 0, peak_stress = M.START_STRESS },
     exec = { segments = {}, attended = {}, events = {}, choices = {}, settled = {}, rested = {}, optional_done = {}, pushed = {}, moments = {} },
   }
   state.semester = math.max(1, math.floor(tonumber(opts.semester) or 1))
@@ -227,6 +229,15 @@ function M.sizes(profile)
   return { budget = budget.of(s.plan, s.days), steady = budget.steady(s.plan, 1, s.days, M.LOAD_FREE), work = work }
 end
 
+-- Stress day by day if the plan being made goes as booked.
+function M.forecast(state)
+  local relief = {}
+  for _, o in ipairs(content.OPTIONAL) do relief[o.key] = o.stress end
+  return budget.forecast(state.plan or state.baseline, state.days, { start = M.START_STRESS, free = M.LOAD_FREE, hour = M.LOAD_HOUR, most = M.LOAD_MAX,
+    light = M.LIGHT_DAY, night = M.NIGHT, light_night = M.LIGHT_NIGHT, rest_to = M.REST_TO, after = M.NO_REST_AFTER, no_rest = M.NO_REST,
+    rest = M.FREE_REST, late = M.LATE_NIGHT.stress, relief = relief })
+end
+
 local function planning_only(state)
   if state.phase ~= "planning" then return nil, M.LOCKED end
   return true
@@ -237,6 +248,22 @@ function M.plan_capacity(state) return M.CAPACITY[state.profile.load] end
 function M.plan_set_estimate(state, key, minutes)
   local ok, reason = planning_only(state); if not ok then return nil, reason end
   return timetable.set_estimate(state.plan, key, minutes)
+end
+-- A guess for one part of the work, and the moment the player has a first guess
+-- and goes on to see what others needed.
+function M.plan_set_part(state, key, i, minutes)
+  local ok, reason = planning_only(state); if not ok then return nil, reason end
+  local item = timetable.find(state.plan, key)
+  if not item or item.kind ~= "task" then return nil, "Unknown task." end
+  return parts.set(item, i, minutes)
+end
+function M.plan_compare(state, key)
+  local ok, reason = planning_only(state); if not ok then return nil, reason end
+  local item = timetable.find(state.plan, key)
+  if not item or item.kind ~= "task" then return nil, "Unknown task." end
+  if select(2, parts.total(item)) > 0 then return nil, "Give every part a time first." end
+  item.compared = true
+  return true
 end
 function M.plan_add_slot(state, key, day, start, finish)
   local ok, reason = planning_only(state); if not ok then return nil, reason end
@@ -278,7 +305,7 @@ end
 function M.plan_warnings(state)
   if state.phase ~= "planning" then return {}, {} end
   local list = budget.warnings(state.plan, state.days, { capacity = M.plan_capacity(state), steady = M.LOAD_FREE, light = M.LIGHT_DAY,
-    run = M.NO_REST_AFTER, rest = M.FREE_REST, reserve = evaluate.reserve(state.plan) })
+    run = M.NO_REST_AFTER, rest = M.FREE_REST, forecast = M.forecast(state), calm = M.BANDS[1].max, reserve = evaluate.reserve(state.plan) })
   local texts = {}
   for i, w in ipairs(list) do texts[i] = w.text end
   return texts, list
@@ -2139,6 +2166,7 @@ function M.sanitize(raw, issues, data)
       return nil
     end
   end
+  for _, item in ipairs((raw.plan or raw.baseline).items) do parts.clean(item) end
   if not PHASES[raw.phase] then raw.phase = raw.baseline and "locked" or "planning" end
   raw.finished = raw.phase == "finished"
   raw.stress = clamp(raw.stress, 0, 10)
