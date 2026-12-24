@@ -602,6 +602,80 @@ local function put_right(state, ids, metrics)
   return #out > 0 and out or nil
 end
 
+-- Something to try in one's own week, for the lesson at hand. It is drawn from
+-- what the player did, and promises nothing about real life.
+local HABIT = {
+  coverage = "When work is set, put sittings for all of it in your calendar the same day.",
+  low = "Write down how long a piece of work took. Look it up before you guess the next one.",
+  high = "Write down how long a piece of work took. Hours you do not need can go to something else.",
+  luck = "Even a fair guess can lose. Keep an hour empty before each deadline.",
+  unfinished = "Split a big piece into sittings, and put the last one two days before it is due.",
+  unplanned = "When you work outside your plan, book the next sitting before you stop.",
+  ahead = "If you like to start early, book it early. Then the later days are really free.",
+  commitments = "Put what you have promised in the calendar first, and plan the work around it.",
+  stretch = "Pick one evening a week that work may not have, and book it like a class.",
+  reserve = "Keep an hour or two empty before each deadline. Leave it empty until something runs over.",
+  placement = "Keep the empty hour between the first sitting and the deadline. After it, it helps nobody.",
+  displaced = "Keep an hour empty next to the big work, so an overrun does not take the evening off you.",
+  event = "Before you say yes, look up what that hour was going to be for.",
+}
+function M.habits(state)
+  local out, seen = {}, {}
+  for _, id in ipairs(state.result and state.result.lesson_ids or {}) do
+    local text = HABIT[id]
+    if id == "commitments" and state.profile.commute == "long" then text = "Put what you have promised in the calendar first, with the way there and back." end
+    if id == "unfinished" then
+      local planned = false
+      for _, t in ipairs(state.tasks) do planned = planned or (t.status ~= "done" and not t.unplanned) end
+      if not planned then text = "When something new lands on you, put its hours in your calendar before you go on." end
+    end
+    if text and not seen[text:sub(1, 30)] and #out < 2 then out[#out + 1], seen[text:sub(1, 30)] = text, true end
+  end
+  if #out == 0 then out[1] = "Guess, book, leave a margin, look back. The same four steps fit on a paper calendar." end
+  return out
+end
+
+-- Which of the warnings a plan was locked with came true. The words are what
+-- happened, not what was warned of.
+local function met(state, parts, t)
+  local function below(id, score) return parts[id].score ~= nil and parts[id].score < score end
+  local late, short, long = false, false, state.stats.late_nights >= 2 or parts.sustainability.long > 0
+  for _, task in ipairs(state.tasks) do if not task.unplanned and not M.met_deadline(task) then late = true end end
+  for _, r in ipairs(parts.estimation.rows or {}) do if r.need >= r.estimate + 60 then short = true end end
+  local scarce = parts.contingency.needed and parts.contingency.needed > (parts.contingency.usable or 0)
+  return {
+    none = late and "work was late", after = late and "work was late", short = (late or t.unplanned_work >= 120) and "booked study was not enough",
+    tight = (late or long) and "the tight days were too tight", low = short and "a low guess ran over",
+    reserve = scarce and "contingency ran out", placement = scarce and "contingency was in the wrong place",
+    heavy = long and "the full days ran long", busy = below("sustainability", 75) and "there was no room to breathe",
+    rest = below("sustainability", 75) and "there was too little rest", night = below("sustainability", 75) and "late hours cost sleep",
+  }
+end
+local function warned(state, parts, t)
+  if type(state.warned) ~= "table" then return nil end
+  local happened, said, n = met(state, parts, t), {}, 0
+  local out = { n = #state.warned, came = {} }
+  for _, id in ipairs(state.warned) do
+    local words = happened[id]
+    if words then
+      n = n + 1
+      if not said[words] then out.came[#out.came + 1], said[words] = words, true end
+    end
+  end
+  out.hit = n
+  return out
+end
+
+-- That, in one sentence, or nil for a semester locked before it was kept.
+function M.warned_line(result)
+  local w = type(result.warned) == "table" and result.warned or nil
+  if not w or type(w.n) ~= "number" or type(w.came) ~= "table" then return nil end
+  if w.n == 0 then return "You locked a plan without a single warning." end
+  local head = "You locked the plan with " .. (w.n == 1 and "a warning. " or (w.n .. " warnings. "))
+  if (w.hit or 0) == 0 then return head .. (w.n == 1 and "It did not come true this time." or "None came true this time.") end
+  return head .. (w.n == 1 and "It came true: " or ((w.hit == w.n and "All" or w.hit) .. " came true: ")) .. table.concat(w.came, ", ") .. "."
+end
+
 function M.evaluate(state)
   local parts = {
     estimation = estimation(state), coverage = coverage(state), adherence = adherence(state),
@@ -638,7 +712,7 @@ function M.evaluate(state)
     pools = { buffer_planned = parts.contingency.planned, buffer_used = t.buffer_used, free_used = t.free_used,
       displaced = t.displaced, freed = t.freed, unplanned = t.unplanned_work },
     disruption = { unavoidable_minutes = t.event_unavoidable, events = #state.exec.events },
-    bias = parts.estimation.bias, final_week = state.days > 7 and M.review(state, 2) or nil, praise = #told_ids == 0 or nil,
+    bias = parts.estimation.bias, final_week = state.days > 7 and M.review(state, 2) or nil, praise = #told_ids == 0 or nil, warned = warned(state, parts, t),
   }
 end
 
@@ -658,8 +732,8 @@ function M.review(state, week)
   end
   sum.obligations = sum.obligations - sum.excused_obligations -- a shift somebody else took is not one you owed
   local lines = {
-    "Study done " .. hm(sum.worked) .. ". Planned " .. hm(sum.planned) .. ", worked in its slot " .. hm(sum.kept) ..
-      ", outside the timetable " .. hm(sum.unplanned_work) .. ".",
+    "Study: " .. hm(sum.kept) .. " of the " .. hm(sum.planned) .. " planned" ..
+      (sum.unplanned_work > 0 and (", and outside the timetable " .. hm(sum.unplanned_work)) or "") .. ".",
   }
   -- only what happened: a list of noughts tells nobody anything
   local parts = {}
@@ -671,6 +745,15 @@ function M.review(state, week)
   part("free time given to study", sum.free_used)
   local rest = table.concat(parts, ", ")
   lines[2] = (rest ~= "" and (rest:sub(1, 1):upper() .. rest:sub(2) .. ". ") or "") .. "Commitments " .. sum.attended .. " of " .. sum.obligations .. "."
+  local yes, no = 0, 0
+  for _, e in ipairs(state.exec.events) do
+    local ev, taken = events.get(e.id), nil
+    if ev and ev.kind == "optional" and e.day >= first and e.day <= last then
+      for _, o in ipairs(ev.options) do if o.id == e.option then taken = events.cost(o) >= 30 end end
+      if taken then yes = yes + 1 else no = no + 1 end
+    end
+  end
+  if yes + no > 0 then lines[2] = lines[2] .. " Invitations taken up " .. yes .. " of " .. yes + no .. "." end
 
   local insights, over, due = {}, {}, false
   local function note(text) insights[#insights + 1] = text end
@@ -679,8 +762,7 @@ function M.review(state, week)
     local estimate = item and item.estimate or t.estimate
     if t.due >= first and t.due <= last then due = true end
     if t.status == "done" and t.finished_day >= first and t.finished_day <= last then
-      lines[#lines + 1] = t.title .. ": " .. (t.unplanned and "expected " or "estimated ") .. hm(estimate) .. ", took " .. hm(t.need) .. ((t.helped or 0) > 0 and " with help" or "") ..
-        (t.need >= estimate + 60 and (", " .. hm(t.need - estimate) .. " over.") or ".")
+      lines[#lines + 1] = t.title .. ": " .. (t.unplanned and "expected " or "guessed ") .. hm(estimate) .. ", took " .. hm(t.need) .. ((t.helped or 0) > 0 and " with help" or "") .. "."
       if t.need >= estimate + 60 then over[#over + 1] = t.title .. " took " .. hm(t.need - estimate) .. " longer than " .. (t.unplanned and "expected." or "you estimated.") end
     elseif t.status == "overdue" and t.due >= first and t.due <= last then
       lines[#lines + 1] = t.title .. " missed its deadline (" .. hm(t.done) .. " worked)."
