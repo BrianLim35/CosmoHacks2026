@@ -420,6 +420,16 @@ suite:test("last semester's main lesson is always there with the first piece of 
   end
 end)
 
+suite:test("a thing put right is praised once, however many lessons asked for it", function()
+  local s = assert(sim.new(profile.default(), 7))
+  sim.plan_autoplan(s)
+  assert(sim.confirm_plan(s))
+  require("tests.balance").run(s, "sensible")
+  s.previous = { lessons = {}, lesson_ids = { "commitments", "commitments", "unfinished" } }
+  local right = require("story.evaluate").evaluate(s).put_right
+  check.equal(table.concat(right, "; "), "you kept your commitments; everything got finished")
+end)
+
 suite:test("the practice semester teaches every step and always ends in results", function()
   for _, style in ipairs({ "follow", "start" }) do
     local progress, shown = tutorial.new(), {}
