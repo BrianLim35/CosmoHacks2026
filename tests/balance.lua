@@ -222,6 +222,13 @@ M.PROFILES = {
   heavy = (function() local p = profile.default(); p.load = "heavy"; p.commute = "long"; return p end)(),
 }
 
+-- One step of play, for tests that meet a situation halfway.
+local memos = setmetatable({}, { __mode = "k" })
+function M.step(s, behaviour)
+  memos[s] = memos[s] or {}
+  return step(s, M.BEHAVIOURS[behaviour], memos[s])
+end
+
 -- Plays a locked semester to its end.
 function M.run(s, behaviour)
   local style, memo = M.BEHAVIOURS[behaviour], {}

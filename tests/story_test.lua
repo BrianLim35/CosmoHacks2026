@@ -1316,7 +1316,7 @@ suite:test("hackathon kickoff: 10 minutes pass now and two hours of new work app
   local info = sim.decision_info(s)
   local kickoff
   for _, o in ipairs(info.options) do if o.id == "kickoff" then kickoff = o end end
-  check.equal(kickoff.consequence, "Takes 10 min now; adds 2 h of new work (Hackathon kickoff), due day 5.")
+  check.equal(kickoff.consequence, "Takes 10 min now; adds 2 h of new work (Hackathon kickoff), due day 5; leaves you about 3 h short.")
   check.falsy(kickoff.label:find("2 h", 1, true), "the label does not suggest two hours pass now")
   local res = assert(sim.decide(s, "kickoff"))
   check.equal(s.minute, t(20, 10))
@@ -1332,9 +1332,10 @@ suite:test("every event option's description matches its effects", function()
     for i, o in ipairs(sim.decision_info(s).options) do
       local spec = ev.options[i]
       local now = (spec.minutes or 0) > 0 and ("Takes " .. clock.hm(spec.minutes) .. " now") or "Takes no time now"
+      if ev.times and spec.overlay then now = "Day " .. s.day + spec.overlay.day_offset end
       check.equal(o.consequence:sub(1, #now), now, ev.id .. ":" .. o.id)
       if spec.task then check.contains(o.consequence, clock.hm(spec.task.minutes) .. " of new work", ev.id) end
-      if spec.overlay then check.contains(o.consequence, "adds a commitment", ev.id) end
+      if spec.overlay and not ev.times then check.contains(o.consequence, "adds a commitment", ev.id) end
       check.falsy(o.label:find("%(%d"), ev.id .. ": durations live in the description, not the label")
     end
   end
@@ -1499,8 +1500,96 @@ suite:test("no answer to a situation is always best, and none is always worst fo
     end
     local n = 0
     for _ in pairs(wins) do n = n + 1 end
-    check.truthy(n >= 2, ev.id .. " always has the same best answer")
+    -- where the answers are hours, the player's own timetable decides (below)
+    check.truthy(n >= 2 or ev.times, ev.id .. " always has the same best answer")
   end
+end)
+
+local function facing(s, id)
+  s.decision = { kind = "event", event = id, at = s.minute }
+  local out = {}
+  for i, o in ipairs(sim.decision_info(s).options) do out[o.id] = o; o.q = sim.judge(s, events.get(id), events.get(id).options[i]) end
+  return out
+end
+
+suite:test("a time to meet: promised hours are not on offer, and booked study makes an hour worth less", function()
+  local s = planning({ job = "weekday", commute = "campus", care = "none" })
+  assert(sim.plan_add_slot(s, "group", 9, t(9), t(10)))
+  assert(sim.plan_add_slot(s, "free", 10, t(12), t(13)))
+  lock(s, 8)
+  local o = facing(s, "meet_when")
+  check.contains(o.evening.disabled, "You have Cafe shift then")
+  check.falsy(o.morning.disabled)
+  check.contains(o.morning.consequence, "out of Group project slides (1 h)")
+  check.contains(o.noon.consequence, "out of free time (1 h)")
+  check.truthy(o.noon.q > o.morning.q)
+  check.equal(sim.decide(s, "evening"), nil, "refused")
+  assert(sim.decide(s, "noon"))
+  check.equal(s.overlays[1].day, 10); check.equal(s.overlays[1].helps.key, "group")
+end)
+
+suite:test("going to what you signed up for helps the work; not going does not", function()
+  for _, goes in ipairs({ true, false }) do
+    local s = planning({ job = "none" })
+    lock(s, 8)
+    local task = sim.find_task(s, "group"); task.need = 240
+    facing(s, "meet_when")
+    assert(sim.decide(s, "evening"))
+    s.decision, s.day_event, s.no_events = nil, nil, true
+    check.equal(task.need, 240, "saying yes changes nothing yet")
+    assert(sim.end_day(s, true))
+    if goes then
+      s.minute = t(17, 30)
+      local res = assert(sim.attend(s))
+      check.contains(res.outcome, "45 min less")
+      check.equal(task.need, 195); check.equal(task.helped, 45)
+    else
+      assert(sim.end_day(s, true))
+      check.equal(task.need, 240)
+      check.equal(s.exec.settled[9].missed_obligations >= 1, true)
+    end
+  end
+end)
+
+suite:test("a workshop names the work it helps with, and is only offered while it can", function()
+  local s = planning({ load = "standard", job = "none" })
+  lock(s, 2)
+  local ev = events.get("workshop")
+  check.truthy(ev.when(s.profile, s))
+  facing(s, "workshop")
+  check.contains(sim.decision_info(s).note, "essay draft")
+  assert(sim.decide(s, "second"))
+  check.equal(s.overlays[1].helps.key, "essay")
+  s.day = 5
+  check.equal(events.workshop_for(s).key, "lab", "a day before its deadline is too late for the essay")
+  sim.find_task(s, "lab").status = "done"
+  check.falsy(ev.when(s.profile, s))
+end)
+
+suite:test("an interview call is never set over another commitment, and asks for preparation", function()
+  local s = planning({ load = "standard", job = "none", focus = "career" })
+  lock(s, 4)
+  s.tasks[#s.tasks + 1] = { id = 99, key = "internship", title = "Internship application", need = 60, done = 60, due = 4, status = "done", finished_day = 4, estimate = 60, unplanned = true }
+  local ev = events.get("interview")
+  for _, slot in ipairs(s.baseline.slots) do if slot.day == 5 and slot.fixed then slot.start, slot.finish = t(13), t(14, 30) end end
+  check.falsy(ev.when(s.profile, s), "a lecture is on then")
+  for _, slot in ipairs(s.baseline.slots) do if slot.day == 5 and slot.fixed then slot.start, slot.finish = t(10), t(11, 30) end end
+  check.truthy(ev.when(s.profile, s))
+  facing(s, "interview")
+  assert(sim.decide(s, "accept"))
+  check.equal(sim.find_task(s, "prepare").due, 5)
+end)
+
+suite:test("answers say what the time is taken from and what stays to spare", function()
+  local s = planning({ job = "none" })
+  assert(sim.plan_add_slot(s, "essay", 3, t(18), t(19)))
+  assert(sim.plan_add_slot(s, "free", 3, t(19), t(21)))
+  lock(s, 3)
+  s.minute = t(18, 30)
+  local o = facing(s, "dinner")
+  check.contains(o.go.consequence, "out of Essay draft (30 min) and free time (1 h 30 min)")
+  check.contains(o.go.consequence, "leaves ")
+  check.falsy(o.decline.consequence:find("leaves ", 1, true), "nothing is taken")
 end)
 
 suite:test("a covered shift is gone from the day without counting as missed, also after a reload", function()
