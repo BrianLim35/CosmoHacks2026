@@ -12,6 +12,10 @@ instances {
   prototype: "/campus/crowd.go"
 }
 instances {
+  id: "room"
+  prototype: "/campus/room.go"
+}
+instances {
   id: "camera"
   prototype: "/campus/camera.go"
 }
