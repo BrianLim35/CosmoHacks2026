@@ -8,9 +8,9 @@ Nothing here has been submitted, published or deployed. Every box is for the ent
 
 - [ ] Repository is public (or will be at submission) and `main` holds the submitted version.
 - [ ] Devpost project page: what it is, how it was built, challenges, what was learned.
-- [ ] Video, two minutes (the rules page asks for two to three), naming the College+ division at the start ([demo script](demo-script.md)).
+- [ ] Video, 2 min 54 s (the rules page asks for two to three minutes), watched and listened to by both entrants, naming the College+ division at the start ([demo script](demo-script.md)).
 - [x] Division: College+ (confirmed by Guo Hao, 24 December 2026).
-- [ ] AI-use disclosure (draft below) reviewed and edited by the entrants.
+- [ ] AI-use disclosure (draft below) reviewed and edited by the entrants, and checked against the event's own AI rules.
 - [ ] Work done within the build window; earlier work, if any, declared.
 - [ ] Both team members listed, in the same division (teams of up to four).
 - [ ] Division and country set on Devpost, and the event Discord joined (the site asks for this before prizes).
@@ -39,6 +39,10 @@ Each is worth 20 points.
 
 ## AI-use disclosure (draft for the entrants to edit)
 
-> We used AI coding assistants during development. OpenAI Codex helped with early research, architecture and draft code. Claude Code (Anthropic) helped implement and test the minute-clock semester simulation, scoring, user interface, documentation and the balance simulator, under our direction and review. ChatGPT helped review pull requests and verify the rules. All game content is fictional. No AI-generated images, audio or third-party assets are used; the campus is built from procedural meshes with Defold's built-in font and materials. We reviewed the code and can explain how it works.
+> We used AI coding assistants during development. OpenAI Codex helped with early research, architecture and draft code. Claude Code (Anthropic) helped implement and test the minute-clock semester simulation, scoring, user interface, documentation and the balance simulator, under our direction and review. ChatGPT helped review pull requests and verify the rules. All game content is fictional. The game uses no AI image or audio generators and no third-party art or sound: the campus and the three short sounds are made by code, much of it written with AI help, with Defold's built-in font and materials.
+>
+> The demo video was also made with AI help. Its narration is computer-generated with Kokoro, a free AI text-to-speech voice, and is not our own voice. Claude Code helped write the narration script, and wrote the program that played the real game, recorded it and cut the video together. The footage is the real game, cut from several runs.
+>
+> We reviewed the code and can explain how it works.
 
 The entrants should check that every statement is true for them, and add anything else they used.
