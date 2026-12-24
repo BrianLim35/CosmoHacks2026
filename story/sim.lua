@@ -1475,6 +1475,56 @@ end
 -- What the player can know about an open task: how much is left by their own
 -- guess, how much time is still booked for it before it is due, and the days.
 -- Nothing here comes from the hidden effort.
+-- The rest of the semester as it looks at the end of a week: what is still to
+-- do and what is booked for it, at the rate the player's guesses have come true
+-- so far, and what is left to answer it with. Uses only what the player knows.
+-- { rows = { { key, title, due, left, booked } }, lines = {}, short }
+function M.ahead(state)
+  local out = { rows = {}, lines = {}, short = 0 }
+  local guessed, took = 0, 0
+  for _, t in ipairs(state.tasks) do
+    if t.status == "done" and not t.unplanned then
+      guessed, took = guessed + (original_estimate(state, t.key) or t.estimate), took + t.need + (t.helped or 0)
+    end
+  end
+  local rate, last, example = guessed > 0 and took / guessed or 1, state.day, nil
+  for _, t in ipairs(state.tasks) do
+    if t.status ~= "done" then
+      local o = M.outlook(state, t)
+      local estimate = original_estimate(state, t.key) or t.estimate
+      local expect = math.max(o.left, not t.unplanned and rate >= 1.15 and math.ceil((estimate * rate - t.done) / 15) * 15 or 0, o.past and 60 or 0)
+      if rate >= 1.15 and not t.unplanned and expect >= o.left + 30 and not example then example = t.title .. " needs about " .. clock.hm(expect) .. " more, not " .. clock.hm(o.left) end
+      out.rows[#out.rows + 1] = { key = t.key, title = t.title, due = t.due, left = expect, booked = o.booked, late = t.status == "overdue" or nil }
+      out.short = out.short + math.max(0, expect - o.booked)
+      last = math.max(last, t.due)
+    end
+  end
+  table.sort(out.rows, function(a, b) if a.due ~= b.due then return a.due < b.due end return a.key < b.key end)
+  local function line(text) out.lines[#out.lines + 1] = text end
+  if #out.rows == 0 then line("Everything handed out so far is done."); return out end
+  if example then line("Work took " .. string.format("%.1f", rate) .. " times your guesses so far. At that rate " .. example .. ".") end
+  local buffer, free = 0, 0
+  for _, s in ipairs(state.baseline.slots) do
+    if s.day > state.day and s.day <= last then
+      local kind = timetable.find(state.baseline, s.item).kind
+      if kind == "buffer" then buffer = buffer + s.finish - s.start elseif kind == "free" then free = free + s.finish - s.start end
+    end
+  end
+  if out.short >= 30 then
+    line(clock.hm(out.short) .. " of it is not booked. " .. (buffer + free > 0 and ("Before the deadlines you still have " ..
+      (buffer > 0 and (clock.hm(buffer) .. " of contingency") or "") .. (buffer > 0 and free > 0 and " and " or "") .. (free > 0 and (clock.hm(free) .. " of free time") or "") .. ".")
+      or "It has to come out of hours you have not planned."))
+  else
+    line("All of it is booked" .. (buffer > 0 and (", with " .. clock.hm(buffer) .. " of contingency to spare.") or ", but no contingency is left before the deadlines."))
+  end
+  local room, which = M.room(state)
+  if room and room < 180 and which then
+    line(room >= 60 and ("Tightest: " .. which.title .. ". About " .. clock.hm(math.floor(room / 60) * 60) .. " to spare at an unhurried pace.") or
+      ("Tightest: " .. which.title .. ". It does not fit at an unhurried pace. Start there."))
+  end
+  return out
+end
+
 function M.outlook(state, t)
   local booked = 0
   for _, s in ipairs(state.baseline.slots) do
@@ -1803,6 +1853,7 @@ function M.end_day(state, confirmed)
   if state.day % 7 == 0 then
     local week = state.day / 7
     state.reviews[week] = evaluate.review(state, week)
+    if state.day < state.days then state.reviews[week].ahead = M.ahead(state) end
     notes[#notes + 1] = "Week " .. week .. " review is ready"
   end
   state.day = state.day + 1
@@ -1831,6 +1882,9 @@ end
 -- begins on day 1. This cannot be undone.
 function M.confirm_plan(state)
   local ok, reason = planning_only(state); if not ok then return nil, reason end
+  -- what the player was told before locking: at the end it says what came true
+  state.warned = {}
+  for _, w in ipairs((select(2, M.plan_warnings(state)))) do state.warned[#state.warned + 1] = w.id end
   state.baseline = timetable.freeze(state.plan)
   state.plan = nil
   state.phase = "locked"
@@ -2035,6 +2089,7 @@ function M.sanitize(raw, issues, data)
   for _, m in ipairs(type(raw.exec.moments) == "table" and raw.exec.moments or {}) do
     if type(m) == "table" and moments.get(m.id) and is_number(m.day) then kept[#kept + 1] = m end
   end
+  if type(raw.warned) ~= "table" then raw.warned = nil end
   raw.exec.moments = kept
   if type(raw.exec.released) ~= "table" then raw.exec.released = nil end
   if not is_number(raw.exec.lost) then raw.exec.lost = nil end
