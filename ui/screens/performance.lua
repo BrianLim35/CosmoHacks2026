@@ -64,7 +64,7 @@ local function progress_view(ui, ctx, story, args)
     local status = t.status == "done" and ("done day " .. t.finished_day .. (evaluate.met_deadline(t) and "" or ", late"))
       or (t.status == "overdue" and "overdue" or ("due day " .. t.due))
     y = y - layout.label(ui, y, t.title .. ": " .. clock.hm(t.done) .. " of " .. clock.hm(t.estimate) ..
-      ", " .. status, { font = "small", color = t.status == "overdue" and theme.red or nil }) - 2
+      ", " .. status .. (t.important and t.status ~= "done" and ", double" or ""), { font = "small", color = t.status == "overdue" and theme.red or nil }) - 2
     y = charts.progress(ui, y, t.done, t.estimate, t.status == "done" and theme.green or calendar.color(story.baseline, t.key)) - 3
   end
   y = y - 2
@@ -152,15 +152,13 @@ end
 local function finding(ui, ctx, story)
   local r, y = story.result, layout.TOP
   local before = story.previous and story.previous.overall
-  local change = before and r.overall - before
   ui:text(layout.LEFT, y - 18, tostring(r.overall), { pivot = gui.PIVOT_W, font = "title", color = theme.story })
   local beside = layout.LEFT + #tostring(r.overall) * theme.char_width.title + 14
   ui:text(beside, y - 7, "of 100 for your plan", { pivot = gui.PIVOT_W })
   ui:text(beside, y - 29, M.verdict(r.overall), { pivot = gui.PIVOT_W, color = theme.muted })
   y = y - 52
-  if change then
-    y = y - layout.label(ui, y, change > 0 and (change .. " more than last time.") or (change < 0 and (-change .. " less than last time.") or
-      "The same as last time."), { font = "small", color = change > 0 and theme.green or theme.muted }) - 4
+  if before then
+    y = y - layout.label(ui, y, before .. " last time" .. compare.workload(story.previous.measures, compare.measures(story)) .. ".", { font = "small", color = theme.muted }) - 4
   end
   local heading = (r.praise or r.lesson_ids[1] == "luck" or r.lesson_ids[1] == "ahead") and "For next time" or "Work on first"
   if r.lessons[1] then
@@ -175,10 +173,10 @@ local function finding(ui, ctx, story)
   if best then y = say(ui, y, "Strongest: " .. best.label:sub(1, 1):lower() .. best.label:sub(2) .. " (" .. best.score .. ").", "body", theme.green, 8) end
   if r.put_right then y = say(ui, y, "Better than last time: " .. table.concat(r.put_right, "; ") .. ".", "small", theme.green) end
   local since, how = compare.headline(story.previous and story.previous.measures, compare.measures(story))
-  if since then y = say(ui, y, since, "small", how == "better" and theme.green or theme.story) end
+  if since and not r.put_right then y = say(ui, y, since, "small", how == "better" and theme.green or theme.story) end
   -- what the numbers leave out
   local kept = moments.highlights(story)
-  if kept[1] then say(ui, y, "Worth remembering: " .. kept[1], "small", theme.muted) end
+  if kept[1] and not since then say(ui, y, "Worth remembering: " .. kept[1], "small", theme.muted) end
 end
 
 local function score_bars(ui, ctx, story)
@@ -339,25 +337,31 @@ local function since(ui, ctx, story)
     for _, line in ipairs(story.result.final_week.lines or {}) do y = say(ui, y, line, "small") end
     return
   end
-  y = y - layout.label(ui, y, "Since last semester", { font = "head", color = theme.story }) - 6
-  ui:text(layout.RIGHT - 180, y - 8, "before", { pivot = gui.PIVOT_E, font = "small", color = theme.muted })
-  ui:text(layout.RIGHT - 90, y - 8, "now", { pivot = gui.PIVOT_E, font = "small", color = theme.muted })
+  y = y - layout.label(ui, y, "Your planning so far", { font = "head", color = theme.story }) - 6
+  -- up to three semesters side by side, this one last
+  local all = compare.finished(ctx.data.story_history)
+  if #all == 0 then all[1] = { semester = (story.semester or 2) - 1, measures = before } end
+  while #all > 2 do table.remove(all, 1) end
+  all[#all + 1] = { measures = now }
+  local columns = {}
+  for i, a in ipairs(all) do
+    columns[i] = layout.RIGHT - 90 - (#all - i) * 74
+    ui:text(columns[i], y - 8, a.semester and ("Sem. " .. a.semester) or "Now", { pivot = gui.PIVOT_E, font = "small", color = theme.muted })
+  end
   y = y - 26
   local shade = { better = theme.green, worse = theme.red, similar = theme.muted }
   for _, row in ipairs(compare.rows(before, now)) do
     ui:text(layout.LEFT, y - 8, row.label, { pivot = gui.PIVOT_W, font = "small" })
-    ui:text(layout.RIGHT - 180, y - 8, row.before, { pivot = gui.PIVOT_E, font = "small" })
-    ui:text(layout.RIGHT - 90, y - 8, row.now, { pivot = gui.PIVOT_E, font = "small" })
+    for i, a in ipairs(all) do ui:text(columns[i], y - 8, compare.show(row.id, a.measures) or "-", { pivot = gui.PIVOT_E, font = "small" }) end
     ui:text(layout.RIGHT, y - 8, row.verdict, { pivot = gui.PIVOT_E, font = "small", color = shade[row.verdict] })
     y = y - 26
   end
   y = y - 6
-  local first = story.previous.lessons and story.previous.lessons[1]
-  if first then
-    y = say(ui, y, "What you took into this semester:", "small", theme.story, 2)
-    y = say(ui, y, first, "small", nil, 8)
-  end
-  say(ui, y, "The assignments were different, so small changes may be luck. Look for the same direction over several semesters.", "small", theme.muted)
+  local list = {}
+  for i, a in ipairs(all) do list[i] = a.measures end
+  local pattern = compare.pattern(list)
+  if pattern then y = say(ui, y, pattern, "body", theme.story, 8) end
+  say(ui, y, "Shares, not hours: the work was different each time.", "small", theme.muted)
 end
 
 local function lessons_view(ui, ctx, story, args)

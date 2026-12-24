@@ -109,14 +109,14 @@ local function other_options(ui, ctx, story, view, y)
   if #tasks > 0 then y = y - layout.label(ui, y, "Or work on something else now:", { font = "small", color = theme.muted }) - 2 end
   local count = 0
   for _, t in ipairs(tasks) do
-    if count >= 3 or y < layout.BOTTOM + 60 then break end
+    if count >= 3 or y < layout.BOTTOM + 74 then break end
     count = count + 1
-    local due = t.status == "overdue" and "OVERDUE" or ("due day " .. t.due)
-    ui:button(theme.PANEL_X, y - 14, layout.WIDTH, 28,
-      ui.fit(t.title .. " until " .. clock.fmt(sim.work_until(story, t.key)) .. " (" .. due .. ")",
-        layout.WIDTH - 20, "small"),
-      function() ctx.story_work(t.key) end, { id = "work:" .. t.key, style = "secondary", font = "small" })
-    y = y - 32
+    local title = t.title .. " until " .. clock.fmt(sim.work_until(story, t.key)) .. (t.important and " (counts double)" or "")
+    local about, short = text.outlook(story, t)
+    ui:button(theme.PANEL_X, y - 21, layout.WIDTH, 42, title,
+      function() ctx.story_work(t.key) end, { id = "work:" .. t.key, style = "secondary", font = "small", hint = about,
+        hint_color = short and theme.red or theme.muted, name = title .. ". " .. about })
+    y = y - 46
   end
   -- not offered while the timetable has something for the student to do
   local busy = (story.last and story.last.reason == "offer") or view.action.id == "attend" or view.action.id == "work" or view.action.id == "recreation"
