@@ -2192,4 +2192,14 @@ suite:test("semesters are compared by share of the work, never by raw score", fu
   check.equal(#compare.finished({ { overall = 3 }, { unfinished = true }, { measures = now } }), 1)
 end)
 
+suite:test("an hour for an application or a build tires like an hour of study", function()
+  local s = sim.new((function() local p = profile.default(); p.focus = "build"; return p end)(), 5, { no_events = true })
+  assert(sim.confirm_plan(s))
+  s.exec.segments = { { day = 1, start = 600, finish = 720, type = "rest", key = "hope_build" } }
+  s.minute = 1320
+  assert(sim.end_day(s, true))
+  check.equal(s.exec.settled[1].hope, 120)
+  check.equal(s.exec.settled[1].load - s.exec.settled[1].held / 2, 120)
+end)
+
 return suite:run()

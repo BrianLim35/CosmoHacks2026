@@ -1681,10 +1681,10 @@ local function settle_day(state)
       else s.missed_obligations = s.missed_obligations + 1 end
     end
   end
-  -- work for a hope tires like a lecture does
+  -- an application or a build is work: an hour of it tires like an hour of study
   s.hope = 0
   for _, g in ipairs(segs) do if g.day == day and g.type == "rest" and (moments.get(g.key) or {}).flex then s.hope = s.hope + g.finish - g.start end end
-  s.load = s.worked + s.hope / 2 -- a lecture or shift tires half as much as study; `held` is their full length
+  s.load = s.worked + s.hope -- a lecture or shift tires half as much as study; `held` is their full length
   s.held = 0
   for _, slot in ipairs(timetable.slots_on(state.baseline, day)) do
     if slot.fixed then s.load, s.held = s.load + (state.exec.attended[slot.id] or 0) / 2, s.held + (state.exec.attended[slot.id] or 0) end

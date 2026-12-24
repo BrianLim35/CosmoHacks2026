@@ -148,7 +148,7 @@ M.list = {
   career = {
     name = "a summer internship", short = "Internship", book = "Internship application", hours = "Good applications took others about 4 hours, plus practice",
     preview = function(h) return { "Applications open on day " .. h.open .. " and close on day " .. h.close .. ". If yours is good enough, an interview follows between day 11 and day 13, at a time you choose.",
-      "Two hours a day at most. The CV clinic and the practice interview at the Career Centre (weekdays, 9:00 to 17:00) help too." } end,
+      "Two hours a day at most, and they tire you like study. The CV clinic and the practice interview at the Career Centre (weekdays, 9:00 to 17:00) help too." } end,
     parts = function(state, scope)
       return { { label = "application", have = M.spent(state, "hope_form"), want = scope == "small" and 120 or 240, time = true },
         { label = "practice", have = math.min(1, times(state, "mock")) + math.min(1, times(state, "cv")) + math.min(1, times(state, "employers")),
@@ -169,7 +169,7 @@ M.list = {
   build = {
     name = "something to show at demo night", short = "Demo night", book = "Hackathon build", hours = "Small ideas took others 4 hours each, big ones 8",
     preview = function(h) return { "On day " .. h.open .. " Priya's team chooses an idea, small or big. Demo night is on day " .. h.final .. ", " .. clock.fmt(h.at) .. ". Whatever works by then is what you show.",
-      "Two hours a day at most. The team works around the hours you book now; at other times you build alone, and an hour gets you as far as 40 minutes with them." } end,
+      "Two hours a day at most, and they tire you like study. The team works around the hours you book now; at other times you build alone, and an hour gets you as far as 40 minutes with them." } end,
     parts = function(state) return { { label = "built", have = M.worth(state, "hope_build"), want = state.hope.need, time = true } } end,
     small = "top",
     outcome = function(state, level)
@@ -186,7 +186,7 @@ M.list = {
   grades = {
     name = "Dr Rahman's prize", short = "The prize", book = "Extra question", hours = "The extra question took others about 3 hours",
     preview = function(h) return { "On day " .. h.open .. " Dr Rahman asks who wants to enter a piece of coursework for the prize. It has to be on time, and there is an extra question to answer. Prize evening is on day " .. h.final .. ", " .. clock.fmt(h.at) .. ".",
-      "A piece finished before its deadline can still be polished in the library." } end,
+      "A piece finished early can still be polished in the library. The question tires you like study." } end,
     parts = function(state)
       local t = state.hope.piece and task(state, state.hope.piece)
       local rewritten = state.hope.marks.revised and 60 or 0 -- stands in for polishing, or else for an hour of the question
