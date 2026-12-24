@@ -258,7 +258,7 @@ function M.warnings(plan, days, capacity, reserve)
       estimates = estimates + item.estimate
       if item.typical and item.estimate <= item.typical.lo then
         out[#out + 1] = item.title .. ": " .. clock.hm(item.estimate) .. (item.estimate < item.typical.lo and " is less than anybody has ever needed." or
-          " is as quick as anybody has been.")
+          " is about the least it has ever taken.")
       end
       local sched = M.scheduled(plan, item.key)
       if sched <= 0 then
