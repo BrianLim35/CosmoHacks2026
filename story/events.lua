@@ -13,7 +13,8 @@
 -- stress, need_delta {key, minutes} (the real effort of a task changes; key
 -- "current" is the work that was interrupted), task {key,title,place,minutes,
 -- due_in} (new unplanned work), move_due {key, days}, overlay {day_offset,
--- start, finish, title} (a new fixed commitment on a later day), progress
+-- start, finish, title, helps} (a new fixed commitment on a later day; going to
+-- it takes `helps.minutes` off the work `helps.key`), progress
 -- (minutes of the interrupted work this gets done), release (the key of a
 -- fixed commitment whose next session somebody else takes).
 --
@@ -25,6 +26,11 @@
 -- `some` is for time that would just about stretch to it, and is halfway
 -- between the first two unless given: usually that is when the modest answer
 -- is the right one. The player sees the same facts (sim.room) before choosing.
+--
+-- `times` marks a situation that asks for a time: its options are the same thing
+-- at different hours, so the answer is worth less where it lands on something
+-- the player had booked (sim.judge). Hours that are already promised are not on
+-- offer.
 --
 -- The timetable is locked: events change what happens, never the original plan.
 local clock = require "story.clock"
@@ -64,6 +70,24 @@ local function open_task(state, key)
   return nil
 end
 
+-- Work a workshop would help with: open, and still a good way from its deadline.
+function M.workshop_for(state)
+  for _, key in ipairs({ "essay", "lab" }) do
+    local t = open_task(state, key)
+    if t and t.due >= state.day + 2 then return t end
+  end
+  return nil
+end
+local WORKSHOP = { key = "workshop", minutes = 75 }
+local function workshop(day_offset, start)
+  return { day_offset = day_offset, start = start, finish = start + 60, title = "Library workshop", helps = WORKSHOP,
+    story = "An hour of search tricks you wish you had known a year ago. The next piece of work will go faster." }
+end
+local function meeting(day_offset, start)
+  return { day_offset = day_offset, start = start, finish = start + 60, title = "Group meeting", helps = { key = "group", minutes = 45 },
+    story = "Everybody came, everybody knew what they had promised. An hour well spent." }
+end
+
 M.list = {
   {
     id = "extra_shift", kind = "optional", target = "any", weight = 3, cooldown = 6, max = 2,
@@ -99,6 +123,57 @@ M.list = {
       { id = "ignore", label = "Leave it for now", minutes = 0, q = { 0.3, 0.6, 0.5 }, stress = 1,
         outcome = "Nothing changes now, but the group will have to redo parts later, and it weighs on you.",
         need_delta = { key = "group", minutes = 45 } },
+    },
+  },
+  {
+    id = "meet_when", kind = "optional", target = "any", weight = 5, cooldown = 14, max = 1, times = true,
+    when = function(p, state)
+      local t = open_task(state, "group")
+      -- where the team's meeting is in the timetable already, nobody asks for another
+      for _, item in ipairs(state.baseline.items) do if item.key == "meeting" then return false end end
+      return t ~= nil and state.day + 2 <= t.due and t.done == 0
+    end,
+    title = "When can you meet?",
+    text = "Priya: \"One hour together on the {group} and we all save time. Everyone else is easy. Which one suits you?\"",
+    options = {
+      { id = "morning", label = "Tomorrow, 09:00", minutes = 5, q = { 1, 0.9, 0.9 }, overlay = meeting(1, 540),
+        outcome = "Tomorrow at nine it is. It goes on top of your timetable." },
+      { id = "evening", label = "Tomorrow, 17:30", minutes = 5, q = { 1, 0.9, 0.9 }, overlay = meeting(1, 1050),
+        outcome = "Tomorrow at half past five it is. It goes on top of your timetable." },
+      { id = "noon", label = "The day after, 12:00", minutes = 5, q = { 1, 0.9, 0.9 }, overlay = meeting(2, 720),
+        outcome = "The day after tomorrow at noon it is. It goes on top of your timetable." },
+      { id = "without", label = "Meet without me, I will send my part", minutes = 5, q = { 0.6, 0.8, 0.8 }, need_delta = { key = "group", minutes = 30 },
+        outcome = "They meet without you. Fitting your part to what they decided will take a little longer." },
+    },
+  },
+  {
+    id = "workshop", kind = "optional", target = "any", weight = 3, cooldown = 14, max = 1, times = true,
+    when = function(p, state) return state.day >= 2 and M.workshop_for(state) ~= nil end,
+    title = "One workshop, three dates",
+    text = "A notice at the library: \"Find sources in half the time. One hour, given three times this week. Sign up for one.\"",
+    options = {
+      { id = "first", label = "Tomorrow, 16:30", minutes = 5, q = { 1, 0.7, 0.8, some = 0.95 }, overlay = workshop(1, 990),
+        outcome = "Your name is on the list for tomorrow. It goes on top of your timetable." },
+      { id = "second", label = "In two days, 11:45", minutes = 5, q = { 1, 0.7, 0.8, some = 0.95 }, overlay = workshop(2, 705),
+        outcome = "Your name is on the list for the day after tomorrow. It goes on top of your timetable." },
+      { id = "third", label = "In two days, 18:15", minutes = 5, q = { 1, 0.7, 0.8, some = 0.95 }, overlay = workshop(2, 1095),
+        outcome = "Your name is on the list for the evening after tomorrow. It goes on top of your timetable." },
+      { id = "decline", label = "Not this time", minutes = 0, q = { 0.75, 1, 1, some = 0.9 }, outcome = "You will find your sources the way you always have." },
+    },
+  },
+  {
+    id = "form", kind = "unavoidable", target = "any", weight = 2, cooldown = 14, max = 1,
+    when = function(p, state) return state.day >= 2 and state.day <= state.days - 5 end,
+    title = "A form to hand in",
+    text = "The housing office wants a form for next year's room within four days. It takes about forty-five minutes whenever you do it.",
+    options = {
+      { id = "now", label = "Fill it in now", minutes = 45, q = { 1, 0.6, 0.8, some = 0.85 },
+        outcome = "Three pages, one signature, done. Nothing left to remember." },
+      { id = "later", label = "Put it on your list", minutes = 5, q = { 0.85, 1, 0.9, some = 1 },
+        outcome = "It is on your list of work now, with a date. It will not remind you.",
+        task = { key = "form", title = "Housing form", place = "home", minutes = 45, due_in = 4 } },
+      { id = "extra", label = "Ask for another week", minutes = 20, q = { 0.5, 0.8, 0.7 },
+        outcome = "Twenty minutes in a queue for a yes. The form can wait until term is over." },
     },
   },
   {
@@ -164,7 +239,7 @@ M.list = {
     title = "Twisted ankle",
     text = "You twist your ankle and the clinic needs to see you today. The visit is not optional; how you do it is up to you.",
     options = {
-      { id = "extension", label = "Go, and ask for an extension on the {essay}", minutes = 135, q = { 0.8, 1, 0.9 },
+      { id = "extension", label = "Go, and get more time for the {essay}", minutes = 135, q = { 0.8, 1, 0.9 },
         outcome = "Two hours, a form, and a signature. You get two extra days on the {essay}.", move_due = { key = "essay", days = 2 } },
       { id = "rest", label = "Go, then rest properly", minutes = 180, q = { 1, 0.6, 1 }, stress = -1.5,
         outcome = "Two hours at the clinic, then an hour with your foot on a chair and nothing to do. You needed it." },
@@ -247,13 +322,14 @@ M.list = {
     when = function(p, state)
       local applied = false
       for _, t in ipairs(state.tasks) do if t.key == "internship" and t.status == "done" then applied = true end end
-      return applied and state.day < state.days and clock.weekday(state.day + 1) <= 5
+      return applied and state.day < state.days and clock.weekday(state.day + 1) <= 5 and not busy_tomorrow(state, 840, 900)
     end,
     title = "Your application worked",
     text = "Mr Okafor: \"They liked your application. Could you do a short call tomorrow at two?\"",
     options = {
       { id = "accept", label = "Take the call tomorrow", minutes = 10, q = { 1, 0.8, 0.8 }, stress = 0.5, step = "career", note = "Counts as a career step",
-        outcome = "It is in the diary: tomorrow, 14:00-15:00, on top of your timetable. The hours you spent applying led somewhere.",
+        outcome = "It is in the diary: tomorrow, 14:00-15:00, on top of your timetable. Read their website before then: that takes time too.",
+        task = { key = "prepare", title = "Prepare for the call", place = "career", minutes = 45, due_in = 1 },
         overlay = { day_offset = 1, start = 840, finish = 900, title = "Interview call",
           story = "Twenty minutes of questions, and one you answer really well. \"We will be in touch\", and this time it sounds as if they mean it." } },
       { id = "later", label = "Ask for a date after term", minutes = 10, q = { 0.8, 1, 1 },
