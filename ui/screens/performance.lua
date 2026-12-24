@@ -168,8 +168,10 @@ local function finding(ui, ctx, story)
     y = y - layout.label(ui, y, heading, { font = "head", color = theme.story }) - 4
     y = y - layout.label(ui, y, r.lessons[1], {}) - 10
   end
-  local best
-  for _, m in ipairs(r.metrics) do if m.score and m.score >= 60 and (not best or m.score > best.score) then best = m end end
+  local best, finished
+  for _, m in ipairs(r.metrics) do if m.id == "completion" then finished = (m.score or 0) >= 60 end end
+  -- keeping to a timetable that left the work undone is nothing to be praised for
+  for _, m in ipairs(r.metrics) do if m.score and m.score >= 60 and (finished or m.id ~= "adherence") and (not best or m.score > best.score) then best = m end end
   if best then y = say(ui, y, "Strongest: " .. best.label:sub(1, 1):lower() .. best.label:sub(2) .. " (" .. best.score .. ").", "body", theme.green, 8) end
   if r.put_right then y = say(ui, y, "Better than last time: " .. table.concat(r.put_right, "; ") .. ".", "small", theme.green) end
   local since, how = compare.headline(story.previous and story.previous.measures, compare.measures(story))

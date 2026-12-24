@@ -65,9 +65,13 @@ end
 ---------------------------------------------------------------------------
 -- What the same work took other people, as bars, with the guess drawn across
 -- them. Clicking or dragging on the bars sets the guess. Returns the next y.
-local function others(ui, ctx, y, item, times, color, step)
-  local most = item.estimate
+local function others(ui, ctx, y, item, times, color, step, args)
+  -- the scale only grows while this work is open: a press sets the guess and
+  -- the release reads the same spot, so it must still mean the same hours
+  args.scale = args.scale or {}
+  local most = math.max(item.estimate, args.scale[item.key] or 0)
   for _, e in ipairs(times) do most = math.max(most, math.ceil(e.minutes * 1.25 / 60) * 60) end
+  args.scale[item.key] = most
   local left, room = layout.LEFT + 70, layout.WIDTH - 70 - 120
   local function at(m) return room * m / most end
   local top = y
@@ -122,7 +126,7 @@ local function guess_detail(ui, ctx, story, args, item, onward)
   local room = y - layout.BOTTOM
   if times then
     y = y - layout.label(ui, y, "What it took five made-up students last year:", {}) - 24
-    y = others(ui, ctx, y, item, times, calendar.color(plan, item.key), math.max(22, math.min(38, (room - 210) / 5)))
+    y = others(ui, ctx, y, item, times, calendar.color(plan, item.key), math.max(22, math.min(38, (room - 210) / 5)), args)
   end
   y = y - 8
   local function change(by) ctx.story_plan_estimate(item.key, item.estimate + by) end
@@ -152,7 +156,7 @@ local function guess_detail(ui, ctx, story, args, item, onward)
       { font = "small", color = theme.story }) - 4
   end
   -- one result is one roll of the dice: the five are the better guide
-  if prev and times then
+  if times then
     local more = 0
     for _, e in ipairs(times) do if e.minutes > item.estimate then more = more + 1 end end
     if more >= 4 then y = y - layout.label(ui, y, (more == 5 and "All" or "Four of the") .. " five needed longer than your guess.", { font = "small" }) - 4 end
@@ -269,7 +273,7 @@ local function work_list(ui, ctx, story, args, items)
     end, { id = "item:" .. item.key, style = chosen and "selected" or "secondary",
       name = item.title .. ", " .. clock.hm(booked) .. (item.kind == "task" and (" of " .. clock.hm(item.estimate)) or "") .. " booked" })
     ui:card(layout.LEFT + 20, middle, 28, tall - 14, calendar.color(plan, item.key))
-    ui:text(layout.LEFT + 20, middle, args.signs[item.key], { font = "small", color = theme.white })
+    ui:text(layout.LEFT + 20, middle, args.signs[item.key], { font = "small", color = theme.on(calendar.color(plan, item.key)) })
     ui:text(layout.LEFT + 42, middle + (tall > 34 and 10 or 0), ui.fit(item.title, layout.WIDTH - 48, "small"), { pivot = gui.PIVOT_W, font = "small" })
     if tall > 34 then
       local muted = chosen and theme.ink or theme.muted
@@ -479,13 +483,19 @@ local function timetable_step(ui, ctx, story, args)
     ctx.render()
   end
   local under = timetable.slot_at(plan, args.day, args.start)
-  ui:area(left + width / 2, g.top - g.h / 2 + 18, width, g.h + 44, "grid", "Timetable. " .. (picked and "Moving " or "") ..
+  -- the keys are read out until one of them has been used
+  local function used(keys)
+    local out = {}
+    for name, fn in pairs(keys) do out[name] = function() args.knows_keys = true; fn() end end
+    return out
+  end
+  ui:area(left + width / 2, g.top - g.h / 2 + 18, width, g.h + 44, "grid", (args.knows_keys and "" or "Timetable. ") .. (picked and "Moving " or "") ..
     words(picked and timetable.find(plan, picked.item).title or item.title, args.day, args.start, picked and picked.finish - picked.start or args.dur) ..
-    (under and not picked and (". On " .. timetable.find(plan, under.item).title .. " now") or "") .. ". " .. KEYS_HINT, {
+    (under and not picked and (". On " .. timetable.find(plan, under.item).title .. " now") or "") .. "." .. (args.knows_keys and "" or " " .. KEYS_HINT), used({
       left = function() step_to(-1, 0) end, right = function() step_to(1, 0) end,
       up = function() step_to(0, -grid.SNAP) end, down = function() step_to(0, grid.SNAP) end,
       more = function() resize(30) end, less = function() resize(-30) end,
-      review = function() args.step = "confirm"; ctx.render() end,
+      review = function() args.step = "confirm"; ui.focus_id = "step:confirm"; ctx.render() end,
       previous = function() turn(-1) end, next = function() turn(1) end,
       enter = function()
         if picked then args.selected = nil; prepare(plan, args, item, args.start); return ctx.render() end
@@ -497,7 +507,8 @@ local function timetable_step(ui, ctx, story, args)
         local slot = picked or under
         if slot and not slot.fixed then remove(slot.id) else clear(); args.problem = "There is no block of yours here to remove."; ctx.render() end
       end,
-    })
+    }))
+  ui.alert = args.problem -- read out as well as shown
 
   -- The same with buttons: the block about to be booked, or the chosen one.
   local day, start, length = args.day, args.start, args.dur
@@ -544,7 +555,7 @@ local function timetable_step(ui, ctx, story, args)
       args.sure, args.dur, args.start, args.selected = nil, nil, nil, nil
       ctx.story_plan_auto()
     end },
-    { label = "Review and lock", id = "plan:to_confirm", style = "story", run = function() args.step = "confirm"; ctx.render() end },
+    { label = "Review and lock", id = "plan:to_confirm", style = "story", run = function() args.step = "confirm"; ui.focus_id = "step:confirm"; ctx.render() end },
   }, { left = left, width = width })
 end
 
@@ -558,7 +569,7 @@ local function legend(ui, plan, y)
     for _, s in ipairs(plan.slots) do if s.item == item.key then total = total + s.finish - s.start end end
     if total > 0 then
       ui:card(layout.LEFT + 12, y - 10, 24, 18, calendar.color(plan, item.key))
-      ui:text(layout.LEFT + 12, y - 10, signs[item.key], { font = "small", color = theme.white })
+      ui:text(layout.LEFT + 12, y - 10, signs[item.key], { font = "small", color = theme.on(calendar.color(plan, item.key)) })
       ui:text(layout.LEFT + 32, y - 10, ui.fit(item.title, layout.WIDTH - 130, "small"), { pivot = gui.PIVOT_W, font = "small" })
       ui:text(layout.RIGHT, y - 10, clock.hm(total), { pivot = gui.PIVOT_E, font = "small", color = theme.muted })
       y = y - 22
@@ -628,7 +639,7 @@ local function day_side(ui, ctx, story, args)
   for _, s in ipairs(slots) do
     local item = timetable.find(plan, s.item)
     ui:card(layout.LEFT + 12, y - 12, 24, 20, calendar.color(plan, s.item))
-    ui:text(layout.LEFT + 12, y - 12, args.signs[s.item], { font = "small", color = theme.white })
+    ui:text(layout.LEFT + 12, y - 12, args.signs[s.item], { font = "small", color = theme.on(calendar.color(plan, s.item)) })
     ui:text(layout.LEFT + 34, y - 12, ui.fit(clock.fmt(s.start) .. "-" .. clock.fmt(s.finish) .. "  " .. item.title, layout.WIDTH - 36, "small"),
       { pivot = gui.PIVOT_W, font = "small" })
     y = y - 26
@@ -650,7 +661,7 @@ local function locked_view(ui, ctx, story, args)
   local side = 340
   local width = layout.WIDTH - side - 30
   local g = grid.new(layout.LEFT, layout.TOP + 10, width, layout.TOP + 10 - layout.BOTTOM, story.days)
-  grid.draw(ui, g, story.baseline, { day = args.day, today = story.phase == "locked" and story.day or nil })
+  grid.draw(ui, g, story.baseline, { day = args.day, today = story.phase == "locked" and story.day or nil, added = story.overlays })
   local function to(day) args.day = math.max(1, math.min(story.days, day)); ctx.render() end
   ui:spot(layout.LEFT + width / 2, g.top - g.h / 2 + 18, width, g.h + 36, "calendar", function(px) to(math.floor((px - g.left) / g.w) + 1) end)
   ui:area(layout.LEFT + width / 2, g.top - g.h / 2 + 18, width, g.h + 44, "grid", "Locked timetable, day " .. args.day .. ". Left and right change the day.", {
