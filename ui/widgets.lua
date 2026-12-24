@@ -15,7 +15,7 @@ end
 function M:clear()
   for _, n in ipairs(self.nodes) do gui.delete_node(n) end
   self.nodes, self.items, self.spots, self.hot, self.said = {}, {}, {}, nil, {}
-  self.low = nil
+  self.low, self.alert = nil, nil
 end
 
 -- Remembers the lowest edge drawn so far, so a panel can end where its content does.
@@ -122,7 +122,7 @@ function M:field(x, y, w, h, model, opts)
   if #shown > max_chars then shown = "..." .. shown:sub(-(max_chars - 3)) end
   self:text(x - w / 2 + 10, y, shown .. (active and "_" or ""), { pivot = gui.PIVOT_W, color = color })
   self.items[#self.items + 1] = { id = id, kind = "field", node = node, model = model, max = opts.max or 60,
-    x = x, y = y, w = w, h = h, on_submit = opts.on_submit }
+    x = x, y = y, w = w, h = h, on_submit = opts.on_submit, label = opts.name and (opts.name .. ", " .. (model.value == "" and "empty" or model.value)) }
 end
 
 -- The panel's main action: its first story-style button. Choices in a

@@ -11,12 +11,13 @@ local M = {}
 local FROM, TO = clock.WAKE, clock.MIDNIGHT
 
 local TASKS = {
-  vmath.vector4(0.30, 0.50, 0.85, 1), vmath.vector4(0.60, 0.40, 0.78, 1), vmath.vector4(0.16, 0.58, 0.58, 1),
-  vmath.vector4(0.84, 0.42, 0.38, 1), vmath.vector4(0.52, 0.56, 0.20, 1), vmath.vector4(0.76, 0.40, 0.62, 1),
+  -- each dark enough for white letters (4.5 to 1)
+  vmath.vector4(0.27, 0.45, 0.76, 1), vmath.vector4(0.56, 0.37, 0.73, 1), vmath.vector4(0.13, 0.50, 0.50, 1),
+  vmath.vector4(0.71, 0.35, 0.32, 1), vmath.vector4(0.44, 0.47, 0.17, 1), vmath.vector4(0.67, 0.35, 0.54, 1),
 }
 local KIND = {
-  fixed = vmath.vector4(0.46, 0.52, 0.58, 1), buffer = vmath.vector4(0.97, 0.76, 0.36, 1),
-  free = vmath.vector4(0.62, 0.82, 0.62, 1), optional = vmath.vector4(0.36, 0.70, 0.46, 1),
+  fixed = vmath.vector4(0.40, 0.46, 0.52, 1), buffer = vmath.vector4(0.97, 0.76, 0.36, 1),
+  free = vmath.vector4(0.62, 0.82, 0.62, 1), optional = vmath.vector4(0.38, 0.74, 0.49, 1),
 }
 local PAPER = vmath.vector4(1, 1, 1, 0.75)
 local SURPRISE = vmath.vector4(0.93, 0.50, 0.20, 1)

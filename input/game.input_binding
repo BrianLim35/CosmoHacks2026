@@ -72,6 +72,14 @@ key_trigger {
   action: "tab"
 }
 key_trigger {
+  input: KEY_LSHIFT
+  action: "shift"
+}
+key_trigger {
+  input: KEY_RSHIFT
+  action: "shift"
+}
+key_trigger {
   input: KEY_BACKSPACE
   action: "backspace"
 }
