@@ -112,7 +112,8 @@ local function other_options(ui, ctx, story, view, y)
   for _, t in ipairs(tasks) do
     if count >= 3 or y < layout.BOTTOM + 74 then break end
     count = count + 1
-    local title = t.title .. " until " .. clock.fmt(sim.work_until(story, t.key)) .. (t.important and " (counts double)" or "")
+    local step = t.steps and t.steps[steps.current(t)].title:lower()
+    local title = t.title .. (step and not t.important and (" (" .. step .. ")") or "") .. " until " .. clock.fmt(sim.work_until(story, t.key)) .. (t.important and " (counts double)" or "")
     local about, short = text.outlook(story, t)
     ui:button(theme.PANEL_X, y - 21, layout.WIDTH, 42, title,
       function() ctx.story_work(t.key) end, { id = "work:" .. t.key, style = "secondary", font = "small", hint = about,

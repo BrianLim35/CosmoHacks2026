@@ -62,7 +62,7 @@ suite:test("revising waits for the morning after the draft, and the day goes on 
   local res = assert(sim.work(s, "essay"))
   check.equal(res.reason, "step")
   check.equal(s.minute, 510)
-  check.contains(words.describe_last(s), "Draft of the essay draft done")
+  check.contains(words.describe_last(s), "Essay draft, step 2 (Write) done after")
   check.contains(words.describe_last(s), "tomorrow morning")
   local again, why = sim.work(s, "essay")
   check.falsy(again)
@@ -133,6 +133,26 @@ suite:test("broken steps in a save are left out", function()
   sim.find_task(s, "essay").steps[1].day = "x"
   s = assert(sim.sanitize(s, {}, { story_archive = {} }))
   balance.run(s, "follow")
+end)
+
+suite:test("booked hours that fall into a wait are named, in the week and in the lessons", function()
+  local s = fresh(5, { exact_need = true })
+  sim.plan_autoplan(s)
+  for i = #s.plan.slots, 1, -1 do if s.plan.slots[i].item == "essay" then table.remove(s.plan.slots, i) end end
+  for _, x in ipairs(s.plan.slots) do if x.day == 2 and not x.fixed then x.day = 14 end end
+  assert(sim.plan_add_slot(s, "essay", 2, 420, 1140) or sim.plan_add_slot(s, "essay", 2, 780, 1140))
+  assert(sim.confirm_plan(s))
+  local t = sim.find_task(s, "essay")
+  t.done = steps.finish_of(t, 2)
+  s.day, s.minute = 2, 1020
+  steps.reach(s, t)
+  local waste, wait = steps.waste(s, t)
+  check.equal(waste, 120)
+  check.equal(wait, "comments")
+  check.equal(steps.waste(s, t, 3, 14), 0)
+  balance.run(s, "follow")
+  local all = table.concat(s.result.lessons, " ")
+  check.contains(all, "2 h you had booked fell into the wait for the comments on your draft")
 end)
 
 suite:test("the plan is checked against the waiting, by the player's own guesses", function()

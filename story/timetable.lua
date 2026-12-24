@@ -257,11 +257,14 @@ function M.warnings(plan, days, capacity, reserve)
   local out = {}
   local estimates = 0
   for _, item in ipairs(plan.items) do
+    for _, w in ipairs(steps.warnings(plan, item)) do out[#out + 1] = w end -- seen first: they cost whole sessions
+  end
+  for _, item in ipairs(plan.items) do
     if item.kind == "task" then
       estimates = estimates + item.estimate
       if item.typical and item.estimate <= item.typical.lo then
         out[#out + 1] = item.title .. ": " .. clock.hm(item.estimate) .. (item.estimate < item.typical.lo and " is less than anybody has ever needed." or
-          " is as quick as anybody has been.")
+          " is about the least it has ever taken.")
       end
       local sched = M.scheduled(plan, item.key)
       if sched <= 0 then
@@ -273,7 +276,6 @@ function M.warnings(plan, days, capacity, reserve)
       for _, s in ipairs(plan.slots) do
         if s.item == item.key and s.day > item.due then late = true end
       end
-      for _, w in ipairs(steps.warnings(plan, item)) do out[#out + 1] = w end
       if late then out[#out + 1] = item.title .. ": time is scheduled after its deadline (day " .. item.due .. ")." end
     end
   end
@@ -354,10 +356,17 @@ function M.autoplan(plan, days, capacity)
       if item and item.kind == "task" then final[s.item] = s.id end
     end
   end
+  if meeting then -- having the own part ready matters as much as the deadline
+    for day = 1, meeting.day do
+      for _, s in ipairs(M.slots_on(plan, day)) do
+        if s.item == "group" and (day < meeting.day or s.start < meeting.start) then final.meeting = s.id end
+      end
+    end
+  end
   for day = 1, days do
     -- contingency follows the last session of each task, where an overrun shows
     for _, s in ipairs(M.slots_on(plan, day)) do
-      if final[s.item] == s.id and M.check(plan, day, s.finish, s.finish + 30, days) then
+      if (final[s.item] == s.id or final.meeting == s.id) and M.check(plan, day, s.finish, s.finish + 30, days) then
         new_slot(plan, "buffer", day, s.finish, s.finish + 30)
       end
     end
