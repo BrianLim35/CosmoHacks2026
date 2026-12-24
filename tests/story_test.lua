@@ -1505,6 +1505,57 @@ suite:test("no answer to a situation is always best, and none is always worst fo
   end
 end)
 
+suite:test("the week ahead: hours to go and booked, at the rate the guesses came true, and what is left for it", function()
+  local s = planning({ load = "standard" })
+  local keys = {}
+  for _, item in ipairs(s.plan.items) do if item.kind == "task" then keys[#keys + 1] = item.key end end
+  check.equal(table.concat(keys, " "), "problem_set essay lab group")
+  sim.plan_set_estimate(s, "problem_set", 120); sim.plan_set_estimate(s, "essay", 300)
+  sim.plan_set_estimate(s, "lab", 240); sim.plan_set_estimate(s, "group", 180)
+  slot(s, "lab", 9, t(13), t(16)); slot(s, "group", 11, t(13), t(16)); slot(s, "buffer", 10, t(13), t(14)); slot(s, "free", 13, t(19), t(21))
+  s.need.problem_set, s.need.essay = 180, 420
+  lock(s, 7)
+  for _, key in ipairs({ "problem_set", "essay" }) do local task = sim.find_task(s, key); task.status, task.done, task.finished_day = "done", task.need, 3 end
+  local a = sim.ahead(s)
+  check.equal(#a.rows, 2)
+  check.equal(a.rows[1].key, "lab"); check.equal(a.rows[1].booked, 180)
+  check.equal(a.rows[1].left, math.ceil(240 * 600 / 420 / 15) * 15)
+  check.contains(a.lines[1], "1.4 times your guesses")
+  check.contains(a.lines[2], "1 h of contingency", "only what comes before the last deadline counts")
+  check.falsy(a.lines[2]:find("free time", 1, true))
+  -- never the hidden effort: another need gives the same words
+  sim.find_task(s, "lab").need = 900
+  check.equal(table.concat(sim.ahead(s).lines, "|"), table.concat(a.lines, "|"))
+  -- what is already late still counts, and a review carries it
+  assert(sim.end_day(s, true))
+  check.equal(#s.reviews[1].ahead.rows, 2)
+  while s.phase == "locked" do assert(sim.end_day(s, true)) end
+  check.equal(s.reviews[2].ahead, nil, "nothing lies ahead of the last week")
+end)
+
+suite:test("the warnings a plan was locked with are held against what happened", function()
+  local evaluate = require "story.evaluate"
+  local s = planning({ load = "standard" }); lock(s, 1)
+  check.truthy(#s.warned > 0)
+  while s.phase == "locked" do assert(sim.end_day(s, true)) end
+  check.contains(evaluate.warned_line(s.result), "work was late")
+  check.truthy(#evaluate.habits(s) >= 1)
+  check.equal(evaluate.warned_line({}), nil, "semesters from before it was kept")
+  check.contains(evaluate.warned_line({ warned = { n = 2, hit = 0, came = {} } }), "None came true")
+  local good = assert(sim.new(profile.default(), 77, { no_events = true }))
+  require("tests.strategies").fair(good)
+  assert(sim.confirm_plan(good)); require("tests.balance").run(good, "sensible")
+  check.falsy((evaluate.warned_line(good.result) or ""):find("late", 1, true))
+end)
+
+suite:test("a habit with contingency is named after two semesters", function()
+  local compare = require "story.compare"
+  local function m(r, u) return { guessed = 100, needed = 100, error = 20, reserved = r, used = u } end
+  check.contains(compare.pattern({ m(120, 120), m(180, 180) }), "all of your contingency")
+  check.contains(compare.pattern({ m(240, 0), m(180, 15) }), "stayed unused")
+  check.equal(compare.pattern({ m(240, 100), m(180, 15) }), nil)
+end)
+
 local function facing(s, id)
   s.decision = { kind = "event", event = id, at = s.minute }
   local out = {}
