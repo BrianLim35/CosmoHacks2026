@@ -1045,6 +1045,14 @@ function M.decision_info(state)
       end
       options[#options + 1] = entry
     end
+    -- there is always an answer: a word on the way to the next commitment is
+    -- possible even when a real conversation is not
+    local open, short
+    for _, entry in ipairs(options) do
+      open = open or not entry.disabled
+      if not short or entry.minutes <= short.minutes then short = entry end
+    end
+    if not open then short.disabled = nil end
     return { kind = "event", title = ev.title, text = fill(state, ev.text), unavoidable = ev.kind == "unavoidable", options = options, room = room_line(state),
       note = ev.kind == "unavoidable" and "This is a disruption, not an invitation. Decide how to respond." or
         "A request, not a duty. You can say no." }

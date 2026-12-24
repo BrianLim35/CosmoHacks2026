@@ -2058,4 +2058,24 @@ suite:test("help from others does not turn a sound estimate into a wrong one", f
   for _, r in ipairs((evaluate.compare(s))) do if r.key == "essay" then check.equal(r.error, 0) end end
 end)
 
+suite:test("a request that comes between two commitments can always be answered", function()
+  for _, ev in ipairs(events.list) do
+    if ev.kind == "optional" then
+      local p = profile.default()
+      p.commute, p.job = "long", "none"
+      local s = assert(sim.new(p, 3, { no_events = true }))
+      assert(sim.confirm_plan(s))
+      -- the lecture ends at 11:30 and the way home begins in the same minute
+      s.minute = 600
+      sim.schedule_event_at(s, ev.id, 660)
+      assert(sim.attend(s)); sim.attend(s)
+      check.equal(s.decision and s.decision.kind, "event", ev.id)
+      local id
+      for _, o in ipairs(sim.decision_info(s).options) do if not o.disabled then id = o.id end end
+      check.truthy(id, ev.id .. " has an answer")
+      assert(sim.decide(s, id))
+    end
+  end
+end)
+
 return suite:run()
