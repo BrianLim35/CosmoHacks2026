@@ -184,9 +184,12 @@ local function guess_detail(ui, ctx, story, args, item, onward)
     for _, e in ipairs(times) do if e.minutes > item.estimate then more = more + 1 end end
     if more >= 4 then y = y - layout.label(ui, y, (more == 5 and "All" or "Four of the") .. " five needed longer than your guess.", { font = "small" }) - 4 end
   end
+  -- last semester's lessons are about all of the work, so they are said once, with the first piece
   if story.previous then
-    for i = 1, math.min(2, #story.previous.lessons) do
-      local text = (i == 1 and "To work on: " or "Also: ") .. story.previous.lessons[i]
+    local first
+    for _, other in ipairs(plan.items) do first = first or (other.kind == "task" and other or nil) end
+    for i = 1, item == first and math.min(2, #story.previous.lessons) or 0 do
+      local text = (i == 1 and "From last semester: " or "Also: ") .. story.previous.lessons[i]:gsub("^Again: ", "")
       local rows = math.ceil(#text * theme.char_width.small / layout.WIDTH) + 1
       if y - rows * theme.line_height.small < layout.BOTTOM + 14 then break end -- only what fits above the button
       y = y - layout.label(ui, y, text, { font = "small", color = theme.story }) - 4
