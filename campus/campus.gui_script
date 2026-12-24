@@ -15,6 +15,7 @@ local tab_guard = require "save.tab_guard"
 local quick_input = require "ui.quick_input"
 local story_sim = require "story.sim"
 local clock = require "story.clock"
+local timetable = require "story.timetable"
 local moments = require "story.moments"
 local story_text = require "ui.story_text"
 local cues = require "ui.cues"
@@ -428,7 +429,8 @@ local function context(self)
     end,
     story_plan_auto = function()
       story_sim.plan_autoplan(story())
-      toast(self, "A first draft, built on your guesses. How much contingency to keep is your decision.")
+      local spare = timetable.total_of_kind(story().plan, "buffer")
+      toast(self, "A first draft, built on your guesses" .. (spare > 0 and (", with " .. clock.hm(spare) .. " of contingency. Is that enough? You decide.") or ". Contingency is left to you."))
       changed(self)
     end,
     story_plan_confirm = function()
