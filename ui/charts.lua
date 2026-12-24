@@ -3,6 +3,7 @@
 local theme = require "ui.theme"
 local layout = require "ui.layout"
 local clock = require "story.clock"
+local budget = require "story.budget"
 
 local M = {}
 
@@ -52,6 +53,41 @@ function M.days(ui, y, h, story)
   end
   y = y - h - 4
   return y - layout.label(ui, y, M.days_caption(records), { font = "small", color = theme.muted }) - 4
+end
+
+-- The hours of a fortnight as one bar, 07:00 to midnight every day, with a key
+-- below it. b: story/budget.lua; extra: { label, minutes } drawn after the fixed
+-- commitments (work that is not booked yet). Returns the next y.
+local PART = {
+  class = vmath.vector4(0.40, 0.46, 0.52, 1), travel = vmath.vector4(0.62, 0.55, 0.46, 1), job = vmath.vector4(0.27, 0.33, 0.42, 1),
+  family = vmath.vector4(0.71, 0.45, 0.52, 1), other = vmath.vector4(0.52, 0.52, 0.58, 1), study = vmath.vector4(0.27, 0.45, 0.76, 1),
+  active = vmath.vector4(0.38, 0.74, 0.49, 1), spare = vmath.vector4(0.97, 0.76, 0.36, 1), free = vmath.vector4(0.62, 0.82, 0.62, 1),
+}
+function M.budget(ui, y, h, b, extra)
+  local parts = {}
+  for _, p in ipairs(budget.PARTS) do
+    if extra and p.id == "study" then parts[#parts + 1] = { extra[1], extra[2], PART.study }
+    elseif b[p.id] > 0 then parts[#parts + 1] = { p.label, b[p.id], PART[p.id] } end
+  end
+  if not extra then parts[#parts + 1] = { "Not booked (meals, chores, rest)", b.open, PAPER } end
+  local x = layout.LEFT
+  ui:box(layout.X, y - h / 2, layout.WIDTH, h, PAPER)
+  for _, p in ipairs(parts) do
+    local w = layout.WIDTH * p[2] / b.awake
+    ui:box(x + w / 2, y - h / 2, math.max(2, w - 1), h, p[3])
+    x = x + w
+  end
+  y = y - h - 12
+  x = layout.LEFT
+  for _, p in ipairs(parts) do
+    local words = p[1] .. " " .. budget.hours(p[2])
+    local w = 18 + #words * theme.char_width.small
+    if x > layout.LEFT and x + w > layout.RIGHT then x, y = layout.LEFT, y - 20 end
+    ui:box(x + 6, y, 12, 12, p[3])
+    ui:text(x + 16, y, words, { pivot = gui.PIVOT_W, font = "small" })
+    x = x + w + 10
+  end
+  return y - 12
 end
 
 -- How tense the student is, 0 to 10, in ten steps; its right end is at x.

@@ -21,6 +21,7 @@ local timetable = require "story.timetable"
 local evaluate = require "story.evaluate"
 local compare = require "story.compare"
 local clock = require "story.clock"
+local budget = require "story.budget"
 
 local M = {}
 
@@ -203,6 +204,20 @@ function M.new(profile, seed, opts)
   return state
 end
 
+-- What a student's circumstances leave, before anything is planned: the budget of
+-- the empty timetable, the study its days hold at an unhurried pace and what
+-- such coursework usually takes (the middle of the published range).
+function M.sizes(profile)
+  local p = {}
+  for k, v in pairs(profile) do p[k] = v end
+  p.name = "x"
+  local s = M.new(p, 1)
+  if not s then return nil end
+  local work = 0
+  for _, item in ipairs(s.plan.items) do if item.kind == "task" then work = work + evaluate.middle(item) end end
+  return { budget = budget.of(s.plan, s.days), steady = budget.steady(s.plan, 1, s.days, M.LOAD_FREE), work = work }
+end
+
 local function planning_only(state)
   if state.phase ~= "planning" then return nil, M.LOCKED end
   return true
@@ -249,9 +264,15 @@ function M.plan_clear(state)
   timetable.clear_flexible(state.plan)
   return true
 end
+-- What is worth a second look before locking, the most costly first: texts, and
+-- the same with what each is about (story/budget.lua).
 function M.plan_warnings(state)
-  if state.phase ~= "planning" then return {} end
-  return timetable.warnings(state.plan, state.days, M.plan_capacity(state), evaluate.reserve(state.plan).fair)
+  if state.phase ~= "planning" then return {}, {} end
+  local list = budget.warnings(state.plan, state.days, { capacity = M.plan_capacity(state), steady = M.LOAD_FREE, light = M.LIGHT_DAY,
+    run = M.NO_REST_AFTER, rest = M.FREE_REST, reserve = evaluate.reserve(state.plan) })
+  local texts = {}
+  for i, w in ipairs(list) do texts[i] = w.text end
+  return texts, list
 end
 
 ---------------------------------------------------------------------------

@@ -12,6 +12,8 @@ local tips = require "ui.tips"
 local calendar = require "ui.calendar"
 local grid = require "ui.grid"
 local examples = require "story.examples"
+local budget = require "story.budget"
+local charts = require "ui.charts"
 
 local M = {}
 
@@ -118,6 +120,16 @@ local function guess_list(ui, ctx, story, args, tasks)
       { pivot = gui.PIVOT_W, font = "small", color = selected and theme.ink or theme.muted })
     ui:text(layout.RIGHT - 12, y - tall / 2, args.looked[item.key] and short_hours(item.estimate) .. " h" or "?", { pivot = gui.PIVOT_E })
     y = y - tall
+  end
+  -- all of it together, once every piece has been guessed
+  local seen = true
+  for _, item in ipairs(tasks) do seen = seen and args.looked[item.key] end
+  if seen and not ctx.practice() then
+    local text, how = budget.sentence(story.plan, sim.LOAD_FREE)
+    local total = "In all " .. clock.hm(budget.of(story.plan, story.days).guessed) .. ". " .. text
+    if y - math.ceil(#total * theme.char_width.small / layout.WIDTH + 0.6) * theme.line_height.small > layout.BOTTOM - 26 then
+      y = y - layout.label(ui, y - 4, total, { font = "small", color = how == "over" and theme.red or (how == "close" and theme.ochre or theme.muted) }) - 4
+    end
   end
   -- the player's own record, which is the part that carries over to real work
   local fits = math.min(3, math.floor((y - layout.BOTTOM - 34) / 35))
@@ -394,12 +406,13 @@ local function timetable_step(ui, ctx, story, args)
   local foot, strip = layout.BOTTOM - 6, layout.BOTTOM + 38
   local g = grid.new(left, layout.TOP + 10, width, layout.TOP + 10 - (strip + 68), days)
   local ghost = not picked and { day = args.day, start = args.start, finish = math.min(clock.MIDNIGHT, args.start + args.dur) } or nil
-  grid.draw(ui, g, plan, { day = args.day, ghost = ghost, selected = args.selected })
+  grid.draw(ui, g, plan, { day = args.day, ghost = ghost, selected = args.selected, meter = sim.LOAD_FREE })
   local shadow = grid.shadow(ui, g)
 
+  local full = budget.load(plan, args.day) > sim.LOAD_FREE and "Day " .. args.day .. " is fuller than an unhurried day: see the line above it."
   -- one line that says what a click, or a key, would do
   local rest = args.problem or args.note or (ui.keyboard and KEYS_HINT) or
-    (picked and "Drag it to move it, or change it below." or "Click a free time to book " .. item.title .. ". Drag to choose how long.")
+    (picked and "Drag it to move it, or change it below." or full or "Click a free time to book " .. item.title .. ". Drag to choose how long.")
   local line = ui:text(left, strip + 29, ui.fit(rest, width, "small"),
     { pivot = gui.PIVOT_W, font = "small", color = args.problem and theme.red or (args.note and theme.green or theme.muted) })
   local function say(text) gui.set_text(line, ui.fit(text, width, "small")); gui.set_color(line, theme.ink) end
@@ -631,8 +644,17 @@ end
 local function confirm_step(ui, ctx, story, args)
   step_tabs(ui, ctx, story, args, true)
   local side = 380
-  local g = grid.new(layout.LEFT, layout.TOP + 10, layout.WIDTH - side - 30, layout.TOP + 10 - (layout.BOTTOM + 50), story.days)
-  grid.draw(ui, g, story.plan, {})
+  local width = layout.WIDTH - side - 30
+  local room = layout.TOP - layout.BOTTOM > 400 and 118 or 0 -- the practice guide leaves none
+  local g = grid.new(layout.LEFT, layout.TOP + 10, width, layout.TOP + 10 - (layout.BOTTOM + 50 + room - (room > 0 and 34 or 0)), story.days)
+  grid.draw(ui, g, story.plan, { meter = sim.LOAD_FREE })
+  if room > 0 then layout.column(layout.LEFT, width, function()
+    local b, y = budget.of(story.plan, story.days), g.top - g.h - 30
+    y = y - layout.label(ui, y, "Where " .. budget.hours(b.awake) .. " awake go. The line over a day shows how full it is.", { font = "small", color = theme.story }) - 2
+    y = charts.budget(ui, y, 14, b) - 2
+    local text, how = budget.sentence(story.plan, sim.LOAD_FREE)
+    if text then layout.label(ui, y, text, { font = "small", color = how == "over" and theme.red or (how == "close" and theme.ochre or theme.muted) }) end
+  end) end
   layout.column(layout.RIGHT - side, side, confirm_side, ui, ctx, story, args)
   layout.row(ui, layout.BOTTOM - 6, 38, {
     { label = "Keep editing", id = "plan:edit", style = "secondary", run = function() args.step = "timetable"; ctx.render() end },

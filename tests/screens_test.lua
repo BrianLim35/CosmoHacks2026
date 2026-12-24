@@ -420,6 +420,21 @@ suite:test("last semester's main lesson is always there with the first piece of 
   end
 end)
 
+suite:test("creating a student fits, whatever the circumstances", function()
+  local setup = require "ui.screens.story_setup"
+  for i, p in ipairs(require("tests.strategies").PEOPLE) do
+    for _, focus in ipairs({ "grades", "career", "balance" }) do
+      local draft = profile.default()
+      for k, v in pairs(p) do draft[k] = v end
+      draft.care, draft.commute, draft.focus = "some", "long", focus
+      draft.model = { value = "Alex" }
+      local ui = fake_ui()
+      setup.build(ui, setmetatable({}, { __index = function() return function() end end }), { draft = draft })
+      tidy(ui, "student " .. i .. " " .. focus)
+    end
+  end
+end)
+
 suite:test("a thing put right is praised once, however many lessons asked for it", function()
   local s = assert(sim.new(profile.default(), 7))
   sim.plan_autoplan(s)
