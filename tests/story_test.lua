@@ -2205,7 +2205,6 @@ suite:test("an hour for an application or a build tires like an hour of study", 
   assert(sim.end_day(s, true))
   check.equal(s.exec.settled[1].hope, 120)
   check.equal(s.exec.settled[1].load - s.exec.settled[1].held / 2, 120)
-  check.equal(require("ui.charts").records(s)[1].load - s.exec.settled[1].held, 120, "and the chart shows it")
 end)
 
 return suite:run()

@@ -497,4 +497,11 @@ suite:test("the page script for quick presses is whole and needs a browser to ru
   check.equal(depth["{"], 0)
 end)
 
+suite:test("the day chart holds the hours worked for a hope", function()
+  local story = { days = 2, exec = { settled = { { worked = 60, held = 90, hope = 120 }, { worked = 60, held = 0 } } } }
+  local records = require("ui.charts").records(story)
+  check.equal(records[1].load, 270)
+  check.equal(records[2].load, 60)
+end)
+
 return suite:run()
