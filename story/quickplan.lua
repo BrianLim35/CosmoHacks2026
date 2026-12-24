@@ -49,7 +49,7 @@ function M.open_decisions(plan, days, capacity, reserve)
       local last = 0
       for _, s in ipairs(plan.slots) do if s.item == item.key then last = math.max(last, s.day) end end
       if last >= item.due - 1 and last > 0 then
-        out[#out + 1] = { text = item.title:match("^%S+") .. ": ends late?", item = item.key, day = last }
+        out[#out + 1] = { text = item.title .. ": ends late?", item = item.key, day = last }
         break
       end
     end
