@@ -2,6 +2,7 @@
 -- follow only from visible choices, and never enter the planning score.
 local check = require "tests.check"
 local sim = require "story.sim"
+local timetable = require "story.timetable"
 local profile = require "story.profile"
 local aspirations = require "story.aspirations"
 local moments = require "story.moments"
@@ -179,6 +180,23 @@ suite:test("a damaged event or decision in a save does not stop it opening", fun
     s[key] = "broken"
     local back = sim.sanitize(s)
     check.truthy(back and back[key] == nil, key .. " is dropped")
+  end
+end)
+
+suite:test("hours that could not be used for it cannot be booked for it", function()
+  for _, id in ipairs(IDS) do
+    for seed = 1, 6 do
+      local p = profile.default()
+      p.focus = id
+      local s = assert(sim.new(p, seed))
+      local item = timetable.find(s.plan, "hope")
+      local day = item.opens
+      check.truthy(not timetable.add_slot(s.plan, "hope", day, 360, 420, s.days), id .. " at six in the morning")
+      check.truthy(not timetable.add_slot(s.plan, "hope", day, 1320, 1380, s.days), id .. " after ten at night")
+      if item.closes < s.days then check.truthy(not timetable.add_slot(s.plan, "hope", item.closes + 1, 1140, 1200, s.days), id .. " when it is over") end
+      local start = timetable.next_free(s.plan, day, item.from, 60)
+      check.truthy(timetable.add_slot(s.plan, "hope", day, start, start + 60, s.days), id .. " on its first day")
+    end
   end
 end)
 

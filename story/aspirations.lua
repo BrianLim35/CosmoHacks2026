@@ -66,7 +66,7 @@ M.moments = {
     texts = { "The easy boxes are filled in. The question \"why you?\" is still empty.", "A first statement. It says \"passionate\" twice; both go.",
       "Now it sounds like a person wrote it, and that person is you.", "One last read, out loud. It is as good as you can make it." } },
   { id = "hope_build", hope = "build", place = "student", label = "Build with the team", minutes = 60, flex = true, limit = 600, stress = 0.2,
-    from = H(10), to = H(22), hint = "Alone; booked ahead, the team is there",
+    from = H(8), to = H(22), hint = "Alone; booked ahead, the team is there",
     when = function(state) return between(state, state.hope.open, state.hope.final) end,
     texts = { "Priya draws boxes on the whiteboard. One of them has your name in it.", "Your part talks to Mei's part for the first time. It says \"error\", but it says it.",
       "Something on the screen moves when you press the button. Everybody cheers at a rectangle.", "You throw away half of yesterday and it gets better.",
@@ -301,8 +301,12 @@ end
 
 -- The timetable entry to book for it.
 function M.item(state)
-  local spec = M.spec(state)
-  return spec and { key = M.KEY, title = spec.book, kind = "optional", place = nil, estimate = 60, opens = state.hope.open } or nil
+  local spec, h = M.spec(state), state.hope
+  if not spec then return nil end
+  -- hours outside these could not be used for it
+  local closes = h.id == "career" and h.close or (h.id == "grades" and h.final - 1 or (h.id == "balance" and h.final + 1 or h.final))
+  return { key = M.KEY, title = spec.book, kind = "optional", place = nil, estimate = 60, opens = h.open, closes = closes,
+    from = h.id == "balance" and H(9) or H(8), to = H(22) }
 end
 
 function M.preview(state)
