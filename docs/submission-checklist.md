@@ -8,8 +8,8 @@ Nothing here has been submitted, published or deployed. Every box is for the ent
 
 - [ ] Repository is public (or will be at submission) and `main` holds the submitted version.
 - [ ] Devpost project page: what it is, how it was built, challenges, what was learned.
-- [ ] Video, 2-3 minutes, naming the division at the start ([demo script](demo-script.md)).
-- [ ] Division confirmed by the entrants.
+- [ ] Video, two minutes (the rules page asks for two to three), naming the College+ division at the start ([demo script](demo-script.md)).
+- [x] Division: College+ (confirmed by Guo Hao, 24 December 2026).
 - [ ] AI-use disclosure (draft below) reviewed and edited by the entrants.
 - [ ] Work done within the build window; earlier work, if any, declared.
 - [ ] Both team members listed, in the same division (teams of up to four).
@@ -27,11 +27,13 @@ Nothing here has been submitted, published or deployed. Every box is for the ent
 
 ## Judging categories: where the game stands
 
+Each is worth 20 points.
+
 | Category | Strengths | Gaps |
 |---|---|---|
-| Creativity / originality | Plan-then-live loop; the locked plan is scored against reality; hidden true effort; contingency placement matters; a student's hope and remembered visits | Theme of planning is familiar; the hook must be shown quickly in the video |
-| Functionality | Full 14-day semester, events, reviews, results, next semester, restart; saves; keyboard and mouse; a guided practice semester | No human playtest recorded yet |
-| Technical implementation | Pure-Lua deterministic simulation on a minute clock, checksummed locked timetable, over 200 headless tests, each run on Lua 5.1 and LuaJIT, a balance simulator that plays many strategies over 1000 seeds; procedural campus with materials drawn in the shader, day and night, and a crowd, measured at about 165 fps on one Windows laptop; panel text mirrored for screen readers; a save with even one wrong bit is noticed and recovered | Tested in Chrome and Edge on one machine; not in Firefox or Safari |
+| Creativity / originality | You play as yourself: plan a semester, then live it on the campus and inside its buildings; the locked plan is scored against reality; hidden true effort; contingency placement matters; a student's hope and remembered visits | Theme of planning is familiar; the hook must be shown quickly in the video |
+| Functionality | Full 14-day semester, a to-do list that carries unfinished work over, events, reviews, results, next semester, restart; saves; keyboard and mouse; a guided practice semester | No human playtest recorded yet |
+| Technical implementation | Pure-Lua deterministic simulation on a minute clock, checksummed locked timetable, over 500 headless tests, each run on Lua 5.1 and LuaJIT, a balance simulator that plays many strategies over 1000 seeds; procedural campus with materials drawn in the shader, day and night, and a crowd, measured at about 165 fps on one Windows laptop before the rooms were added; [a guide for explaining it](how-it-was-built.md); panel text mirrored for screen readers; a save with even one wrong bit is noticed and recovered | Tested in Chrome and Edge on one machine; not in Firefox or Safari |
 | Impact / theme fit | Teaches estimation, contingency and sustainable pacing, and compares semesters; in simulation the advice helps every kind of planner tried ([learning](learning.md)); no personal data | No evidence yet that it changes real habits; say so honestly |
 | Presentation | Readable panels, consistent wording, distinct buildings, people on the campus, day-night lighting, a drawn timetable, charts of the semester | Low-poly by design; little sound, and nobody has judged it by ear; the video carries most of the presentation |
 
