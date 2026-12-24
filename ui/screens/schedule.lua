@@ -123,7 +123,7 @@ local function guess_list(ui, ctx, story, args, tasks)
     ui:text(layout.LEFT + 28, y - tall / 2 - 11, ((item.opens or 1) > 1 and ("day " .. item.opens .. " to ") or "due day ") .. item.due ..
       (item.important and ", counts double" or ""),
       { pivot = gui.PIVOT_W, font = "small", color = selected and theme.ink or theme.muted })
-    ui:text(layout.RIGHT - 12, y - tall / 2, args.looked[item.key] and clock.hm(item.estimate) or "?", { pivot = gui.PIVOT_E })
+    ui:text(layout.RIGHT - 12, y - tall / 2, args.looked[item.key] and short_hours(item.estimate) .. " h" or "?", { pivot = gui.PIVOT_E })
     y = y - tall
   end
   -- the player's own record, which is the part that carries over to real work
