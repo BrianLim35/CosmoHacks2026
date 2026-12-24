@@ -605,7 +605,10 @@ local function put_right(state, ids, metrics)
   for _, id in ipairs(ids) do now[id] = true end
   for _, m in ipairs(metrics) do assessed[m.id] = (m.score or 0) >= 75 end
   for _, id in ipairs(state.previous and state.previous.lesson_ids or {}) do
-    if FIXED[id] and not now[id] and assessed[LESSON_METRIC[id]] and #out < 2 then out[#out + 1] = FIXED[id] end
+    if FIXED[id] and not now[id] and assessed[LESSON_METRIC[id]] and #out < 2 then
+      out[#out + 1] = FIXED[id]
+      now[id] = true -- two tasks can have had the same lesson: say it once
+    end
   end
   return #out > 0 and out or nil
 end
