@@ -1,30 +1,39 @@
-# Demo script (2-3 minutes)
+# Demo script (two minutes)
 
-A suggested order for the submission video. The rules ask for the division to be named at the start; the entrant must say which one. Record the release build at 1280x720 or larger, with a save that is ready at each step (see "Preparing" below) so nothing has to be typed on camera.
+The video follows the game's own loop: **plan, do, deal with surprises, review**. It should look like a student's semester, not like a form. The rules page we read asks for two to three minutes and for the division to be named at the start, so aim for 2:00 to 2:10 and never under two minutes. We enter the **College+ division**.
 
 | Time | Show | Say (roughly) |
 |---|---|---|
-| 0:00-0:15 | Title bar and campus | Name, division. "Students plan a semester, then find out how good the plan was. The Opportunity Atlas makes that loop a game." |
-| | *(option)* **Show me** on the opening screen: the practice semester reaches results in about a dozen presses, which suits a live demo better than a full semester | "Three practice days teach the loop by playing it." |
-| 0:15-0:40 | Create a student (Activities), the profile summary | "You build a fictional student: course load, a weekend job, a commute. These become fixed commitments." |
-| 0:40-1:10 | Guess the essay against the five other students, on camera, then the timetable: Quick plan, add a contingency block, Review and lock | "You guess how long each task takes, from what five other students needed; the real effort is hidden. You build a day-by-day timetable, add contingency for overruns, and lock it. Warnings never stop you." |
-| 1:10-1:45 | Activities: Follow the plan; a "Scheduled time used up" question; one event with its cost lines | "Then you live it on a minute clock. When work runs over, you choose: contingency, free time, borrowed time, or stop. Surprises arrive, and each option says what it costs." |
-| 1:45-2:20 | Semester results: the score and what each part cost, **Compare** (plan beside what happened), Lessons | "At the end it compares your original plan with what happened: estimation, coverage, following the plan, contingency placement, sustainability. The lessons carry into the next plan." |
-| 2:20-2:45 | Next semester: a changed assignment and the "last time" hint | "The next semester changes the work, so you apply the lesson rather than copy the plan." |
-| 2:45-3:00 | Campus again, in the evening (windows lighting up, students about), and one campus activity | "Built in Defold, pure Lua simulation, tested over thousands of simulated students, saved only in the browser. No accounts, no real data." |
+| 0:00-0:12 | You walking across the campus, students about, the To do card in the corner | "We're Guo Hao and Brian, College+ division. Most students don't fail for lack of effort. They plan six hours, manage two, and the rest piles up. The Opportunity Atlas lets you live that, and learn from it, in ten minutes." |
+| 0:12-0:40 | **1. Plan.** Guess the essay beside the five other students. Quick plan fills the timetable. Move one block, add contingency, look at the time budget, lock | "You play as yourself. You guess how long each piece of work takes; nobody tells you the real answer. You fit it around classes and a job, keep some time spare, and lock the plan." |
+| 0:40-1:05 | **2. Do.** Walk to the lecture hall, go in, **Attend lecture**: the room, you in your seat, the clock running to the end. Then the library: study. Then the cafe shift | "Then you live it. Walk there, choose what to do, and the clock jumps to the end: no waiting. What you do costs time and stress, and tired work goes slower." |
+| 1:05-1:15 | The To do card after a day cut short: **4 h carried over**, in red | "Planned six hours and did two? The other four are carried over to tomorrow, and they pile up." |
+| 1:15-1:38 | **3. Deal with it.** An unexpected event with its cost lines. Choose. Then "Scheduled time used up": use contingency | "Life interrupts. A shift to cover, a friend in trouble, a hackathon. Each choice says what it costs. The spare time you kept is what saves you." |
+| 1:38-1:55 | **4. Review.** Results, **Compare** (plan beside what happened), the lessons | "At the end you see the plan beside what really happened, which guesses were wrong, and what to change. Next semester the work is different, so you use the lesson, not the old plan." |
+| 1:55-2:05 | Campus in the evening, windows lit | "Built in Defold with our own simulation in Lua, checked by hundreds of automatic tests. No account, no personal data. Plan it. Live it. Learn from it." |
+
+## Where each judging category shows (20 points each)
+
+| Category | Where it shows |
+|---|---|
+| Creativity | A timetable you have to live: 0:12-1:15 |
+| Functionality | One unbroken loop, from plan to review |
+| Technical implementation | 1:55, and [how it was built](how-it-was-built.md) for the written part and for questions |
+| Impact and theme fit | The problem at 0:00, the pile-up at 1:05, the lessons at 1:38 |
+| Presentation | Problem, solution, it working, how it was built, in that order |
 
 ## Preparing
 
-- Build release (`bash scripts/build_html5.sh`) and serve locally.
-- Play one semester in advance to reach results quickly, or use **Follow the plan** on camera (a day takes one press).
-- Turn **Tips** off in Profile if they cover what you are explaining.
-- Spend the most time on two pictures: your guess beside the five students, and **Compare**. They carry the idea; the middle days are mostly buttons.
-- Say the word "opportunity" where it is true: accepting an application or a hackathon takes hours the plan did not have.
-- Do not show the browser address bar or any personal tabs.
+- Record the release build at 1280x720 or larger. Play once beforehand so you know where the clicks are.
+- **Record in pieces and cut.** A real semester takes about ten minutes. Record a full one, then keep the seconds in the table.
+- The first scene of each kind lasts about three seconds, later ones less. Let the lecture play out; skip the rest.
+- For the carry-over shot, press **End the day early** on a day with study booked, then show the campus the next morning.
+- Turn **Tips** off in Profile. Do not show the address bar or personal tabs.
+- Add captions: many judges watch without sound.
 
 ## What not to claim
 
-- That the game measures mental health, or that it changes real study habits (no study has shown that).
-- Sponsor integrations (none are implemented).
-- That players improved: only simulated students have been compared ([learning](learning.md)).
-- Human playtest results unless they actually happened.
+- That the game measures mental health, or changes real study habits. No study has shown that.
+- Sponsor integrations. None are implemented.
+- That players improved. Only simulated students have been compared ([learning](learning.md)).
+- Playtest results, unless the playtests happened.

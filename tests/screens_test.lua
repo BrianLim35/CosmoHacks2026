@@ -420,6 +420,41 @@ suite:test("last semester's main lesson is always there with the first piece of 
   end
 end)
 
+suite:test("the page about you fits, whatever the circumstances", function()
+  local setup = require "ui.screens.story_setup"
+  for i, p in ipairs(require("tests.strategies").PEOPLE) do
+    for _, focus in ipairs({ "grades", "career", "balance" }) do
+      local draft = profile.default()
+      for k, v in pairs(p) do draft[k] = v end
+      draft.care, draft.commute, draft.focus = "some", "long", focus
+      draft.model = { value = "" }
+      local ui = fake_ui()
+      setup.build(ui, setmetatable({}, { __index = function() return function() end end }), { draft = draft })
+      tidy(ui, "student " .. i .. " " .. focus)
+    end
+  end
+end)
+
+suite:test("every situation fits the panel, on a quiet day and on a full one", function()
+  for _, seed in ipairs({ 3, 4, 7 }) do
+    local s = assert(sim.new(require("tests.strategies").PEOPLE[seed], seed, { no_events = true, semester = seed == 7 and 2 or 1 }))
+    assert(sim.plan_autoplan(s)); assert(sim.confirm_plan(s))
+    for day = 2, 11 do
+      assert(sim.end_day(s, true))
+      s.minute = 1170
+      for _, ev in ipairs(require("story.events").list) do
+        if ev.when(s.profile, s) then
+          s.decision = { kind = "event", event = ev.id, at = s.minute }
+          local ui = fake_ui()
+          activities.build(ui, ctx_for(s), {})
+          tidy(ui, "day " .. day .. " " .. ev.id)
+        end
+      end
+      s.decision = nil
+    end
+  end
+end)
+
 suite:test("a thing put right is praised once, however many lessons asked for it", function()
   local s = assert(sim.new(profile.default(), 7))
   sim.plan_autoplan(s)

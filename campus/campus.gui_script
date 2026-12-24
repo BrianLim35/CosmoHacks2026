@@ -8,6 +8,7 @@ local widgets = require "ui.widgets"
 local shared = require "campus.shared"
 local view = require "campus.view"
 local locations = require "campus.locations"
+local rooms = require "campus.rooms"
 local movement = require "campus.movement"
 local labels = require "campus.labels"
 local storage = require "save.storage"
@@ -15,6 +16,7 @@ local tab_guard = require "save.tab_guard"
 local quick_input = require "ui.quick_input"
 local story_sim = require "story.sim"
 local clock = require "story.clock"
+local profile_mod = require "story.profile"
 local timetable = require "story.timetable"
 local moments = require "story.moments"
 local story_text = require "ui.story_text"
@@ -198,7 +200,7 @@ local function refresh_campus(self)
     if act and v.place and act.id ~= "skip" then
       local place = locations.get(v.place)
       self.badges[v.place], self.goal_place = "NOW", v.place
-      self.guide = "Now: " .. v.objective .. " at " .. place.name .. ". Press 3."
+      self.guide = "Now: " .. v.objective .. " at " .. place.name .. ". Go in, or press 3."
     else
       local nxt = v.next_commitment
       for _, slot in ipairs(v.ahead or {}) do
@@ -207,6 +209,12 @@ local function refresh_campus(self)
       self.guide = "Nothing planned right now: press 3."
       if nxt and nxt.start > story.minute then
         self.guide = "Next: " .. nxt.title .. " at " .. clock.fmt(nxt.start) .. ". Press 3."
+        for _, p in ipairs(locations.list) do
+          if story_sim.waiting_for(story, p.id) then
+            self.goal_place = p.id
+            self.guide = "Next: " .. nxt.title .. " at " .. clock.fmt(nxt.start) .. ", " .. p.name .. ". Walk there, or press 3."
+          end
+        end
       end
       -- free to move: mark the places with something to do there now
       local open = {}
@@ -237,6 +245,7 @@ end
 local SHOW_SECONDS = 6
 local HOLDS = { library = "book", lecture = "book", career = "folder", work = "mug", home = "mug" }
 local ACTS = { library = "read", lecture = "read", student = "talk", career = "talk", work = "drink", home = "drink", rec = "run" }
+local begin_scene
 local function show_activity(self, res, place_id)
   local did = res.reason == "done" or res.reason == "event" or res.reason == "task_done" or res.follow
   if not did then return end
@@ -303,6 +312,38 @@ local function changed(self)
   render(self)
 end
 
+-- Doing something at a place is seen: the room, the player busy in it, and the
+-- hours running past on the clock. The first time for each kind of activity
+-- takes a little longer; any key or click ends it. The simulation has already
+-- finished, so nothing depends on the scene being watched.
+local FIRST_SCENE, NEXT_SCENE = 2.8, 1.5
+local seen_scenes = {}
+local function doing(self, place, kind, title, what)
+  self.doing = place and rooms.has(place) and { place = place, kind = rooms.kind_of(place, kind, what), title = title, what = what } or nil
+end
+function begin_scene(self, res)
+  local d = self.doing
+  self.doing = nil
+  if not d or shared.settings.reduced_motion or not res.from or not res.to or res.to - res.from < 10 then return false end
+  local key = d.place .. d.kind
+  local n = seen_scenes[key] or 0
+  seen_scenes[key] = n + 1
+  local seconds = n == 0 and FIRST_SCENE or NEXT_SCENE
+  self.scene = { place = d.place, kind = d.kind, title = d.title, line = rooms.line(d.place, d.kind, n, d.what), from = res.from, to = res.to, t = 0, dur = seconds }
+  self.trans = { t = 0, dur = seconds * 0.8, from = res.from, to = res.to }
+  if not (self.save_note_until and socket.gettime() < self.save_note_until) then self.toast = nil end -- trouble with saving stays up
+  render(self)
+  return true
+end
+local function end_scene(self)
+  local scene = self.scene
+  self.scene, self.trans, self.scene_bar = nil, nil, nil
+  self.light_key = nil
+  post_daylight(self, light_minute_for(self))
+  if scene and scene.done then scene.done() end
+  render(self)
+end
+
 local function walk_to_place(id)
   local place = locations.get(id)
   if not place then return end
@@ -321,6 +362,7 @@ local function context(self)
   -- a waiting decision or a review, and tells the player what happened.
   local function after(self_, res, err, args)
     if not res then
+      self.doing = nil -- nothing was done, so there is nothing to show
       toast(self, err, true)
       changed(self)
       return
@@ -333,6 +375,8 @@ local function context(self)
     show_activity(self, res, went_to)
     play(self, cues.after(st, self.tasks_done or 0))
     changed(self)
+    local shown = begin_scene(self, res)
+    local function outcome()
     -- Activities shows what just happened itself; elsewhere it needs a message
     if self.screen ~= "activities" or st.decision or st.phase == "finished" then
       toast(self, story_text.describe_last(st))
@@ -350,6 +394,9 @@ local function context(self)
     elseif st.decision then
       open_root(self, "activities")
     end
+    end
+    -- what comes of it is told once the scene is over
+    if shown then self.scene.done = outcome else outcome() end
   end
 
   ctx = {
@@ -402,7 +449,7 @@ local function context(self)
       -- a student being replaced goes into the history first, never lost
       if not self.practice then story_sim.retire(self.data.story_history, self.data.story) end
       self.data.story, self.offer = st, nil
-      toast(self, "Plan " .. st.profile.name .. "'s semester.")
+      toast(self, profile_mod.called(st.profile, "Your semester") .. ". Plan it your way.")
       open_root(self, "schedule")
       changed(self)
       return true
@@ -451,7 +498,7 @@ local function context(self)
       if not nxt then toast(self, reason, true); return end
       story_sim.retire(self.data.story_history, old)
       self.data.story = nxt
-      toast(self, "A fresh start for " .. nxt.profile.name .. ". The old attempt is kept in Performance.")
+      toast(self, profile_mod.called(nxt.profile, "A fresh start") .. ". The old attempt is kept in Performance.")
       open_root(self, "schedule")
       changed(self)
     end,
@@ -476,6 +523,7 @@ local function context(self)
       if not act then return end
       local res, err, extra
       if act.id ~= "skip" then go_to(v.place) end
+      doing(self, act.id ~= "skip" and v.place, act.id == "attend" and "attend" or (act.id == "work" and "work" or "rest"), v.objective)
       if act.id == "attend" then res, err = story_sim.attend(st)
       elseif act.id == "work" then res, err = story_sim.work(st, act.key)
       elseif act.id == "recreation" then res, err = story_sim.scheduled_rest(st)
@@ -490,6 +538,13 @@ local function context(self)
       end
       after(self, res, err, args)
     end,
+    story_attend_next = function(place, title)
+      local st = story()
+      doing(self, place, "attend", title)
+      local res, err = story_sim.attend_next(st, place)
+      if res and res.type ~= "fixed" then self.doing = nil end -- something came up on the way
+      after(self, res, err)
+    end,
     story_follow = function(args, nights)
       local st = story()
       local res, err = story_sim.follow(st, nights)
@@ -500,10 +555,12 @@ local function context(self)
     end,
     story_work = function(key)
       go_to(story_sim.place_of(story(), key))
+      doing(self, story_sim.place_of(story(), key), "work", story_sim.find_task(story(), key).title)
       after(self, story_sim.work(story(), key))
     end,
     story_rest = function(kind, place)
       go_to(place)
+      doing(self, place, "rest", (story_sim.rest_spec(kind) or {}).label, kind)
       after(self, story_sim.rest(story(), kind, place))
     end,
     story_decide = function(option)
@@ -568,7 +625,7 @@ local function top_bar(self)
   ui:box(theme.W / 2, theme.H - theme.TOP_HEIGHT / 2, theme.W, theme.TOP_HEIGHT, theme.bar)
   ui:text(20, theme.H - 25, "THE OPPORTUNITY ATLAS", { pivot = gui.PIVOT_W, font = "head", color = theme.white })
   ui:card(470, theme.H - 25, 190, 32, self.practice and theme.blue or theme.story)
-  ui:text(470, theme.H - 25, self.practice and "PRACTICE" or "STORY (FICTIONAL)", { font = "small", color = theme.white })
+  ui:text(470, theme.H - 25, self.practice and "PRACTICE" or "YOUR SEMESTER", { font = "small", color = theme.white })
   -- stays for as long as it is true, unlike the message that explains it
   local trouble = self.save_trouble and tab_guard.SHORT[self.save_trouble]
   ui:text(theme.W - 20, theme.H - 25, trouble or "F enter | Esc menu",
@@ -587,9 +644,9 @@ local function top_bar(self)
     end
   end
   if self.toast then
-    local width = self.screen and 700 or 1000
+    local width = self.screen and 700 or (self.todo_low and 880 or 1000)
     local wide = self.screen and self.wide -- there it lies over the top bar, clear of the title
-    local x = self.screen and not wide and 380 or (wide and 700 or theme.W / 2)
+    local x = self.screen and not wide and 380 or (wide and 700 or (self.todo_low and 790 or theme.W / 2))
     local top = theme.H - (wide and 3 or theme.TOP_HEIGHT + 8)
     local _, h = ui:text(x - width / 2 + 14, top - 8, self.toast,
       { pivot = gui.PIVOT_NW, width = width - 28, font = "small", color = theme.white })
@@ -652,7 +709,7 @@ local function guide_card(self)
     buttons = { { "Leave practice", "guide:leave", self.ctx.practice_end, "secondary" } }
   elseif self.offer and not self.screen and not self.data.story then
     title = "New here?"
-    text = "Plan a student's semester, live it on this campus, and see how the plan held up. " ..
+    text = "Plan your semester, live it on this campus, and see how the plan held up. " ..
       "Three practice days show you how, in about three minutes."
     buttons = { { "Show me", "guide:start", self.ctx.practice_start, "story" }, { "Skip", "guide:skip", self.ctx.practice_decline, "secondary" } }
   else return end
@@ -678,12 +735,64 @@ local function guide_card(self)
   if step then ui:point_at(step.target) end
 end
 
+local function scene_said(scene) return (scene.title or "") .. ". " .. scene.line end
+
+-- Over a scene: what is being done, the hours it takes, and a way past it.
+local function scene_card(self)
+  local ui, scene = self.ui, self.scene
+  ui:card(theme.W / 2, 74, 760, 104, theme.panel, true)
+  ui:text(theme.W / 2 - 360, 102, scene.title or "", { pivot = gui.PIVOT_W, font = "head" })
+  ui:text(theme.W / 2 - 360, 74, scene.line, { pivot = gui.PIVOT_W, color = theme.muted })
+  local function time(m) return clock.fmt(m <= 1440 and m or m - 1440) end
+  ui:text(theme.W / 2 + 360, 102, time(scene.from) .. " to " .. time(scene.to), { pivot = gui.PIVOT_E, color = theme.story })
+  ui:button(theme.W / 2 + 310, 70, 100, 30, "Skip", function() end_scene(self) end, { id = "scene:skip", style = "secondary", font = "small" })
+  ui:box(theme.W / 2, 40, 720, 8, vmath.vector4(0.80, 0.80, 0.77, 1))
+  self.scene_bar = ui:box(theme.W / 2 - 360, 40, 1, 8, theme.story)
+  gui.set_pivot(self.scene_bar, gui.PIVOT_W)
+end
+
+-- What is outstanding, always in sight on the campus: today's study, and what
+-- earlier days left undone. Choosing a line walks to where it is done.
+local TODO_W = 316
+local function todo_card(self)
+  local story = self.data.story
+  self.todo_low = nil
+  if self.screen or not story or story.phase ~= "locked" or story.decision then return end
+  local ui, todo = self.ui, story_sim.todo(story)
+  local shown = math.min(5, #todo.rows)
+  local x, top = 12 + TODO_W / 2, theme.H - theme.TOP_HEIGHT - 10
+  local tall = 58 + shown * 40
+  ui:card(x, top - tall / 2, TODO_W, tall, theme.panel, true)
+  local left, right = x - TODO_W / 2 + 14, x + TODO_W / 2 - 14
+  ui:text(left, top - 18, "To do", { pivot = gui.PIVOT_W, font = "body" })
+  local sum = #todo.rows == 0 and "all done" or (todo.today > 0 and clock.hm(todo.today) .. " today" or "nothing today")
+  ui:text(right, top - 18, sum, { pivot = gui.PIVOT_E, font = "small", color = theme.muted })
+  ui:text(left, top - 40, todo.carried > 0 and (clock.hm(todo.carried) .. " carried over") or "Nothing carried over", { pivot = gui.PIVOT_W, font = "small", color = todo.carried > 0 and theme.red or theme.green })
+  for i = 1, shown do
+    local r, y = todo.rows[i], top - 74 - (i - 1) * 40
+    local about = r.late and "late" or (r.due == story.day and "due today" or "due day " .. r.due)
+    local much = r.carried > 0 and (clock.hm(r.carried) .. (r.new and " new" or " carried")) or (r.today > 0 and clock.hm(r.today) .. " today" or (r.left > 0 and clock.hm(r.left) .. " to go" or "nearly done"))
+    ui:button(x, y, TODO_W - 16, 36, "", function() self.ctx.open_place(r.place) end, { id = "todo:" .. r.key, style = "secondary", name = r.title .. ", " .. about .. ", " .. much })
+    ui:text(left, y + 8, r.title, { pivot = gui.PIVOT_W, font = "small" })
+    ui:text(left, y - 8, about, { pivot = gui.PIVOT_W, font = "small", color = r.late and theme.red or theme.muted })
+    ui:text(right, y - 8, much, { pivot = gui.PIVOT_E, font = "small", color = r.carried > 0 and theme.red or theme.muted })
+  end
+  self.todo_low = top - tall
+end
+
 draw = function(self)
   local ui = self.ui
-  shared.camera.panel = self.screen ~= nil
+  shared.camera.panel = self.screen ~= nil and not self.scene
   shared.camera.visit = self.screen == "place"
   ui:clear()
-  if self.screen then panel(self) end
+  if self.scene then
+    top_bar(self)
+    scene_card(self)
+    if self.hud then gui.move_above(self.hud, nil) end
+    page_text.publish({ scene_said(self.scene) }, { { id = "scene:skip", label = "Skip", x = theme.W / 2 + 310, y = theme.H - 70 } }, "", scene_said(self.scene))
+    return
+  end
+  if self.screen then panel(self) else todo_card(self) end
   top_bar(self)
   nav_bar(self)
   guide_card(self)
@@ -746,7 +855,7 @@ end
 local SIDE_MARK = { left = "< %s", right = "%s >", up = "^ %s", down = "v %s" }
 
 local function update_labels(self)
-  if self.screen and self.wide then -- nothing of the campus is left to name
+  if self.screen and self.wide or shared.scene.place then -- nothing of the campus is left to name
     for _, label in ipairs(self.labels) do gui.set_enabled(label.node, false); label.shown = nil end
     return
   end
@@ -808,11 +917,12 @@ end
 
 local function update_prompt(self)
   local p = shared.player
-  local near = not self.screen and movement.nearest(self.doors, p.x, p.z, INTERACT_RADIUS) or nil
+  local near = not self.screen and not self.scene and movement.nearest(self.doors, p.x, p.z, INTERACT_RADIUS) or nil
   self.near = near and near.id or nil
   -- the student usually stands at a door, so the guide goes under the door's line
   local guide = not self.screen and not self.guide_top and self.guide or nil
   local door = near and ("Enter or F: go into " .. locations.get(near.id).name) or nil
+  if self.scene then guide = nil end
   local text = door and guide and (door .. "\n" .. guide) or door or guide
   local tall = door and guide and 64 or 40
   if text and text ~= self.prompt_text then
@@ -864,6 +974,20 @@ local function held_axis(self)
   return x, y
 end
 
+-- In a building once the player has gone in at its door, or while a scene plays.
+local function where_inside(self)
+  local place, kind = nil, "in"
+  if self.scene then place, kind = self.scene.place, self.scene.kind
+  elseif self.screen == "place" and rooms.has(self.args.id) then
+    local p = shared.player
+    local x, z = locations.door_point(locations.get(self.args.id))
+    if not shared.input.target and not p.moving and (p.x - x) ^ 2 + (p.z - z) ^ 2 < 9 then place = self.args.id end
+  end
+  local left = shared.scene.place and not place
+  shared.scene.place, shared.scene.kind = place, kind
+  if left then self.light_key = nil; post_daylight(self, light_minute_for(self)) end -- the sky is back
+end
+
 function update(self, dt)
   self.just_submitted = false
   local now = socket.gettime()
@@ -878,6 +1002,12 @@ function update(self, dt)
     self.party = self.party - dt
     if self.party <= 0 then self.party = nil; celebrate() end
   end
+  if self.scene then
+    self.scene.t = self.scene.t + math.min(dt, 0.1)
+    if self.scene_bar and not self.stale then gui.set_size(self.scene_bar, vmath.vector3(720 * math.min(1, self.scene.t / (self.scene.dur * 0.8)), 8, 0)) end
+    if self.scene.t >= self.scene.dur then end_scene(self) end
+  end
+  where_inside(self)
   if self.trans then
     local tr = self.trans
     tr.t = tr.t + dt
@@ -952,6 +1082,9 @@ local function handle_click(self, action)
     render(self)
     return
   end
+  -- the to-do card is solid, and indoors there is no ground to walk to
+  if self.todo_low and action.x < 12 + TODO_W and action.y > self.todo_low then return end
+  if shared.scene.place then return end
   local label = label_at(self, action.x, action.y)
   if label then
     self.ctx.open_place(label)
@@ -979,6 +1112,10 @@ function on_input(self, action_id, action)
       if spot and spot.drag then spot.drag(action.x, action.y) else ui:hover(action.x, action.y) end
     end
     return false
+  end
+  if self.scene then -- anything pressed moves on; the press is spent on that
+    if action.pressed then end_scene(self) end
+    return true
   end
   drawn(self) -- what is pressed must be what is there now
   if action_id == A.click and action.released and self.dragging then

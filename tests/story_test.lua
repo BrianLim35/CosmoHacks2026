@@ -181,6 +181,20 @@ suite:test("autoplan: places work before deadlines without clashes", function()
   check.truthy(timetable.total_of_kind(s.plan, "buffer") > 0, "contingency reserved")
 end)
 
+suite:test("the player is themself: a name is welcome, never required, and nobody is called Alex", function()
+  local p = profile.default()
+  check.equal(p.name, "")
+  p = assert(profile.validate(p))
+  check.equal(p.name, profile.NO_NAME)
+  check.equal(profile.called(p, "Your semester"), "Your semester")
+  p.name = "Sam"
+  check.equal(profile.called(p, "Your semester"), "Your semester, Sam")
+  local s = planning({ focus = "balance" }); lock(s, 1)
+  while s.phase == "locked" do assert(sim.end_day(s, true)) end
+  local said = table.concat(require("story.moments").highlights(s), " ") .. require("story.content").hope(s.profile)
+  check.falsy(said:find("Hopes to", 1, true)); check.falsy(said:find("Alex", 1, true))
+end)
+
 suite:test("profile effects: fixed commitments follow the student's circumstances", function()
   local light = planning({ load = "light", job = "none" })
   local heavy = planning({ load = "heavy", job = "weekday", care = "some", commute = "long" })
@@ -1316,7 +1330,7 @@ suite:test("hackathon kickoff: 10 minutes pass now and two hours of new work app
   local info = sim.decision_info(s)
   local kickoff
   for _, o in ipairs(info.options) do if o.id == "kickoff" then kickoff = o end end
-  check.equal(kickoff.consequence, "Takes 10 min now; adds 2 h of new work (Hackathon kickoff), due day 5.")
+  check.equal(kickoff.consequence, "Takes 10 min now; adds 2 h of new work (Hackathon kickoff), due day 5; leaves you about 3 h short.")
   check.falsy(kickoff.label:find("2 h", 1, true), "the label does not suggest two hours pass now")
   local res = assert(sim.decide(s, "kickoff"))
   check.equal(s.minute, t(20, 10))
@@ -1332,9 +1346,10 @@ suite:test("every event option's description matches its effects", function()
     for i, o in ipairs(sim.decision_info(s).options) do
       local spec = ev.options[i]
       local now = (spec.minutes or 0) > 0 and ("Takes " .. clock.hm(spec.minutes) .. " now") or "Takes no time now"
+      if ev.times and spec.overlay then now = "Day " .. s.day + spec.overlay.day_offset end
       check.equal(o.consequence:sub(1, #now), now, ev.id .. ":" .. o.id)
       if spec.task then check.contains(o.consequence, clock.hm(spec.task.minutes) .. " of new work", ev.id) end
-      if spec.overlay then check.contains(o.consequence, "adds a commitment", ev.id) end
+      if spec.overlay and not ev.times then check.contains(o.consequence, "adds a commitment", ev.id) end
       check.falsy(o.label:find("%(%d"), ev.id .. ": durations live in the description, not the label")
     end
   end
@@ -1499,8 +1514,147 @@ suite:test("no answer to a situation is always best, and none is always worst fo
     end
     local n = 0
     for _ in pairs(wins) do n = n + 1 end
-    check.truthy(n >= 2, ev.id .. " always has the same best answer")
+    -- where the answers are hours, the player's own timetable decides (below)
+    check.truthy(n >= 2 or ev.times, ev.id .. " always has the same best answer")
   end
+end)
+
+suite:test("the week ahead: hours to go and booked, at the rate the guesses came true, and what is left for it", function()
+  local s = planning({ load = "standard" })
+  local keys = {}
+  for _, item in ipairs(s.plan.items) do if item.kind == "task" then keys[#keys + 1] = item.key end end
+  check.equal(table.concat(keys, " "), "problem_set essay lab group")
+  sim.plan_set_estimate(s, "problem_set", 120); sim.plan_set_estimate(s, "essay", 300)
+  sim.plan_set_estimate(s, "lab", 240); sim.plan_set_estimate(s, "group", 180)
+  slot(s, "lab", 9, t(13), t(16)); slot(s, "group", 11, t(13), t(16)); slot(s, "buffer", 10, t(13), t(14)); slot(s, "free", 13, t(19), t(21))
+  s.need.problem_set, s.need.essay = 180, 420
+  lock(s, 7)
+  for _, key in ipairs({ "problem_set", "essay" }) do local task = sim.find_task(s, key); task.status, task.done, task.finished_day = "done", task.need, 3 end
+  local a = sim.ahead(s)
+  check.equal(#a.rows, 2)
+  check.equal(a.rows[1].key, "lab"); check.equal(a.rows[1].booked, 180)
+  check.equal(a.rows[1].left, math.ceil(240 * 600 / 420 / 15) * 15)
+  check.contains(a.lines[1], "1.4 times your guesses")
+  check.contains(a.lines[2], "1 h of contingency", "only what comes before the last deadline counts")
+  check.falsy(a.lines[2]:find("free time", 1, true))
+  -- never the hidden effort: another need gives the same words
+  sim.find_task(s, "lab").need = 900
+  check.equal(table.concat(sim.ahead(s).lines, "|"), table.concat(a.lines, "|"))
+  -- what is already late still counts, and a review carries it
+  assert(sim.end_day(s, true))
+  check.equal(#s.reviews[1].ahead.rows, 2)
+  while s.phase == "locked" do assert(sim.end_day(s, true)) end
+  check.equal(s.reviews[2].ahead, nil, "nothing lies ahead of the last week")
+end)
+
+suite:test("the warnings a plan was locked with are held against what happened", function()
+  local evaluate = require "story.evaluate"
+  local s = planning({ load = "standard" }); lock(s, 1)
+  check.truthy(#s.warned > 0)
+  while s.phase == "locked" do assert(sim.end_day(s, true)) end
+  check.contains(evaluate.warned_line(s.result), "work was late")
+  check.truthy(#evaluate.habits(s) >= 1)
+  check.equal(evaluate.warned_line({}), nil, "semesters from before it was kept")
+  check.contains(evaluate.warned_line({ warned = { n = 2, hit = 0, came = {} } }), "None came true")
+  local good = assert(sim.new(profile.default(), 77, { no_events = true }))
+  require("tests.strategies").fair(good)
+  assert(sim.confirm_plan(good)); require("tests.balance").run(good, "sensible")
+  check.falsy((evaluate.warned_line(good.result) or ""):find("late", 1, true))
+end)
+
+suite:test("a habit with contingency is named after two semesters", function()
+  local compare = require "story.compare"
+  local function m(r, u) return { guessed = 100, needed = 100, error = 20, reserved = r, used = u } end
+  check.contains(compare.pattern({ m(120, 120), m(180, 180) }), "all of your contingency")
+  check.contains(compare.pattern({ m(240, 0), m(180, 15) }), "stayed unused")
+  check.equal(compare.pattern({ m(240, 100), m(180, 15) }), nil)
+end)
+
+local function facing(s, id)
+  s.decision = { kind = "event", event = id, at = s.minute }
+  local out = {}
+  for i, o in ipairs(sim.decision_info(s).options) do out[o.id] = o; o.q = sim.judge(s, events.get(id), events.get(id).options[i]) end
+  return out
+end
+
+suite:test("a time to meet: promised hours are not on offer, and booked study makes an hour worth less", function()
+  local s = planning({ job = "weekday", commute = "campus", care = "none" })
+  assert(sim.plan_add_slot(s, "group", 9, t(9), t(10)))
+  assert(sim.plan_add_slot(s, "free", 10, t(12), t(13)))
+  lock(s, 8)
+  local o = facing(s, "meet_when")
+  check.contains(o.evening.disabled, "You have Cafe shift then")
+  check.falsy(o.morning.disabled)
+  check.contains(o.morning.consequence, "out of Group project slides (1 h)")
+  check.contains(o.noon.consequence, "out of free time (1 h)")
+  check.truthy(o.noon.q > o.morning.q)
+  check.equal(sim.decide(s, "evening"), nil, "refused")
+  assert(sim.decide(s, "noon"))
+  check.equal(s.overlays[1].day, 10); check.equal(s.overlays[1].helps.key, "group")
+end)
+
+suite:test("going to what you signed up for helps the work; not going does not", function()
+  for _, goes in ipairs({ true, false }) do
+    local s = planning({ job = "none" })
+    lock(s, 8)
+    local task = sim.find_task(s, "group"); task.need = 240
+    facing(s, "meet_when")
+    assert(sim.decide(s, "evening"))
+    s.decision, s.day_event, s.no_events = nil, nil, true
+    check.equal(task.need, 240, "saying yes changes nothing yet")
+    assert(sim.end_day(s, true))
+    if goes then
+      s.minute = t(17, 30)
+      local res = assert(sim.attend(s))
+      check.contains(res.outcome, "45 min less")
+      check.equal(task.need, 195); check.equal(task.helped, 45)
+    else
+      assert(sim.end_day(s, true))
+      check.equal(task.need, 240)
+      check.equal(s.exec.settled[9].missed_obligations >= 1, true)
+    end
+  end
+end)
+
+suite:test("a workshop names the work it helps with, and is only offered while it can", function()
+  local s = planning({ load = "standard", job = "none" })
+  lock(s, 2)
+  local ev = events.get("workshop")
+  check.truthy(ev.when(s.profile, s))
+  facing(s, "workshop")
+  check.contains(sim.decision_info(s).note, "essay draft")
+  assert(sim.decide(s, "second"))
+  check.equal(s.overlays[1].helps.key, "essay")
+  s.day = 5
+  check.equal(events.workshop_for(s).key, "lab", "a day before its deadline is too late for the essay")
+  sim.find_task(s, "lab").status = "done"
+  check.falsy(ev.when(s.profile, s))
+end)
+
+suite:test("an interview call is never set over another commitment, and asks for preparation", function()
+  local s = planning({ load = "standard", job = "none", focus = "career" })
+  lock(s, 4)
+  s.tasks[#s.tasks + 1] = { id = 99, key = "internship", title = "Internship application", need = 60, done = 60, due = 4, status = "done", finished_day = 4, estimate = 60, unplanned = true }
+  local ev = events.get("interview")
+  for _, slot in ipairs(s.baseline.slots) do if slot.day == 5 and slot.fixed then slot.start, slot.finish = t(13), t(14, 30) end end
+  check.falsy(ev.when(s.profile, s), "a lecture is on then")
+  for _, slot in ipairs(s.baseline.slots) do if slot.day == 5 and slot.fixed then slot.start, slot.finish = t(10), t(11, 30) end end
+  check.truthy(ev.when(s.profile, s))
+  facing(s, "interview")
+  assert(sim.decide(s, "accept"))
+  check.equal(sim.find_task(s, "prepare").due, 5)
+end)
+
+suite:test("answers say what the time is taken from and what stays to spare", function()
+  local s = planning({ job = "none" })
+  assert(sim.plan_add_slot(s, "essay", 3, t(18), t(19)))
+  assert(sim.plan_add_slot(s, "free", 3, t(19), t(21)))
+  lock(s, 3)
+  s.minute = t(18, 30)
+  local o = facing(s, "dinner")
+  check.contains(o.go.consequence, "out of Essay draft (30 min) and free time (1 h 30 min)")
+  check.contains(o.go.consequence, "leaves ")
+  check.falsy(o.decline.consequence:find("leaves ", 1, true), "nothing is taken")
 end)
 
 suite:test("a covered shift is gone from the day without counting as missed, also after a reload", function()

@@ -12,10 +12,10 @@ activities.register("story", function(place_id, ctx)
   local story = ctx.data.story
   if place_id == "board" then
     if not story then
-      return { { label = "Create a student", hint = "Start a fictional semester", style = "story",
+      return { { label = "Start my semester", hint = "Plan it, then live it", style = "story",
         run = function() ctx.open("story_setup") end } }
     elseif story.phase == "planning" then
-      return { { label = "Continue planning the semester", hint = story.profile.name, style = "story",
+      return { { label = "Continue planning the semester", hint = "Nothing is locked yet", style = "story",
         run = function() ctx.open_root("schedule") end } }
     elseif story.phase == "locked" then
       return { { label = "Continue the semester", hint = "Day " .. story.day .. ", " .. clock.fmt(story.minute), style = "story",
@@ -36,8 +36,13 @@ activities.register("story", function(place_id, ctx)
   local view = sim.view(story)
   local id = view.action and view.action.id
   if (id == "attend" or id == "work" or id == "recreation") and view.place == place_id then
-    actions[#actions + 1] = { label = "Start: " .. view.action.label, hint = "until " .. clock.fmt(view.action.until_minute),
+    actions[#actions + 1] = { label = (id == "attend" and "Attend: " or "Start: ") .. view.action.label, hint = "until " .. clock.fmt(view.action.until_minute),
       style = "story", run = function() ctx.story_start_action({}) end }
+  end
+  local wait = sim.waiting_for(story, place_id)
+  if wait then
+    actions[#actions + 1] = { label = "Attend: " .. wait.title, hint = "Wait for it: " .. clock.fmt(wait.start) .. "-" .. clock.fmt(wait.finish),
+      style = "story", run = function() ctx.story_attend_next(place_id, wait.title) end }
   end
   for _, t in ipairs(sim.open_tasks(story)) do
     if t.place == place_id then

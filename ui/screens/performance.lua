@@ -90,14 +90,36 @@ local function review_view(ui, ctx, story, args)
     y = y - layout.label(ui, y, "This review is not ready yet.", { color = theme.muted })
     return back_row(ui, ctx, args, "progress", y)
   end
-  y = y - layout.label(ui, y, "Feedback only. The timetable stays locked; use this in your next plan.",
-    { font = "small", color = theme.story }) - 8
-  for _, line in ipairs(review.lines) do y = y - layout.label(ui, y, line, { font = "small" }) - 4 end
-  y = y - 6
-  for _, line in ipairs(review.insights) do
-    -- a busy week has more to say than fits: the most important comes first
-    if y < layout.BOTTOM + 78 then break end
-    y = y - layout.label(ui, y, "- " .. line, { font = "small", color = theme.story }) - 4
+  y = y - layout.label(ui, y, "Feedback only. The timetable stays locked; how you spend each day does not.",
+    { font = "small", color = theme.story }) - 6
+  local ahead = type(review.ahead) == "table" and type(review.ahead.rows) == "table" and review.ahead or nil
+  for _, line in ipairs(review.lines) do y = y - layout.label(ui, y, line, { font = "small" }) - 3 end
+  y = y - 4
+  -- the week to come is worth more than a long list of the one that is over
+  local below = ahead and (54 + 22 * #ahead.rows + 38 * #ahead.lines) or 0
+  for i, line in ipairs(review.insights) do
+    if ahead and i > 3 or y < layout.BOTTOM + 78 + below and i > 1 then break end
+    y = y - layout.label(ui, y, "- " .. line, { font = "small", color = theme.story }) - 3
+  end
+  if ahead then
+    y = y - 6
+    ui:text(layout.LEFT, y - 10, "Ahead, by due day", { pivot = gui.PIVOT_W, color = theme.story })
+    ui:text(layout.RIGHT - 104, y - 10, "to go", { pivot = gui.PIVOT_E, font = "small", color = theme.muted })
+    ui:text(layout.RIGHT, y - 10, "booked", { pivot = gui.PIVOT_E, font = "small", color = theme.muted })
+    y = y - 24
+    for _, row in ipairs(ahead.rows) do
+      if y < layout.BOTTOM + 70 then break end
+      local color = row.booked < row.left and theme.red or theme.ink
+      ui:text(layout.LEFT, y - 9, (row.late and "Late" or row.due) .. " " .. row.title, { pivot = gui.PIVOT_W, font = "small", color = row.late and theme.red or nil })
+      ui:text(layout.RIGHT - 104, y - 9, clock.hm(row.left), { pivot = gui.PIVOT_E, font = "small", color = color })
+      ui:text(layout.RIGHT, y - 9, row.booked > 0 and clock.hm(row.booked) or "none", { pivot = gui.PIVOT_E, font = "small", color = color })
+      y = y - 20
+    end
+    y = y - 4
+    for _, line in ipairs(ahead.lines) do
+      if y < layout.BOTTOM + 70 then break end
+      y = y - layout.label(ui, y, line, { font = "small" }) - 3
+    end
   end
   if y > layout.BOTTOM + 140 then y = charts.days(ui, y - 4, 60, story) end
   back_row(ui, ctx, args, "progress", y)
@@ -149,6 +171,16 @@ local function hardest(r)
 end
 
 -- Overview, on the left: the score, what to work on, what went well.
+-- How far unfinished work piled up, and when.
+local function carried_line(story)
+  local most, on = 0, nil
+  for day = 1, story.days do
+    local d = story.exec.settled[day]
+    if d and (d.carried or 0) > most then most, on = d.carried, day end
+  end
+  if on then return "Unfinished work piled up to " .. clock.hm(most) .. " after day " .. on .. ".", most end
+end
+
 local function finding(ui, ctx, story)
   local r, y = story.result, layout.TOP
   local before = story.previous and story.previous.overall
@@ -171,6 +203,8 @@ local function finding(ui, ctx, story)
   -- keeping to a timetable that left the work undone is nothing to be praised for
   for _, m in ipairs(r.metrics) do if m.score and m.score >= 60 and (finished or m.id ~= "adherence") and (not best or m.score > best.score) then best = m end end
   if best then y = say(ui, y, "Strongest: " .. best.label:sub(1, 1):lower() .. best.label:sub(2) .. " (" .. best.score .. ").", "body", theme.green, 8) end
+  local over, most = carried_line(story)
+  if over and most >= 120 then y = say(ui, y, over, "small", theme.red) end
   if r.put_right then y = say(ui, y, "Better than last time: " .. table.concat(r.put_right, "; ") .. ".", "small", theme.green) end
   local since, how = compare.headline(story.previous and story.previous.measures, compare.measures(story))
   if since and not r.put_right then y = say(ui, y, since, "small", how == "better" and theme.green or theme.story) end
@@ -258,8 +292,10 @@ local function two_timetables(ui, ctx, story)
   y = y - layout.label(ui, y, "What happened", { color = theme.story }) - 5
   y = calendar.lived(ui, story, y, tall)
   y = calendar.legend(ui, y, true) - 2
-  say(ui, y, "A column is a day, from 07:00 down to midnight. Contingency used " ..
+  y = say(ui, y, "A column is a day, from 07:00 down to midnight. Contingency used " ..
     clock.hm(r.pools.buffer_used) .. " of " .. clock.hm(r.pools.buffer_planned) .. ".", "small", theme.muted)
+  local line = carried_line(story)
+  if line then say(ui, y, line, "small", theme.muted) end
 end
 
 local function guess_bars(ui, ctx, story)
@@ -323,6 +359,14 @@ local function lesson_list(ui, ctx, story)
     local shown
     y, shown = say(ui, y, "- " .. line, "body", nil, 8)
     if not shown then break end
+  end
+  local came = evaluate.warned_line(story.result)
+  if came then y = say(ui, y - 2, came, "small", theme.muted, 8) end
+  local habits = evaluate.habits(story)
+  if not ctx.practice() and fits(y - 34, habits[1], "body") then
+    y = y - 8
+    y = y - layout.label(ui, y, "To try in your own week", { font = "head", color = theme.story }) - 6
+    for _, line in ipairs(habits) do y = say(ui, y, "- " .. line, "body") end
   end
 end
 

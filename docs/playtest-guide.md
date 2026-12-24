@@ -14,7 +14,7 @@ Taking part is voluntary, and a player may stop at any time. Everything in the g
 
 Read this out, and nothing more:
 
-> This is a game about planning a semester for a made-up student. I am testing the game, not you. Please think out loud: tell me what you are looking at and what you expect to happen. I will not be able to help, because I want to see where the game is unclear. You can stop whenever you like.
+> This is a game about living through a semester that you plan yourself. You play as yourself; make up any detail you like. I am testing the game, not you. Please think out loud: tell me what you are looking at and what you expect to happen. I will not be able to help, because I want to see where the game is unclear. You can stop whenever you like.
 
 If they ask how something works, say "What would you try?" If they are stuck for a full minute, give the smallest hint you can and **write it down as a hint**. Do not say that the game is about estimating, or what contingency is for: that is what you are testing.
 
@@ -39,8 +39,12 @@ Write the minute, what they did, and their own words. Tick what happens without 
 | Starts a second semester without being asked | |
 | Books by hand (by clicking the picture, or with buttons), or presses Quick plan | |
 | Presses Follow again after it warns about a deadline, or works on it | |
-| Notices when something the student hopes for is open on campus | |
+| Notices when something they hope for is open on campus | |
 | Doubts a number, or finds two that disagree (which?) | |
+| Walks to a building and does something there, or always presses Start in the panel | |
+| Watches the scenes, or skips them (from which one on?) | |
+| Notices **carried over** on the To do card, and does something about it | |
+| Looks at the time budget before locking, and changes something because of it | |
 
 Also note every place where they sigh, misread, press the wrong thing, or press without reading.
 
@@ -55,6 +59,10 @@ Ask these before showing or explaining anything.
 3. What is contingency time for? When does it not help?
 4. Five students needed 5, 5 and a half, 6, 7 and 8 hours for an essay. Your last one took 8. What would you guess for the next one, and why? *(Listen for "about the middle, 6" or a reason that uses all five; "8, because it took 8" is the mistake the game tries to correct.)*
 5. What would you do differently in a second semester?
+6. When you planned, how much time did you think you had? Was that right?
+7. Was there a moment when you had taken on too much? How did you notice?
+8. When two deadlines competed, how did you choose?
+9. What did "carried over" mean? What did you do about it?
 
 **Was it any good?** From 1 (not at all) to 5 (very):
 
@@ -66,8 +74,9 @@ Ask these before showing or explaining anything.
 | I enjoyed it | |
 | I would play another semester | |
 
-6. What was the most confusing moment?
-7. What would you remove?
+10. Did it feel like living a semester, or like filling in a timetable?
+11. What was the most confusing moment?
+12. What would you remove?
 
 ## Comparing a first and second semester
 

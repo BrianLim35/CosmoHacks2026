@@ -9,11 +9,11 @@ local LINES = {
   "BUILDINGS  Walk to a door and press Enter or F, or click its sign.",
   "MENUS  Keys 1-5 or the bar below. Tab or arrows move focus, Enter selects (or presses the purple button), Esc goes back.",
   "PRACTICE  Esc on the campus, then Practice: three guided days that never touch your real semester.",
-  "THE GAME  A made-up student plans a whole semester (Schedule), locks the timetable, then lives it (Activities). " ..
+  "THE GAME  You plan your own semester (Schedule), lock the timetable, then live it (Activities). " ..
     "Time runs only when you press Start. Performance shows how it went.",
   "Estimates are your skill to practise: you are compared with what really happens. Contingency time absorbs overruns.",
   "Buildings offer small activities in free time: friends, feedback, a mock interview. They are never scored.",
-  "Everything is fiction and all numbers are illustrative. Your game is saved only in this browser.",
+  "You play as yourself; the coursework, people and surprises are invented, and all numbers are illustrative. Your game is saved only in this browser.",
 }
 
 function M.build(ui, ctx)
