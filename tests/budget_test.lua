@@ -28,7 +28,9 @@ suite:test("every waking minute belongs to exactly one part", function()
     check.equal(b.open + sum, b.awake)
     check.equal(b.awake, 14 * 17 * 60 + early)
     check.equal(b.fixed, b.class + b.travel + b.job + b.family + b.other)
-    check.equal(b.other, 0, "every commitment of the game has its place")
+    local own = 0 -- rehearsals and the show are a commitment of their own kind
+    for _, x in ipairs(s.plan.slots) do if x.item == "rehearsal" or x.item == "show" then own = own + x.finish - x.start end end
+    check.equal(b.other, own, "every commitment of the game has its place")
   end
 end)
 

@@ -20,11 +20,11 @@ M.PARTS = {
   { id = "active", label = "Exercise and friends" }, { id = "spare", label = "Contingency" }, { id = "free", label = "Free time" },
 }
 M.FIXED = { "class", "travel", "job", "family", "other" }
-local OF = { lecture = "class", shift = "job", pickup = "family", commute_in = "travel", commute_out = "travel", meeting = "class" }
+local OF = { lecture = "class", shift = "job", pickup = "family", commute_in = "travel", commute_out = "travel", meeting = "class", practical = "class" }
 local KIND = { task = "study", optional = "active", buffer = "spare", free = "free" }
 
 -- Which part of the budget a piece of the timetable belongs to.
-function M.part_of(item) return KIND[item.kind] or OF[item.key] or item.part or "other" end
+function M.part_of(item) return KIND[item.kind] or OF[item.key] or item.part or (item.key:find("^exam_hall") and "class") or "other" end
 
 -- Minutes per part, all of the fixed ones together, what is awake and what of
 -- that is not booked for anything.
