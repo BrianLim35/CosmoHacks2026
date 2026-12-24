@@ -8,6 +8,7 @@ local balance = require "tests.balance"
 local words = require "ui.story_text"
 
 local suite = check.suite("steps")
+sim.SHAPES = false -- every semester here has the group project
 
 local function fresh(seed, opts)
   opts = opts or {}
@@ -106,11 +107,11 @@ suite:test("the plan is checked against the waiting, by the player's own guesses
   local s = fresh()
   sim.plan_autoplan(s)
   local function says(part) for _, w in ipairs(sim.plan_warnings(s)) do if w:find(part, 1, true) then return true end end end
-  check.falsy(says("wait for the comments"), "quick plan leaves the night between")
+  check.falsy(says("have to wait for the comments"), "quick plan leaves the night between")
   check.falsy(says("before the team meets"))
   timetable.clear_flexible(s.plan)
   assert(sim.plan_add_slot(s, "essay", 4, 780, 1140))
-  check.truthy(says("wait for the comments"))
+  check.truthy(says("have to wait for the comments"))
   check.truthy(says("nothing booked before the team meets"))
 end)
 

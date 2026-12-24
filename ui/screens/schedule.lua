@@ -12,6 +12,7 @@ local tips = require "ui.tips"
 local calendar = require "ui.calendar"
 local grid = require "ui.grid"
 local steps = require "story.steps"
+local shapes = require "story.shapes"
 local examples = require "story.examples"
 
 local M = {}
@@ -110,8 +111,13 @@ local function quarter(m) return math.floor(m / 15 + 0.5) * 15 end
 local function guess_list(ui, ctx, story, args, tasks)
   local y = layout.TOP
   y = y - layout.label(ui, y, story.profile.name .. "'s work this semester", { color = theme.story }) - 6
+  local shape = shapes.get(story.shape)
+  if shape and shape.title then
+    y = y - layout.label(ui, y + 2, shape.title, { font = "head" }) - 2
+    y = y - layout.label(ui, y + 2, shapes.text(shape, story.profile), { font = "small", color = theme.muted }) - 4
+  end
   if story.news and (story.semester or 1) > 1 then
-    y = y - layout.label(ui, y + 2, "New this time: " .. table.concat(story.news, "; ") .. ".", { font = "small", color = theme.muted }) - 4
+    y = y - layout.label(ui, y + 2, (shape and shape.title and "Also: " or "New this time: ") .. table.concat(story.news, "; ") .. ".", { font = "small", color = theme.muted }) - 4
   end
   local tall = math.min(56, (y - layout.BOTTOM - 30) / #tasks)
   for _, item in ipairs(tasks) do
@@ -157,21 +163,21 @@ local function guess_detail(ui, ctx, story, args, item, onward)
   local room = y - layout.BOTTOM
   if times then
     y = y - layout.label(ui, y, "What it took five made-up students last year:", {}) - 24
-    y = others(ui, ctx, y, item, times, calendar.color(plan, item.key), math.max(22, math.min(38, (room - (item.steps and 250 or 210)) / 5)), args)
+    y = others(ui, ctx, y, item, times, calendar.color(plan, item.key), math.max(22, math.min(38, (room - (item.steps and 258 or 210)) / 5)), args)
   end
   y = y - 8
   local function change(by)
     if mine then ctx.story_plan_step(item.key, args.part, mine.estimate + by) else ctx.story_plan_estimate(item.key, item.estimate + by) end
   end
   if item.steps then
-    local entries = { { label = "Whole: " .. clock.hm(item.estimate), id = "part:0", style = mine and "secondary" or "selected", font = "small",
+    local entries = { { label = "Whole", hint = clock.hm(item.estimate), id = "part:0", style = mine and "secondary" or "selected", font = "small",
       run = function() args.part = nil; ctx.render() end } }
     for i, s in ipairs(item.steps) do
-      entries[#entries + 1] = { label = i .. " " .. s.title .. ": " .. clock.hm(s.estimate), id = "part:" .. i, style = args.part == i and "selected" or "secondary",
+      entries[#entries + 1] = { label = i .. " " .. s.title, hint = clock.hm(s.estimate), id = "part:" .. i, style = args.part == i and "selected" or "secondary",
         font = "small", run = function() args.part = i; ctx.render() end }
     end
-    layout.row(ui, y - 12, 30, entries, { gap = 6 })
-    y = y - 40
+    layout.row(ui, y - 16, 40, entries, { gap = 6 })
+    y = y - 48
   end
   layout.row(ui, y - 18, 36, {
     { label = "-1h", id = "estimate:-b", style = "secondary", weight = 0.6, run = function() change(-60) end },

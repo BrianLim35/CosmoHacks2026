@@ -316,8 +316,8 @@ function M.autoplan(plan, days, capacity)
     local first, last, wait = item.opens or 1, math.max(1, math.min(days, item.due - 1)), nil
     local before = 0
     for _, s in ipairs(item.steps or {}) do if s.wait then wait = s.wait; break end before = before + s.estimate end
-    if wait == "comments" then
-      parts[#parts + 1] = { item = item, minutes = before, first = first, last = math.max(first, last - 1) }
+    if wait and wait ~= "meeting" then
+      parts[#parts + 1] = { item = item, minutes = before, first = first, last = math.max(first, last - math.ceil((item.estimate - before) / 180)) }
       parts[#parts + 1] = { item = item, minutes = item.estimate - before, last = last, after = parts[#parts] }
     elseif wait and meeting then
       parts[#parts + 1] = { item = item, minutes = before, first = first, last = math.max(first, meeting.day - 1) }

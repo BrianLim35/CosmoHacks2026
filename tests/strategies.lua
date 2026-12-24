@@ -101,6 +101,24 @@ M.LIST = {
   { id = "exploit: fills the week", plan = with(guess(1.2), function(s) for h = 8, 21 do every(s, "buffer", 1, h * 60, h * 60 + 60) end end), behaviour = "follow" },
 }
 
+-- Every shape of semester with the same few ways to plan it.
+local function late(days) return function(s)
+  sim.plan_autoplan(s)
+  tasks(s, function(i) sim.plan_set_estimate(s, i.key, evaluate.middle(i)) end)
+  timetable.clear_flexible(s.plan)
+  tasks(s, function(i)
+    for day = math.max(i.opens or 1, i.due - days), i.due do for h = 7, 21 do
+      if timetable.scheduled(s.plan, i.key) + 60 <= i.estimate + 45 then sim.plan_add_slot(s, i.key, day, h * 60, h * 60 + 60) end
+    end end
+  end)
+end end
+for _, shape in ipairs({ "mixed", "exams", "project", "days", "play" }) do
+  for _, way in ipairs({ { "good plan", fair }, { "good, follows", fair, "follow" }, { "first hunch", balance.PLANS.quick }, { "hunch, follows", balance.PLANS.quick, "follow" },
+    { "starts late", late(2) }, { "late, follows", late(2), "follow" }, { "reads the signs", balance.PLANS.quick, "reader" } }) do
+    M.LIST[#M.LIST + 1] = { id = "shape " .. shape .. ": " .. way[1], plan = way[2], behaviour = way[3], semester = 2, shape = shape }
+  end
+end
+
 M.METRICS = { "estimation", "coverage", "adherence", "completion", "commitments", "contingency", "sustainability", "unexpected" }
 M.FIELDS = { "overall", "ontime", "missed", "missedc", "stress", "late", "rest", "unplanned", "planned", "used", "worked", "lost", "events",
   "choices", "idle", "hours" }
@@ -123,7 +141,7 @@ end
 
 function M.play(entry, seed)
   -- far-apart seeds: older versions gave neighbouring ones nearly the same start
-  local s = assert(sim.new(M.PEOPLE[seed % #M.PEOPLE + 1], seed * 48271 * 1009 % 2147483629, { semester = entry.semester }))
+  local s = assert(sim.new(M.PEOPLE[seed % #M.PEOPLE + 1], seed * 48271 * 1009 % 2147483629, { semester = entry.semester, shape = entry.shape }))
   entry.plan(s)
   assert(sim.confirm_plan(s))
   local eligible, chance = events.eligible, sim.EVENT_CHANCE

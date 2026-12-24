@@ -18,6 +18,7 @@ local events = require "story.events"
 local content = require "story.content"
 local moments = require "story.moments"
 local steps = require "story.steps"
+local shapes = require "story.shapes"
 local timetable = require "story.timetable"
 local evaluate = require "story.evaluate"
 local compare = require "story.compare"
@@ -26,6 +27,7 @@ local clock = require "story.clock"
 local M = {}
 
 M.VERSION = 3
+M.SHAPES = true -- later semesters have a shape (story/shapes.lua); off, they only vary
 M.STEPS = true -- big assignments in steps (story/steps.lua); off, a semester is exactly what it was before
 M.DAYS = 14
 M.CAPACITY = { light = 300, standard = 360, heavy = 420 } -- realistic study minutes a day (a planning hint)
@@ -107,7 +109,9 @@ function M.find_task(state, key_or_id)
   for _, t in ipairs(state.tasks) do
     if t.key == key_or_id or t.id == key_or_id then return t end
   end
-  return nil
+  -- stories speak of "the essay"; a semester without one names its stand-in
+  local shape = key_or_id == "essay" and shapes.get(state.shape)
+  return shape and shape.essay and M.find_task(state, shape.essay) or nil
 end
 
 local function add_task(state, t)
@@ -160,7 +164,16 @@ function M.new(profile, seed, opts)
   local items = {}
   local function pick(n) return math.floor(next_random(vary) * n) + 1 end
   local work, extra = practice and practice.coursework or content.COURSEWORK, nil
-  if vary then
+  -- drawn from its own sequence, like the steps
+  local shape
+  if vary and M.SHAPES then
+    local own = { rng = spread_seed(seed + 131) }
+    shape = opts.shape and shapes.get(opts.shape) or shapes.choose(function(n) return math.floor(next_random(own) * n) + 1 end, opts.previous and opts.previous.shape)
+    state.shape = shape.id
+    if not shape.coursework then shape = nil end
+  end
+  if shape then work = shape.coursework
+  elseif vary then
     extra = content.EXTRAS[pick(#content.EXTRAS)]
     local list = {}
     for i, t in ipairs(work) do list[i] = t end
@@ -169,7 +182,7 @@ function M.new(profile, seed, opts)
   end
   for _, base in ipairs(work) do
     local t = base
-    if vary and base ~= extra then
+    if vary and not shape and base ~= extra then
       t = {}
       for k, v in pairs(base) do t[k] = v end
       local options = content.VARIANTS[base.key] or {}
@@ -208,10 +221,23 @@ function M.new(profile, seed, opts)
       end
     end
   end
+  for _, f in ipairs(shape and shape.fixed or {}) do
+    if not f.loads or f.loads[clean.load] then items[#items + 1] = { key = f.key, title = f.title, kind = "fixed", place = f.place } end
+  end
   state.plan = timetable.new_draft(items)
   for _, f in ipairs(fixed) do
     for _, day in ipairs(practice and f.key == "lecture" and practice.lectures or f.days) do
       if day <= state.days then timetable.add_fixed(state.plan, f.key, day, f.start, f.finish, f.key) end
+    end
+  end
+  for _, f in ipairs(shape and shape.fixed or {}) do
+    for _, day in ipairs(timetable.find(state.plan, f.key) and f.days or {}) do
+      for _, start in ipairs(f.starts) do
+        if timetable.check(state.plan, day, start, start + f.minutes, state.days) then
+          timetable.add_fixed(state.plan, f.key, day, start, start + f.minutes, f.key)
+          break
+        end
+      end
     end
   end
   if timetable.find(state.plan, "meeting") then
@@ -1911,7 +1937,7 @@ function M.next_semester(old, seed)
   for id in pairs(old.seen) do happened[id] = true end
   return M.new(old.profile, seed or (old.seed + 1), { semester = (old.semester or 1) + 1, previous = { overall = old.result.overall,
     hope = moments.hope(old).reached or nil,
-    bias = old.result.bias, lessons = old.result.lessons, lesson_ids = old.result.lesson_ids, measures = compare.measures(old), estimates = estimates, events = happened } })
+    shape = old.shape, bias = old.result.bias, lessons = old.result.lessons, lesson_ids = old.result.lesson_ids, measures = compare.measures(old), estimates = estimates, events = happened } })
 end
 
 ---------------------------------------------------------------------------
@@ -1958,6 +1984,7 @@ function M.sanitize(raw, issues, data)
   end
   if not PHASES[raw.phase] then raw.phase = raw.baseline and "locked" or "planning" end
   raw.finished = raw.phase == "finished"
+  if not shapes.get(raw.shape) then raw.shape = nil end
   if type(raw.step_need) ~= "table" then raw.step_need = nil end
   for _, t in ipairs(raw.tasks) do if type(t) == "table" then t.steps = steps.clean(t.steps, { "need", "estimate" }) end end
   for _, item in ipairs((raw.plan or raw.baseline).items) do if type(item) == "table" then item.steps = steps.clean(item.steps, { "estimate", "share" }) end end

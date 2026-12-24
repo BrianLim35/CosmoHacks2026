@@ -16,10 +16,12 @@ local M = {}
 
 M.DEF = {
   essay = { { title = "Research", share = 0.35 }, { title = "Draft", share = 0.45 }, { title = "Revise", share = 0.20, wait = "comments" } },
+  project = { { title = "Plan", share = 0.15 }, { title = "First version", share = 0.45 }, { title = "Finish", share = 0.40, wait = "feedback" } },
   group = { { title = "Own part", share = 0.55 }, { title = "Put together", share = 0.45, wait = "meeting" } },
 }
 M.RULE = {
   comments = "Comments on the draft come back the morning after it is done. Only then can you revise.",
+  feedback = "Feedback on the first version comes the morning after it is done. Only then can you finish.",
   meeting = "It is put together after the team meets. Come without your own part, and that takes 45 min longer.",
 }
 M.UNPREPARED = 45
@@ -98,8 +100,8 @@ function M.waiting(state, task)
   local i = M.current(task)
   local s, before = task.steps[i], task.steps[i - 1]
   if not (s.wait and before and task.done >= finish_of(task, i - 1)) then return nil end
-  if s.wait == "comments" then
-    if (before.day or 0) >= state.day then return "the comments on your draft come tomorrow morning" end
+  if s.wait ~= "meeting" then
+    if (before.day or 0) >= state.day then return (s.wait == "comments" and "the comments on your draft come" or "feedback on the first version comes") .. " tomorrow morning" end
   elseif not task.met then
     local m = state.baseline and meeting(state.baseline)
     if m and (state.day < m.day or (state.day == m.day)) then
@@ -183,7 +185,7 @@ function M.warnings(plan, item)
     end
   end
   if lost > 0 then
-    out[1] = item.title .. ": the draft is done on day " .. day .. " by your guess, and " .. clock.hm(lost) .. " booked that day would wait for the comments."
+    out[1] = item.title .. ": the " .. (item.steps[#item.steps].wait == "comments" and "draft" or "first version") .. " is done on day " .. day .. " by your guess, and " .. clock.hm(lost) .. " booked that day would have to wait for the comments."
   end
   return out
 end
