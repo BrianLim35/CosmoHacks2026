@@ -1,6 +1,6 @@
 # Roadmap
 
-Updated 24 December 2026 after batch 4.9. Deadline: **18 January 2027, 4 PM CST / 19 January, 6 AM Singapore**. The earlier roadmap described the weekly-hours prototype in `main/`; it is in the git history.
+Updated 24 December 2026 after batch 4.12. Deadline: **18 January 2027, 4 PM CST / 19 January, 6 AM Singapore**. The earlier roadmap described the weekly-hours prototype in `main/`; it is in the git history.
 
 ## Where the game is
 
@@ -18,6 +18,10 @@ Everything below has been checked by automated tests and by scripts playing the 
 | Record the video from the [demo script](demo-script.md) | the entrant | Two to three minutes, division named at the start |
 | Devpost text, screenshots, AI disclosure | the entrant | Reviewed by both |
 | Merge testing into main | Brian | Release build made from main plays through once |
+
+## Being tried, not in the game
+
+Two prototypes wait for a decision by both entrants, on their own branches: `experiment/personal-aspirations` (a goal with dates and hours of its own that competes with coursework, never scored) and `experiment/quick-plan-assistance` (how much Quick plan should decide for the player).
 
 ## 2. Worth doing if the playtest leaves time
 
