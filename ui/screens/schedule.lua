@@ -105,7 +105,7 @@ local function quarter(m) return math.floor(m / 15 + 0.5) * 15 end
 
 local function guess_list(ui, ctx, story, args, tasks)
   local y = layout.TOP
-  y = y - layout.label(ui, y, story.profile.name .. "'s work this semester", { color = theme.story }) - 6
+  y = y - layout.label(ui, y, "Your work this semester", { color = theme.story }) - 6
   if story.news and (story.semester or 1) > 1 then
     y = y - layout.label(ui, y + 2, "New this time: " .. table.concat(story.news, "; ") .. ".", { font = "small", color = theme.muted }) - 4
   end
@@ -127,7 +127,7 @@ local function guess_list(ui, ctx, story, args, tasks)
   local hope = aspirations.preview(story)
   if hope and y - 74 > layout.BOTTOM - 20 then
     y = y - 10
-    y = y - layout.label(ui, y, "And what " .. story.profile.name .. " hopes for", { color = theme.story }) - 6
+    y = y - layout.label(ui, y, "And what you hope for", { color = theme.story }) - 6
     ui:button(layout.X, y - 21, layout.WIDTH, 42, aspirations.spec(story).short, function() args.sel = "hope"; ctx.render() end,
       { id = "est:hope", style = args.sel == "hope" and "selected" or "secondary", name = "Hope: " .. hope.title })
     y = y - 48
@@ -152,7 +152,7 @@ local function guess_list(ui, ctx, story, args, tasks)
     for _, r in ipairs(rows) do most = math.max(most, r.guessed, r.needed) end
     for _, r in ipairs(rows) do
       local from, room = layout.LEFT + 62, layout.WIDTH - 62 - 182
-      ui:text(layout.LEFT, y - 16, (r.name and r.name ~= story.profile.name and r.name:sub(1, 6) or "Sem.") .. " " .. r.semester, { pivot = gui.PIVOT_W, font = "small", color = theme.muted })
+      ui:text(layout.LEFT, y - 16, "Sem." .. " " .. r.semester, { pivot = gui.PIVOT_W, font = "small", color = theme.muted })
       ui:box(from + room * r.guessed / most / 2, y - 8, room * r.guessed / most, 9, theme.muted)
       ui:box(from + room * r.needed / most / 2, y - 23, room * r.needed / most, 9, theme.story)
       ui:text(layout.RIGHT, y - 8, clock.hm(quarter(r.guessed)) .. " guessed", { pivot = gui.PIVOT_E, font = "small", color = theme.muted })
@@ -167,7 +167,7 @@ end
 -- around. Nothing to guess here, and nothing that must be done.
 local function hope_detail(ui, ctx, story)
   local hope, y = aspirations.preview(story), layout.TOP
-  y = y - layout.label(ui, y, story.profile.name .. " hopes for " .. hope.title, { font = "head" }) - 8
+  y = y - layout.label(ui, y, "You hope for " .. hope.title, { font = "head" }) - 8
   if story.previous and story.previous.hoped then
     y = y - layout.label(ui, y, "Last semester: " .. story.previous.hoped .. ".", { color = theme.green }) - 8
   end
@@ -760,8 +760,8 @@ end
 function M.build(ui, ctx, args)
   local story = ctx.data.story
   if not story then
-    layout.label(ui, layout.TOP, "No semester yet. Create a student from Activities first.", { color = theme.muted })
-    layout.row(ui, layout.BOTTOM + 10, 40, { { label = "Create a student", id = "sch:new", style = "story", run = function() ctx.open("story_setup") end } })
+    layout.label(ui, layout.TOP, "No semester yet. Say a little about yourself first.", { color = theme.muted })
+    layout.row(ui, layout.BOTTOM + 10, 40, { { label = "Start my semester", id = "sch:new", style = "story", run = function() ctx.open("story_setup") end } })
     return
   end
   local guide = ctx.practice and ctx.practice() and true or false

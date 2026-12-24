@@ -331,7 +331,7 @@ local function memories(ui, ctx, story)
     return
   end
   y = y - 8
-  y = y - layout.label(ui, y, "What " .. story.profile.name .. " hoped for: " .. aspirations.spec(story).name, { font = "head", color = theme.story }) - 4
+  y = y - layout.label(ui, y, "What you hoped for: " .. aspirations.spec(story).name, { font = "head", color = theme.story }) - 4
   y = say(ui, y, r.title .. ".", "body", r.out == "top" and theme.green or nil)
   for _, line in ipairs(r.lines) do y = say(ui, y, line, "body") end
 end

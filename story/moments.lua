@@ -252,10 +252,10 @@ end
 function M.highlights(state)
   local out = {}
   local function add(text) if #out < 5 then out[#out + 1] = text end end
-  local name, hope = state.profile.name, M.hope(state)
+  local hope = M.hope(state)
   if hope.name then
     if hope.note and state.hope.out then add(hope.note .. ".") end
-  elseif hope.reached then add(name .. " hoped for " .. HOPE_NAME[hope.focus] .. ", and got there.") end
+  elseif hope.reached then add("You hoped for " .. HOPE_NAME[hope.focus] .. ", and got there.") end
   local on_time, total, biggest = 0, 0, nil
   for _, t in ipairs(state.tasks) do
     total = total + 1
@@ -267,15 +267,15 @@ function M.highlights(state)
   if total > 0 and on_time == total then add("Every piece of work finished on time (" .. total .. " of " .. total .. ").") end
   if biggest and biggest.done > biggest.estimate + 60 and compare.on_time(biggest) then
     add(biggest.title .. " took " .. clock.hm(biggest.done - biggest.estimate) .. " more than expected, and was still on time.")
-  elseif biggest and biggest.done >= 300 then add("Saw the " .. biggest.title:sub(1, 1):lower() .. biggest.title:sub(2) ..
+  elseif biggest and biggest.done >= 300 then add("You saw the " .. biggest.title:sub(1, 1):lower() .. biggest.title:sub(2) ..
     " through: " .. clock.hm(biggest.done) .. " of work.") end
-  if M.count(state, "society") >= 3 then add("Became a regular at board games.") end
-  if M.count(state, "match") >= 1 then add("Played five-a-side, loudly.") end
-  if M.thread(state, "career") >= 2 then add("Took " .. M.thread(state, "career") .. " steps towards a career.") end
-  if M.thread(state, "study") >= 2 then add("Asked for feedback and used it.") end
-  if M.thread(state, "friends") >= 4 then add("Made time for friends " .. M.thread(state, "friends") .. " times.") end
+  if M.count(state, "society") >= 3 then add("You became a regular at board games.") end
+  if M.count(state, "match") >= 1 then add("You played five-a-side, loudly.") end
+  if M.thread(state, "career") >= 2 then add("You took " .. M.thread(state, "career") .. " steps towards a career.") end
+  if M.thread(state, "study") >= 2 then add("You asked for feedback and used it.") end
+  if M.thread(state, "friends") >= 4 then add("You made time for friends " .. M.thread(state, "friends") .. " times.") end
   if state.stats.late_nights == 0 and total > 0 and on_time >= 1 then add("No late nights.") end
-  if state.stats.peak_stress <= 3.5 and total > 0 and on_time >= 1 then add("Stayed calm from start to finish.") end
+  if state.stats.peak_stress <= 3.5 and total > 0 and on_time >= 1 then add("You stayed calm from start to finish.") end
   return out
 end
 
