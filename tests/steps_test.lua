@@ -98,9 +98,41 @@ suite:test("coming to the meeting unprepared costs what was said, and is no gues
     local res = assert(sim.attend(s))
     check.contains(res.outcome, ready and "ready, so the pieces fit" or "not ready")
     check.equal(t.need, need + (ready and 0 or 45))
-    check.equal(t.need + (t.helped or 0), need)
+    check.equal(t.need - (t.unprepared or 0), need)
+    check.equal(t.helped, nil)
     check.equal(steps.waiting(s, t), nil)
   end
+end)
+
+suite:test("a missed meeting counts as soon as it is over, and a late minute is not attendance", function()
+  local s = locked(7)
+  local t, m = sim.find_task(s, "group"), steps.meeting(s.baseline)
+  t.done = steps.finish_of(t, 1); steps.reach(s, t)
+  s.day, s.minute = m.day, m.finish - 15
+  check.contains(assert(sim.attend(s)).outcome, "met without you")
+  check.equal(t.met, "absent")
+  s = locked(7)
+  t = sim.find_task(s, "group")
+  t.done = steps.finish_of(t, 1); steps.reach(s, t)
+  s.day, s.minute = m.day, m.finish
+  check.equal(steps.waiting(s, t), nil, "nothing to wait for any more")
+  t.need = t.need + 600 -- so that it is still open afterwards
+  assert(sim.work(s, "group"))
+  check.equal(t.unprepared, 45)
+  check.contains(steps.regret(t), "met without you")
+end)
+
+suite:test("broken steps in a save are left out", function()
+  local s = fresh(5)
+  s.step_need = { essay = { 60 }, group = "x" }
+  s = assert(sim.sanitize(s, {}, { story_archive = {} }))
+  sim.plan_autoplan(s)
+  assert(sim.confirm_plan(s))
+  balance.run(s, "follow")
+  s = locked(5)
+  sim.find_task(s, "essay").steps[1].day = "x"
+  s = assert(sim.sanitize(s, {}, { story_archive = {} }))
+  balance.run(s, "follow")
 end)
 
 suite:test("the plan is checked against the waiting, by the player's own guesses", function()

@@ -87,7 +87,7 @@ function M.compare(state)
       local t = find_task(state, item.key)
       if t then
         local status = t.status == "done" and "done" or (t.done > 0 and "unfinished" or "skipped")
-        local row = { key = item.key, title = item.title, estimate = item.estimate, need = t.need + (t.helped or 0), helped = t.helped, worked = t.done,
+        local row = { key = item.key, title = item.title, estimate = item.estimate, need = t.need + (t.helped or 0) - (t.unprepared or 0), helped = t.helped, worked = t.done,
           status = status, error = 0, steps = t.steps }
         row.error = math.abs(item.estimate - row.need)
         if status == "skipped" then
@@ -166,7 +166,7 @@ local function coverage(state)
       local least = math.max(item.estimate, item.typical and item.typical.lo or 0)
       local t = find_task(state, item.key)
       guessed = guessed + item.estimate
-      needed = needed + (t and t.need + (t.helped or 0) or least)
+      needed = needed + (t and t.need + (t.helped or 0) - (t.unprepared or 0) or least)
       want, got = want + least, got + math.min(booked, least)
       if booked < least then
         notes[#notes + 1] = item.title .. ": " .. hm(booked) .. " scheduled before day " .. item.due .. " of " ..
@@ -336,7 +336,7 @@ local function contingency(state)
   for _, item in ipairs(state.baseline.items) do
     if item.kind == "task" then
       local t = find_task(state, item.key)
-      if t then overrun = overrun + math.max(0, t.need - item.estimate); helped = helped + (t.helped or 0) end
+      if t then overrun = overrun + math.max(0, t.need - (t.unprepared or 0) - item.estimate); helped = helped + (t.helped or 0) end
     end
   end
   local t = totals(state)
@@ -676,7 +676,7 @@ function M.review(state, week)
     local estimate = item and item.estimate or t.estimate
     if t.due >= first and t.due <= last then due = true end
     if t.status == "done" and t.finished_day >= first and t.finished_day <= last then
-      lines[#lines + 1] = t.title .. ": " .. (t.unplanned and "expected " or "estimated ") .. hm(estimate) .. ", took " .. hm(t.need) .. ((t.helped or 0) > 0 and " with help" or "") ..
+      lines[#lines + 1] = t.title .. ": " .. (t.unplanned and "expected " or "estimated ") .. hm(estimate) .. ", took " .. hm(t.need) .. (t.unprepared and (", " .. hm(t.unprepared) .. " of it for coming to the meeting unprepared") or "") .. ((t.helped or 0) > 0 and " with help" or "") ..
         (t.need >= estimate + 60 and (", " .. hm(t.need - estimate) .. " over.") or ".")
       if t.need >= estimate + 60 then over[#over + 1] = t.title .. " took " .. hm(t.need - estimate) .. " longer than " .. (t.unplanned and "expected." or "you estimated.") end
     elseif t.status == "overdue" and t.due >= first and t.due <= last then

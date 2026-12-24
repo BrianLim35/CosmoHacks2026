@@ -47,9 +47,9 @@ local function history(ui, ctx, y)
   y = y - layout.label(ui, y, "Earlier semesters (kept):", { font = "small", color = theme.muted }) - 2
   for i = math.max(1, #list - 2), #list do
     local h = list[i]
-    local text = h.unfinished and ((h.name or "Student") .. ": not finished" .. (h.day and (", left on day " .. h.day) or
+    local text = h.unfinished and ("not finished" .. (h.day and (", left on day " .. h.day) or
       ", left while planning") .. ". No score.") or (tostring(h.overall) .. " / 100" .. (type(h.measures) == "table" and h.measures.error and (", estimates off by " .. h.measures.error .. "%") or "") .. ". " .. (h.lesson or ""))
-    y = y - layout.label(ui, y, "Semester " .. i .. ": " .. text, { font = "small", color = h.unfinished and theme.muted or nil }) - 2
+    y = y - layout.label(ui, y, (h.name and h.name .. ", semester " or "Semester ") .. (compare.semester_of(h) or i) .. ": " .. text, { font = "small", color = h.unfinished and theme.muted or nil }) - 2
   end
   return y
 end
@@ -349,7 +349,7 @@ local function since(ui, ctx, story)
   end
   y = y - layout.label(ui, y, "Your planning so far", { font = "head", color = theme.story }) - 6
   -- up to three semesters side by side, this one last
-  local all = compare.finished(ctx.data.story_history)
+  local all = compare.finished(ctx.data.story_history, story.profile.name, story.semester or 1)
   if #all == 0 then all[1] = { semester = (story.semester or 2) - 1, measures = before } end
   while #all > 2 do table.remove(all, 1) end
   all[#all + 1] = { measures = now }
