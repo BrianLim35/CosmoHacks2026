@@ -1,0 +1,39 @@
+-- Shows the inside of the building in shared.scene (campus/rooms.lua). A room is
+-- built the first time it is seen; by day and by night are two pictures.
+local rooms = require "campus.rooms"
+local shared = require "campus.shared"
+local mesh_buffer = require "campus.mesh_buffer"
+
+local LIGHT, NONE = vmath.vector4(1.02, 1.0, 0.96, 0), vmath.vector4(0.12, 0.16, 0.24, 1)
+local OUTSIDE = vmath.vector4(0.10, 0.13, 0.20, 1)
+local DUSK, DAWN = 1140, 390
+local BOX = { -8, -1, -6, 8, 6, 6 }
+
+function init(self)
+  self.made = {}
+  go.set_position(vmath.vector3(0, 0, rooms.Z))
+  go.set("#mesh", "tint", LIGHT)
+  go.set("#mesh", "haze", NONE)
+end
+
+function update(self)
+  local s = shared.scene
+  if not s.place then self.shown = nil; return end
+  if not self.shown then -- past the cut-away walls it is dark, not sky (world.script sets it back)
+    self.shown = true
+    msg.post("@render:", "clear_color", { color = OUTSIDE })
+  end
+  local night = shared.time.minute >= DUSK or shared.time.minute < DAWN
+  -- the light outside may change once during a scene, not flicker
+  local key = s.place .. (night and "_night" or "_day")
+  if key == self.key then return end
+  self.key = key
+  if not self.made[key] then
+    local b = rooms.build(s.place, night)
+    local target = mesh_buffer.create(b.count)
+    mesh_buffer.write_slot(target, b, 0, b.count, 0)
+    buffer.set_metadata(target.buffer, hash("AABB"), BOX, buffer.VALUE_TYPE_FLOAT32)
+    self.made[key] = resource.create_buffer("/rooms/" .. key .. ".bufferc", { buffer = target.buffer })
+  end
+  go.set("#mesh", "vertices", self.made[key])
+end

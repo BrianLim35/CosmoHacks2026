@@ -280,8 +280,11 @@ local function two_timetables(ui, ctx, story)
   y = y - layout.label(ui, y, "What happened", { color = theme.story }) - 5
   y = calendar.lived(ui, story, y, tall)
   y = calendar.legend(ui, y, true) - 2
-  say(ui, y, "A column is a day, from 07:00 down to midnight. Contingency used " ..
+  y = say(ui, y, "A column is a day, from 07:00 down to midnight. Contingency used " ..
     clock.hm(r.pools.buffer_used) .. " of " .. clock.hm(r.pools.buffer_planned) .. ".", "small", theme.muted)
+  local most, on = 0, nil
+  for day = 1, story.days do local d = story.exec.settled[day]; if d and (d.carried or 0) > most then most, on = d.carried, day end end
+  if on then say(ui, y, "Work carried over was highest after day " .. on .. ": " .. clock.hm(most) .. ".", "small", theme.muted) end
 end
 
 local function guess_bars(ui, ctx, story)
