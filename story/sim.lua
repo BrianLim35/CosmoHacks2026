@@ -1028,6 +1028,12 @@ local function consequences(state, o)
         break
       end
     end
+    for _, other in ipairs(state.overlays) do -- something else promised for that hour
+      if other.day == day and other.start < o.overlay.finish and other.finish > o.overlay.start then
+        parts[#parts] = parts[#parts] .. ", at the same time as your " .. other.title
+        break
+      end
+    end
   end
   if o.task then
     parts[#parts + 1] = "adds " .. clock.hm(o.task.minutes) .. " of new work (" .. o.task.title .. "), due day " ..
