@@ -7,6 +7,7 @@ local layout = require "ui.layout"
 local sim = require "story.sim"
 local clock = require "story.clock"
 local timetable = require "story.timetable"
+local compare = require "story.compare"
 local tips = require "ui.tips"
 local calendar = require "ui.calendar"
 local grid = require "ui.grid"
@@ -98,6 +99,8 @@ local function others(ui, ctx, y, item, times, color, step, args)
   return y - 24, top
 end
 
+local function quarter(m) return math.floor(m / 15 + 0.5) * 15 end
+
 local function guess_list(ui, ctx, story, args, tasks)
   local y = layout.TOP
   y = y - layout.label(ui, y, story.profile.name .. "'s work this semester", { color = theme.story }) - 6
@@ -115,6 +118,25 @@ local function guess_list(ui, ctx, story, args, tasks)
       { pivot = gui.PIVOT_W, font = "small", color = selected and theme.ink or theme.muted })
     ui:text(layout.RIGHT - 12, y - tall / 2, args.looked[item.key] and clock.hm(item.estimate) or "?", { pivot = gui.PIVOT_E })
     y = y - tall
+  end
+  -- the player's own record, which is the part that carries over to real work
+  local fits = math.min(3, math.floor((y - layout.BOTTOM - 34) / 35))
+  local rows, together = compare.notebook(ctx.data.story_history, fits)
+  if rows and fits > 0 and not ctx.practice() then
+    y = y - 10
+    y = y - layout.label(ui, y, "Your own guesses so far", { color = theme.story }) - 3
+    local most = 0
+    for _, r in ipairs(rows) do most = math.max(most, r.guessed, r.needed) end
+    for _, r in ipairs(rows) do
+      local from, room = layout.LEFT + 62, layout.WIDTH - 62 - 182
+      ui:text(layout.LEFT, y - 16, "Sem. " .. r.semester, { pivot = gui.PIVOT_W, font = "small", color = theme.muted })
+      ui:box(from + room * r.guessed / most / 2, y - 8, room * r.guessed / most, 9, theme.muted)
+      ui:box(from + room * r.needed / most / 2, y - 23, room * r.needed / most, 9, theme.story)
+      ui:text(layout.RIGHT, y - 8, clock.hm(quarter(r.guessed)) .. " guessed", { pivot = gui.PIVOT_E, font = "small", color = theme.muted })
+      ui:text(layout.RIGHT, y - 23, clock.hm(quarter(r.needed)) .. " needed", { pivot = gui.PIVOT_E, font = "small", color = theme.story })
+      y = y - 35
+    end
+    layout.label(ui, y, together, { font = "small" })
   end
 end
 
