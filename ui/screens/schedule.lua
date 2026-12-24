@@ -7,6 +7,7 @@ local layout = require "ui.layout"
 local sim = require "story.sim"
 local clock = require "story.clock"
 local timetable = require "story.timetable"
+local compare = require "story.compare"
 local tips = require "ui.tips"
 local calendar = require "ui.calendar"
 local grid = require "ui.grid"
@@ -98,13 +99,17 @@ local function others(ui, ctx, y, item, times, color, step, args)
   return y - 24, top
 end
 
+local function quarter(m) return math.floor(m / 15 + 0.5) * 15 end
+
 local function guess_list(ui, ctx, story, args, tasks)
   local y = layout.TOP
   y = y - layout.label(ui, y, story.profile.name .. "'s work this semester", { color = theme.story }) - 6
   if story.news and (story.semester or 1) > 1 then
     y = y - layout.label(ui, y + 2, "New this time: " .. table.concat(story.news, "; ") .. ".", { font = "small", color = theme.muted }) - 4
   end
-  local tall = math.min(56, (y - layout.BOTTOM - 30) / #tasks)
+  -- the hope and the notebook share the column with a returning player's work
+  local below = story.hope and (story.previous and 170 or 78) or 30
+  local tall = math.max(44, math.min(56, (y - layout.BOTTOM - below) / #tasks))
   for _, item in ipairs(tasks) do
     local selected = args.sel == item.key
     ui:button(layout.X, y - tall / 2, layout.WIDTH, tall - 6, "", function() args.sel = item.key; ctx.render() end,
@@ -122,6 +127,26 @@ local function guess_list(ui, ctx, story, args, tasks)
     y = y - layout.label(ui, y, "And what " .. story.profile.name .. " hopes for", { color = theme.story }) - 6
     ui:button(layout.X, y - 21, layout.WIDTH, 42, aspirations.spec(story).short, function() args.sel = "hope"; ctx.render() end,
       { id = "est:hope", style = args.sel == "hope" and "selected" or "secondary", name = "Hope: " .. hope.title })
+    y = y - 48
+  end
+  -- the player's own record, which is the part that carries over to real work
+  local fits = math.min(3, math.floor((y - layout.BOTTOM - 34) / 35))
+  local rows, together = compare.notebook(ctx.data.story_history, fits)
+  if rows and fits > 0 and not ctx.practice() then
+    y = y - 10
+    y = y - layout.label(ui, y, "Your own guesses so far", { color = theme.story }) - 3
+    local most = 0
+    for _, r in ipairs(rows) do most = math.max(most, r.guessed, r.needed) end
+    for _, r in ipairs(rows) do
+      local from, room = layout.LEFT + 62, layout.WIDTH - 62 - 182
+      ui:text(layout.LEFT, y - 16, "Sem. " .. r.semester, { pivot = gui.PIVOT_W, font = "small", color = theme.muted })
+      ui:box(from + room * r.guessed / most / 2, y - 8, room * r.guessed / most, 9, theme.muted)
+      ui:box(from + room * r.needed / most / 2, y - 23, room * r.needed / most, 9, theme.story)
+      ui:text(layout.RIGHT, y - 8, clock.hm(quarter(r.guessed)) .. " guessed", { pivot = gui.PIVOT_E, font = "small", color = theme.muted })
+      ui:text(layout.RIGHT, y - 23, clock.hm(quarter(r.needed)) .. " needed", { pivot = gui.PIVOT_E, font = "small", color = theme.story })
+      y = y - 35
+    end
+    layout.label(ui, y, together, { font = "small" })
   end
 end
 

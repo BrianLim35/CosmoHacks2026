@@ -2126,4 +2126,23 @@ suite:test("every campus moment can be carried out, whatever it asks for first",
   end
 end)
 
+suite:test("the notebook adds up the player's own guesses and leaves out what has none", function()
+  local compare = require "story.compare"
+  check.equal(compare.notebook({}), nil)
+  check.equal(compare.notebook({ { overall = 70 }, { unfinished = true }, { measures = { error = 20 } } }), nil)
+  local history = { { measures = { guessed = 600, needed = 900 } }, { unfinished = true }, { measures = { guessed = 1200, needed = 1260 } } }
+  local rows, together = compare.notebook(history, 3)
+  check.equal(#rows, 2)
+  check.equal(rows[2].semester, 3)
+  check.contains(together, "1.2 times")
+  check.equal(#compare.notebook(history, 1), 1)
+  local s = assert(sim.new(profile.default(), 9))
+  sim.plan_autoplan(s)
+  assert(sim.confirm_plan(s))
+  require("tests.balance").run(s, "sensible")
+  local kept = sim.remember({}, s)
+  local now = compare.notebook(kept)
+  check.truthy(now and now[1].guessed > 300 and now[1].needed > 300, "a finished semester is in it")
+end)
+
 return suite:run()

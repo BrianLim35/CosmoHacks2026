@@ -23,6 +23,10 @@ The first line makes a release build. The second checks it (relative paths, ever
 
 The package is about 4 MB, so neither set of limits matters. itch.io is recommended because the build stays out of the source repository, and the page can be tested privately first. Sources: [itch.io HTML5](https://itch.io/docs/creators/html5), [GitHub Pages limits](https://docs.github.com/en/pages/getting-started-with-github-pages/github-pages-limits), [Defold HTML5](https://defold.com/manuals/html5/).
 
+## Look for hidden errors first
+
+A release build keeps script errors to itself, so an empty browser console proves little. Before packaging, make a debug build (`VARIANT=debug bash scripts/build_html5.sh`), play a semester in it, including some campus activities, and read the console there: script errors start with `ERROR:SCRIPT`. The package itself is always made from the release build.
+
 ## Publish
 
 **itch.io**
