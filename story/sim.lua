@@ -1671,7 +1671,8 @@ local function settle_day(state)
       s.buffer_used = s.buffer_used + sum(slot.id, function(g) return g.pool == "buffer" and g.type == "work" end)
     elseif item.kind == "free" then
       s.free_used = s.free_used + sum(slot.id, function(g) return g.pool == "free" and g.type == "work" end)
-      s.free_kept = (s.free_kept or 0) + sum(slot.id, function(g) return g.type == "idle" or g.type == "rest" end)
+      -- an application is no rest, even in free time
+      s.free_kept = (s.free_kept or 0) + sum(slot.id, function(g) return g.type == "idle" or g.type == "rest" and not (moments.get(g.key) or {}).flex end)
     end
   end
   for _, o in ipairs(state.overlays) do
