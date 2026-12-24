@@ -102,7 +102,7 @@ function M.waiting(state, task)
     if (before.day or 0) >= state.day then return "the comments on your draft come tomorrow morning" end
   elseif not task.met then
     local m = state.baseline and meeting(state.baseline)
-    if m and (state.day < m.day or (state.day == m.day)) then
+    if m and (state.day < m.day or (state.day == m.day and state.minute < m.finish)) then
       return "the team meets on day " .. m.day .. " at " .. clock.fmt(m.start)
     end
   end
@@ -137,8 +137,21 @@ function M.clean(list, fields)
   for _, s in ipairs(list) do
     if type(s) ~= "table" or type(s.title) ~= "string" then return nil end
     for _, f in ipairs(fields) do if type(s[f]) ~= "number" then return nil end end
+    for _, f in ipairs({ "day", "minute", "took" }) do if type(s[f]) ~= "number" then s[f] = nil end end
   end
   return list
+end
+
+-- A meeting that went by without the student counts as soon as it is over.
+function M.settle(state, task)
+  local m = task and task.steps and not task.met and state.baseline and meeting(state.baseline)
+  if m and (state.day > m.day or (state.day == m.day and state.minute >= m.finish)) then return M.meet(state, task, false) end
+end
+
+-- What a meeting without the own part still costs, or nil.
+function M.regret(task)
+  if not task.unprepared or task.status == "done" then return nil end
+  return (task.met == "absent" and "the team met without you" or "your part was not ready for the meeting") .. ", so it takes " .. clock.hm(task.unprepared) .. " longer"
 end
 
 -- The team has met, or the hour has passed without the student.
@@ -148,7 +161,8 @@ function M.meet(state, task, there)
   task.met = there and (ready and "ready" or "unready") or "absent"
   if task.status == "done" then return "The slides were finished already. A short meeting." end
   if there and ready then return "Your part was ready, so the pieces fit. Now they can be put together." end
-  task.need, task.helped = task.need + M.UNPREPARED, (task.helped or 0) - M.UNPREPARED
+  -- kept apart from the work itself: it says nothing about the guess
+  task.need, task.unprepared = task.need + M.UNPREPARED, M.UNPREPARED
   return (there and "Your part was not ready, so the team could only talk about it." or "The team met without you.") ..
     " Putting it together will take " .. clock.hm(M.UNPREPARED) .. " longer."
 end

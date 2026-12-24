@@ -121,7 +121,8 @@ local function other_options(ui, ctx, story, view, y)
   end
   for _, t in ipairs(story.tasks) do
     local wait = steps.waiting(story, t)
-    if wait and y > layout.BOTTOM + 50 then y = y - layout.label(ui, y, t.title .. ": " .. wait .. ".", { font = "small", color = theme.muted }) - 2 end
+    wait = wait or steps.regret(t)
+    if wait and y > layout.BOTTOM + 74 then y = y - layout.label(ui, y, t.title .. ": " .. wait .. ".", { font = "small", color = theme.muted }) - 2 end
   end
   -- not offered while the timetable has something for the student to do
   local busy = (story.last and story.last.reason == "offer") or view.action.id == "attend" or view.action.id == "work" or view.action.id == "recreation"

@@ -691,6 +691,7 @@ function M.work(state, key)
   if not M.handed_out(state, task) then return nil, task.title .. " is handed out on day " .. task.opens .. "." end
   local wait = steps.waiting(state, task)
   if wait then return nil, task.title .. ": " .. wait .. "." end
+  steps.settle(state, task)
   local early = pre_event(state); if early then return early end
   local b = block_at(state, state.minute)
   if b and effective_kind(state, b) == "fixed" then
@@ -709,7 +710,7 @@ function M.attend(state)
   local res = run(state, { type = "fixed", key = b.key, finish = b.finish })
   state.exec.attended[b.id] = (state.exec.attended[b.id] or 0) + (state.minute - start)
   if b.story and res.reason == "scheduled_end" then res.outcome = b.story end
-  if b.key == "meeting" and res.reason == "scheduled_end" then res.outcome = steps.meet(state, M.find_task(state, "group"), true) end
+  if b.key == "meeting" and res.reason == "scheduled_end" then res.outcome = steps.meet(state, M.find_task(state, "group"), state.exec.attended[b.id] >= (b.finish - b.start) / 2) end
   return finish_run(state, res)
 end
 
@@ -1706,8 +1707,8 @@ function M.end_day(state, confirmed)
   if state.minute < clock.MIDNIGHT then pass_time(state, clock.MIDNIGHT - state.minute, "idle", nil) end
   settle_day(state)
   local met = steps.meeting(state.baseline)
-  if met and met.day == state.day then notes[#notes + 1] = (steps.meet(state, M.find_task(state, "group"), false) or ""):gsub("%.$", "") end
-  if notes[#notes] == "" then notes[#notes] = nil end
+  local missed = met and met.day == state.day and steps.meet(state, M.find_task(state, "group"), false)
+  if missed then notes[#notes + 1] = missed:gsub("%.$", "") end
   for _, t in ipairs(state.tasks) do
     if t.status == "open" and t.due == state.day then
       t.status = "overdue"
@@ -1904,7 +1905,8 @@ function M.next_semester(old, seed)
       local t = M.find_task(old, item.key)
       if t then estimates[item.key] = { estimate = item.estimate, need = t.need, done = t.done, finished = t.status == "done",
         title = item.title }
-      if t.helped then estimates[item.key].need = t.need + t.helped end end
+      if t.helped then estimates[item.key].need = t.need + t.helped end
+        if t.unprepared then estimates[item.key].need = estimates[item.key].need - t.unprepared end end
     end
   end
   local happened = {}
@@ -1959,6 +1961,11 @@ function M.sanitize(raw, issues, data)
   if not PHASES[raw.phase] then raw.phase = raw.baseline and "locked" or "planning" end
   raw.finished = raw.phase == "finished"
   if type(raw.step_need) ~= "table" then raw.step_need = nil end
+  for key, list in pairs(raw.step_need or {}) do
+    local good = type(list) == "table" and steps.DEF[key] and #list == #steps.DEF[key]
+    for _, v in ipairs(good and list or {}) do good = good and is_number(v) end
+    if not good then raw.step_need[key] = nil end
+  end
   for _, t in ipairs(raw.tasks) do if type(t) == "table" then t.steps = steps.clean(t.steps, { "need", "estimate" }) end end
   for _, item in ipairs((raw.plan or raw.baseline).items) do if type(item) == "table" then item.steps = steps.clean(item.steps, { "estimate", "share" }) end end
   raw.stress = clamp(raw.stress, 0, 10)
