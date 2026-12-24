@@ -1039,7 +1039,7 @@ local function consequences(state, o)
   end
   if o.progress then
     local t = current_task(state, state.decision and state.decision.resume)
-    if t then parts[#parts + 1] = "gets " .. clock.hm(o.progress) .. " of the " .. fill(state, "{" .. t.key .. "}") .. " done" end
+    if t then parts[#parts + 1] = "gets up to " .. clock.hm(o.progress) .. " of the " .. fill(state, "{" .. t.key .. "}") .. " done" end
   end
   if o.release then
     local slot = events.next_fixed(state, o.release)
@@ -1847,7 +1847,7 @@ local function shorten(history)
   for i = 1, #history - M.HISTORY_DETAIL do
     local h = history[i]
     if h.scores or h.lessons or h.measures or h.record then
-      history[i] = { overall = h.overall, lesson = h.lesson, seed = h.seed, name = h.name, unfinished = h.unfinished, phase = h.phase, day = h.day }
+      history[i] = { overall = h.overall, lesson = h.lesson, seed = h.seed, name = h.name, semester = h.semester, unfinished = h.unfinished, phase = h.phase, day = h.day }
     end
   end
 end
@@ -1857,7 +1857,7 @@ end
 -- keep the summary only).
 function M.remember(history, old)
   history[#history + 1] = { overall = old.result.overall, lesson = old.result.lessons[1], lessons = copy(old.result.lessons), measures = compare.measures(old),
-    seed = old.seed, name = old.profile.name, scores = copy(old.result.metrics), record = copy(old) }
+    seed = old.seed, name = old.profile.name, semester = old.semester or 1, scores = copy(old.result.metrics), record = copy(old) }
   shorten(history)
   return history
 end
