@@ -46,11 +46,13 @@ function M.signs(plan)
   return out
 end
 
-local function block(ui, g, day, start, finish, color, sign)
+-- All letters are drawn after all blocks (`later` collects them): the engine
+-- draws neighbours of one kind together, and in turns each would cost its own call.
+local function block(ui, g, day, start, finish, color, sign, later)
   local a, b = M.y(g, math.max(FROM, start)), M.y(g, math.min(TO, finish))
   if a - b < 1 then return end
   local node = ui:card(M.x(g, day), (a + b) / 2, g.w - 6, math.max(3, a - b - 1), color)
-  if sign and a - b >= 15 then ui:text(M.x(g, day), (a + b) / 2, sign, { font = "small", color = theme.on(color) }) end
+  if sign and a - b >= 15 then later[#later + 1] = { M.x(g, day), (a + b) / 2, sign, { font = "small", color = theme.on(color) } } end
   return node
 end
 
@@ -67,38 +69,43 @@ function M.draw(ui, g, plan, opts)
   opts = opts or {}
   local signs, due = M.signs(plan), {}
   for _, item in ipairs(plan.items) do if item.kind == "task" then due[item.due] = (due[item.due] or 0) + 1 end end
-  local wide = g.w > 40
+  local wide, later, outlines = g.w > 40, {}, {}
+  local function write(...) later[#later + 1] = { ... } end
   for day = 1, g.days do
     local x = M.x(g, day)
     ui:box(x, g.top - g.h / 2, g.w - 3, g.h, day == opts.day and CHOSEN or (clock.is_weekend(day) and WEEKEND or PAPER))
-    ui:text(x, g.top + 28, tostring(day), { font = wide and "body" or "small", color = day == opts.today and theme.story or theme.ink })
-    if wide then ui:text(x, g.top + 11, clock.weekday_name(day), { font = "small", color = theme.muted }) end
+    write(x, g.top + 28, tostring(day), { font = wide and "body" or "small", color = day == opts.today and theme.story or theme.ink })
+    if wide then write(x, g.top + 11, clock.weekday_name(day), { font = "small", color = theme.muted }) end
     if due[day] then -- the deadline: a flag on top of the day, and its foot
       ui:box(x, g.top - g.h - 3, g.w - 3, 5, theme.red)
-      if wide then ui:text(x, g.top - g.h - 15, "due", { font = "small", color = theme.red }) end
+      if wide then write(x, g.top - g.h - 15, "due", { font = "small", color = theme.red }) end
     end
     if day == opts.today then ui:box(x, g.top + 1, g.w - 3, 4, theme.story) end
   end
   for minute = FROM, TO, 180 do
     local y = M.y(g, minute)
     ui:box(g.left + g.w * g.days / 2, y, g.w * g.days, 1, LINE)
-    ui:text(g.left - 6, y, clock.fmt(minute == TO and 0 or minute):sub(1, 5), { pivot = gui.PIVOT_E, font = "small", color = theme.muted })
+    write(g.left - 6, y, clock.fmt(minute == TO and 0 or minute):sub(1, 5), { pivot = gui.PIVOT_E, font = "small", color = theme.muted })
   end
   for _, s in ipairs(plan.slots) do
     if s.day <= g.days then
       local color = calendar.color(plan, s.item)
+      local covered -- no letter shows through what was added on top
+      for _, o in ipairs(opts.added or {}) do covered = covered or (o.day == s.day and o.start < (s.start + s.finish) / 2 and (s.start + s.finish) / 2 < o.finish) end
       if opts.dim and s.id == opts.dim then color = vmath.vector4(color.x, color.y, color.z, 0.35) end
-      block(ui, g, s.day, s.start, s.finish, color, signs[s.item])
-      if s.id == opts.selected then outline(ui, g, s.day, s.start, s.finish, theme.ink) end
+      block(ui, g, s.day, s.start, s.finish, color, not covered and signs[s.item], later)
+      if s.id == opts.selected then outlines[#outlines + 1] = { s.day, s.start, s.finish, theme.ink } end
     end
   end
   -- promised after the plan was locked: on top of it, and marked as added
   for _, o in ipairs(opts.added or {}) do
     if o.day <= g.days then
-      block(ui, g, o.day, o.start, o.finish, calendar.ADDED, "+")
-      outline(ui, g, o.day, o.start, o.finish, theme.amber)
+      block(ui, g, o.day, o.start, o.finish, calendar.ADDED, "+", later)
+      outlines[#outlines + 1] = { o.day, o.start, o.finish, theme.amber }
     end
   end
+  for _, l in ipairs(outlines) do outline(ui, g, l[1], l[2], l[3], l[4]) end
+  for _, t in ipairs(later) do ui:text(t[1], t[2], t[3], t[4]) end
   if opts.ghost then outline(ui, g, opts.ghost.day, opts.ghost.start, opts.ghost.finish, theme.story) end
   if opts.over then opts.over(ui) end
 end
