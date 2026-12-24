@@ -1269,7 +1269,7 @@ function M.decision_info(state)
     if not open then short.disabled = nil end
     return { kind = "event", title = ev.title, text = fill(state, ev.text), unavoidable = ev.kind == "unavoidable", options = options, room = room_line(state), hope = ev.hope,
       note = aided and ("Going takes " .. clock.hm(60) .. " and saves about " .. clock.hm(helps.minutes) .. " of the " .. fill(state, "{" .. aided.key .. "}") .. ". You can say no.") or ev.kind == "unavoidable" and "This is a disruption, not an invitation. Decide how to respond." or
-        (ev.hope and "This is about what " .. state.profile.name .. " hopes for. It is not part of the score." or "A request, not a duty. You can say no.") }
+        (ev.hope and "This is about what you hope for. It is not part of the score." or "A request, not a duty. You can say no.") }
   end
   if d.kind == "resume" then
     local task = M.find_task(state, d.key)

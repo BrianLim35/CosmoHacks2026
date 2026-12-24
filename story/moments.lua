@@ -252,15 +252,10 @@ end
 function M.highlights(state)
   local out = {}
   local function add(text) if #out < 5 then out[#out + 1] = text end end
-<<<<<<< HEAD
-  local name, hope = state.profile.name, M.hope(state)
+  local hope = M.hope(state)
   if hope.name then
     if hope.note and state.hope.out then add(hope.note .. ".") end
-  elseif hope.reached then add(name .. " hoped for " .. HOPE_NAME[hope.focus] .. ", and got there.") end
-=======
-  local hope = M.hope(state)
-  if hope.reached then add("You hoped for " .. HOPE_NAME[hope.focus] .. ", and got there.") end
->>>>>>> experiment/semester-shapes
+  elseif hope.reached then add("You hoped for " .. HOPE_NAME[hope.focus] .. ", and got there.") end
   local on_time, total, biggest = 0, 0, nil
   for _, t in ipairs(state.tasks) do
     total = total + 1

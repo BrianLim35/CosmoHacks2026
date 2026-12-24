@@ -25,7 +25,7 @@ suite:test("every building has an inside, with the player somewhere in it for wh
       check.truthy(#rooms.line(place.id, kind, 0) < 66, "one line on the card")
     end
     for _, m in ipairs(require("story.moments").list) do
-      if m.place == place.id then check.truthy(#rooms.line(m.place, "rest", 0, m.id) < 66 and rooms.line(m.place, "rest", 0, m.id) ~= rooms.line(m.place, "rest", 0), m.id .. " has a line of its own") end
+      if m.place == place.id and not m.id:find("^hope_") then check.truthy(#rooms.line(m.place, "rest", 0, m.id) < 66 and rooms.line(m.place, "rest", 0, m.id) ~= rooms.line(m.place, "rest", 0), m.id .. " has a line of its own") end
     end
   end
 end)

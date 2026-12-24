@@ -143,7 +143,7 @@ local function guess_list(ui, ctx, story, args, tasks)
   local hope = aspirations.preview(story)
   if hope and y - 74 > layout.BOTTOM - 20 then
     y = y - 10
-    y = y - layout.label(ui, y, "And what " .. story.profile.name .. " hopes for", { color = theme.story }) - 6
+    y = y - layout.label(ui, y, "And what you hope for", { color = theme.story }) - 6
     ui:button(layout.X, y - 21, layout.WIDTH, 42, aspirations.spec(story).short, function() args.sel = "hope"; ctx.render() end,
       { id = "est:hope", style = args.sel == "hope" and "selected" or "secondary", name = "Hope: " .. hope.title })
     y = y - 48
@@ -183,7 +183,7 @@ end
 -- around. Nothing to guess here, and nothing that must be done.
 local function hope_detail(ui, ctx, story)
   local hope, y = aspirations.preview(story), layout.TOP
-  y = y - layout.label(ui, y, story.profile.name .. " hopes for " .. hope.title, { font = "head" }) - 8
+  y = y - layout.label(ui, y, "You hope for " .. hope.title, { font = "head" }) - 8
   if story.previous and story.previous.hoped then
     y = y - layout.label(ui, y, "Last semester: " .. story.previous.hoped .. ".", { color = theme.green }) - 8
   end
