@@ -278,6 +278,16 @@ local function guess_bars(ui, ctx, story)
     local h = math.min(26, step - 28)
     ui:card(layout.LEFT + at(row.need) / 2, y - 20 - h / 2, math.max(2, at(row.need)), h, color)
     ui:box(layout.LEFT + math.max(2, at(row.estimate) - 2), y - 20 - h / 2, 4, h + 8, theme.ink)
+    -- which step went over, inside the bar
+    local from = 0
+    for i, s in ipairs(row.steps or {}) do
+      if i > 1 then ui:box(layout.LEFT + at(from), y - 20 - h / 2, 2, h, theme.panel) end
+      local over = s.took and s.took - s.estimate or 0
+      local words = s.title .. (math.abs(over) >= 15 and ((over > 0 and " +" or " -") .. clock.hm(math.abs(over))) or "")
+      local wide = at(s.took or s.need)
+      if h >= 16 and #words * theme.char_width.small < wide - 6 then ui:text(layout.LEFT + at(from) + wide / 2, y - 20 - h / 2, words, { font = "small", color = theme.on(color) }) end
+      from = from + (s.took or s.need)
+    end
     y = y - step
   end
   local helped = 0

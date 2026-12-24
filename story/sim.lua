@@ -17,6 +17,7 @@ local profile_mod = require "story.profile"
 local events = require "story.events"
 local content = require "story.content"
 local moments = require "story.moments"
+local steps = require "story.steps"
 local timetable = require "story.timetable"
 local evaluate = require "story.evaluate"
 local compare = require "story.compare"
@@ -25,6 +26,7 @@ local clock = require "story.clock"
 local M = {}
 
 M.VERSION = 3
+M.STEPS = true -- big assignments in steps (story/steps.lua); off, a semester is exactly what it was before
 M.DAYS = 14
 M.CAPACITY = { light = 300, standard = 360, heavy = 420 } -- realistic study minutes a day (a planning hint)
 M.EVENT_CHANCE = 0.45
@@ -115,7 +117,7 @@ local function add_task(state, t)
   while M.find_task(state, key) do n = n + 1; key = t.key .. "_" .. n end
   local task = { id = state.next_task_id, key = key, title = t.title, place = t.place, need = t.need, done = 0,
     opens = t.opens, due = t.due, base_due = t.due, status = "open", estimate = t.estimate, important = t.important,
-    unplanned = t.unplanned }
+    unplanned = t.unplanned, steps = t.steps }
   state.next_task_id = state.next_task_id + 1
   state.tasks[#state.tasks + 1] = task
   return task
@@ -194,10 +196,33 @@ function M.new(profile, seed, opts)
   if extra then table.insert(news, 1, "a " .. extra.title:lower() .. ", due day " .. extra.due) end
   state.news = #news > 0 and news or nil
   for _, f in ipairs(fixed) do items[#items + 1] = { key = f.key, title = f.title, kind = "fixed", place = f.place } end
+  if M.STEPS and not practice then
+    -- steps draw from their own sequence: the hidden effort of a seed stays what it was
+    local own = { rng = spread_seed(seed + 77) }
+    for _, item in ipairs(items) do
+      if item.kind == "task" and steps.DEF[item.key] then
+        item.steps = steps.for_item(item.key, item.estimate)
+        state.step_need = state.step_need or {}
+        state.step_need[item.key] = steps.needs(item.key, state.need[item.key], function() return opts.exact_need and 0.5 or next_random(own) end)
+        if item.key == "group" then items[#items + 1] = { key = "meeting", title = "Team meeting", kind = "fixed", place = "student" } end
+      end
+    end
+  end
   state.plan = timetable.new_draft(items)
   for _, f in ipairs(fixed) do
     for _, day in ipairs(practice and f.key == "lecture" and practice.lectures or f.days) do
       if day <= state.days then timetable.add_fixed(state.plan, f.key, day, f.start, f.finish, f.key) end
+    end
+  end
+  if timetable.find(state.plan, "meeting") then
+    -- between the days the project is handed out and due, when nothing else is on
+    local item = timetable.find(state.plan, "group")
+    for _, day in ipairs({ item.opens + 3, item.opens + 2 }) do
+      for _, start in ipairs({ 840, 960, 780, 1020, 720, 540, 1110 }) do
+        if day <= item.due - 2 and not steps.meeting(state.plan) and timetable.check(state.plan, day, start, start + steps.MEETING, state.days) then
+          timetable.add_fixed(state.plan, "meeting", day, start, start + steps.MEETING, "meeting")
+        end
+      end
     end
   end
   return state
@@ -213,6 +238,10 @@ function M.plan_capacity(state) return M.CAPACITY[state.profile.load] end
 function M.plan_set_estimate(state, key, minutes)
   local ok, reason = planning_only(state); if not ok then return nil, reason end
   return timetable.set_estimate(state.plan, key, minutes)
+end
+function M.plan_set_step(state, key, i, minutes)
+  local ok, reason = planning_only(state); if not ok then return nil, reason end
+  return timetable.set_step(state.plan, key, i, minutes)
 end
 function M.plan_add_slot(state, key, day, start, finish)
   local ok, reason = planning_only(state); if not ok then return nil, reason end
@@ -276,7 +305,7 @@ local function effective_kind(state, b)
   if not b then return "gap" end
   if b.kind == "task" then
     local t = M.find_task(state, b.key)
-    if not t or t.status == "done" then return "open" end
+    if not t or t.status == "done" or steps.waiting(state, t) then return "open" end
   end
   return b.kind
 end
@@ -531,6 +560,7 @@ local function run(state, act)
     if task then
       pace = M.pace(state)
       e = math.min(e, t + clock_for(task, task.need - task.done, pace))
+      if task.steps then e = math.min(e, t + clock_for(task, steps.finish_of(task, steps.current(task)) - task.done, pace)) end
       local estimate = original_estimate(state, task.key) or task.estimate
       if not task.past_estimate and task.done < estimate then e = math.min(e, t + clock_for(task, estimate - task.done, pace)) end
       local today = worked_today(state)
@@ -554,6 +584,9 @@ local function run(state, act)
     end
     if e > clock.WIND_DOWN and act.type ~= "fixed" then state.late_today = true end
     -- boundaries at e
+    local step = task and steps.reach(state, task)
+    if step then res.steps = res.steps or {}; res.steps[#res.steps + 1] = step end
+    if step and task.done < task.need and steps.waiting(state, task) then res.reason = "step"; break end
     if task and task.done >= task.need then complete_task(state, task); res.reason = "complete"; break end
     if act.type == "fixed" then
       if e >= act.finish then res.reason = "scheduled_end"; break end
@@ -607,7 +640,7 @@ end
 
 local function finish_run(state, res)
   state.last = { reason = res.reason, from = res.from, to = res.to, day = res.day, key = res.key, type = res.type,
-    active = res.active, tired = res.tired, block = res.block, outcome = res.outcome }
+    active = res.active, tired = res.tired, block = res.block, outcome = res.outcome, steps = res.steps }
   -- A situation that fell due at the same moment (or during a fixed activity)
   -- arrives now. The stop reason keeps its priority; the decision is pending.
   if not state.decision and res.reason ~= "midnight" and event_due(state) then
@@ -644,7 +677,7 @@ function M.open_tasks(state)
   local out = {}
   if state.phase == "planning" then return out end
   for _, t in ipairs(state.tasks) do
-    if t.status ~= "done" and M.handed_out(state, t) then out[#out + 1] = t end
+    if t.status ~= "done" and M.handed_out(state, t) and not steps.waiting(state, t) then out[#out + 1] = t end
   end
   table.sort(out, function(a, b) if a.due ~= b.due then return a.due < b.due end return a.id < b.id end)
   return out
@@ -656,6 +689,8 @@ function M.work(state, key)
   local task = M.find_task(state, key)
   if not task or task.status == "done" then return nil, "Nothing to work on." end
   if not M.handed_out(state, task) then return nil, task.title .. " is handed out on day " .. task.opens .. "." end
+  local wait = steps.waiting(state, task)
+  if wait then return nil, task.title .. ": " .. wait .. "." end
   local early = pre_event(state); if early then return early end
   local b = block_at(state, state.minute)
   if b and effective_kind(state, b) == "fixed" then
@@ -674,6 +709,7 @@ function M.attend(state)
   local res = run(state, { type = "fixed", key = b.key, finish = b.finish })
   state.exec.attended[b.id] = (state.exec.attended[b.id] or 0) + (state.minute - start)
   if b.story and res.reason == "scheduled_end" then res.outcome = b.story end
+  if b.key == "meeting" and res.reason == "scheduled_end" then res.outcome = steps.meet(state, M.find_task(state, "group"), true) end
   return finish_run(state, res)
 end
 
@@ -754,7 +790,7 @@ function M.work_until(state, key)
   trial.tasks, trial.exec, trial.log = copy(state.tasks), copy(state.exec), {}
   trial.day_event, trial.decision = nil, nil
   local mine = M.find_task(trial, key)
-  mine.need = 1e6
+  mine.need, mine.steps = 1e6, nil
   local grants = {}
   for _ = 1, 3 do
     local res = run(trial, { type = "work", key = key, grants = grants })
@@ -1171,7 +1207,7 @@ local function apply_effects(state, option, resume)
   end
   if option.progress then
     local t = current_task(state, resume)
-    if t then t.done = math.max(t.done, math.min(t.need - clock.STEP, t.done + option.progress)) end
+    if t then t.done = math.max(t.done, math.min(t.need - clock.STEP, steps.limit(t), t.done + option.progress)); steps.reach(state, t) end
   end
   if option.release then
     local slot = events.next_fixed(state, option.release)
@@ -1320,7 +1356,7 @@ function M.ahead_today(state)
       if not (state.exec.released or {})[s.id] and (state.exec.attended[s.id] or 0) < (s.finish - s.start) / 2 then add(item.title, s.start, s.finish, "fixed", s.id) end
     elseif item.kind == "task" then
       local t = M.find_task(state, s.item)
-      if t and t.status ~= "done" then add(item.title, s.start, s.finish, "task", s.id) end
+      if t and t.status ~= "done" and not steps.waiting(state, t) then add(item.title, s.start, s.finish, "task", s.id) end
     end
   end
   for _, o in ipairs(state.overlays) do
@@ -1362,7 +1398,10 @@ function M.view(state)
     if nxt >= clock.MIDNIGHT then v.action = { id = "sleep", label = "Finish the day" }
     else v.action = { id = "skip", label = "Skip to " .. clock.fmt(nxt), until_minute = nxt } end
     v.objective = kind == "free" and "Free time" or (kind == "buffer" and "Contingency time" or "Nothing scheduled")
-    if nb and nxt < clock.MIDNIGHT then v.up_next = nb.title .. (effective_kind(state, nb) == "open" and " (finished: free time)" or "") end
+    local held = b and b.kind == "task" and M.find_task(state, b.key)
+    local wait = held and steps.waiting(state, held)
+    if wait then v.objective = "Waiting (" .. held.title .. "): " .. wait end
+    if nb and nxt < clock.MIDNIGHT then v.up_next = nb.title .. (effective_kind(state, nb) == "open" and (M.find_task(state, nb.key).status == "done" and " (finished: free time)" or " (has to wait)") or "") end
   end
   v.expected_finish = v.action.until_minute
   return v
@@ -1414,7 +1453,7 @@ end
 -- press instead of two a day. It still stops for every surprise and review.
 function M.follow(state, nights)
   local ok, reason = guard(state); if not ok then return nil, reason end
-  local from, first_day, steps, finished, res, where = state.minute, state.day, {}, {}, nil, nil
+  local from, first_day, did, finished, res, where, news = state.minute, state.day, {}, {}, nil, nil, {}
   nights = nights and M.all_work_done(state)
   for i = 1, nights and 400 or 64 do
     if state.decision or state.phase ~= "locked" then break end
@@ -1465,13 +1504,14 @@ function M.follow(state, nights)
       if i == 1 then return nil, err end
       break
     end
-    if act.id ~= "skip" then steps[#steps + 1] = v.objective or act.label; where = v.place or where end
+    if act.id ~= "skip" then did[#did + 1] = v.objective or act.label; where = v.place or where end
+    for _, s in ipairs(res.steps or {}) do news[#news + 1] = { key = res.key, step = s } end
     if res.reason == "complete" and res.key then finished[#finished + 1] = res.key end
     if state.day ~= v.day then break end
     end
   end
   if not res then return nil, "Nothing on the timetable to follow right now." end
-  state.last.follow = { from = from, from_day = first_day, steps = steps, finished = finished, place = where }
+  state.last.follow = { from = from, from_day = first_day, steps = did, finished = finished, place = where, news = news }
   local out = {}
   for k, x in pairs(res) do out[k] = x end
   out.from = from
@@ -1665,6 +1705,9 @@ function M.end_day(state, confirmed)
   state.day_event = nil
   if state.minute < clock.MIDNIGHT then pass_time(state, clock.MIDNIGHT - state.minute, "idle", nil) end
   settle_day(state)
+  local met = steps.meeting(state.baseline)
+  if met and met.day == state.day then notes[#notes + 1] = (steps.meet(state, M.find_task(state, "group"), false) or ""):gsub("%.$", "") end
+  if notes[#notes] == "" then notes[#notes] = nil end
   for _, t in ipairs(state.tasks) do
     if t.status == "open" and t.due == state.day then
       t.status = "overdue"
@@ -1733,7 +1776,7 @@ function M.confirm_plan(state)
   for _, item in ipairs(state.baseline.items) do
     if item.kind == "task" then
       add_task(state, { key = item.key, title = item.title, place = item.place, opens = item.opens, due = item.due, need = state.need[item.key],
-        estimate = item.estimate, important = item.important })
+        estimate = item.estimate, important = item.important, steps = steps.for_task(item, (state.step_need or {})[item.key]) })
     end
   end
   state.day = 1
@@ -1915,6 +1958,9 @@ function M.sanitize(raw, issues, data)
   end
   if not PHASES[raw.phase] then raw.phase = raw.baseline and "locked" or "planning" end
   raw.finished = raw.phase == "finished"
+  if type(raw.step_need) ~= "table" then raw.step_need = nil end
+  for _, t in ipairs(raw.tasks) do if type(t) == "table" then t.steps = steps.clean(t.steps, { "need", "estimate" }) end end
+  for _, item in ipairs((raw.plan or raw.baseline).items) do if type(item) == "table" then item.steps = steps.clean(item.steps, { "estimate", "share" }) end end
   raw.stress = clamp(raw.stress, 0, 10)
   raw.minute = clamp(math.floor(raw.minute), 0, clock.MIDNIGHT)
   raw.days = M.DAYS

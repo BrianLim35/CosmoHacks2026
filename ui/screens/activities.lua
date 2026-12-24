@@ -9,6 +9,7 @@ local clock = require "story.clock"
 local content = require "story.content"
 local text = require "ui.story_text"
 local moments = require "story.moments"
+local steps = require "story.steps"
 local tips = require "ui.tips"
 local calendar = require "ui.calendar"
 local charts = require "ui.charts"
@@ -106,7 +107,7 @@ local function other_options(ui, ctx, story, view, y)
   local tasks = sim.open_tasks(story)
   if y < layout.BOTTOM + 86 or view.action.id == "attend" then return y end -- a full panel, or somewhere else to be
   if story.last and story.last.reason == "offer" then y = campus_options(ui, ctx, story, view, y, 1); tasks = { tasks[1] } end
-  if #tasks > 0 then y = y - layout.label(ui, y, "Or work on something else now:", { font = "small", color = theme.muted }) - 2 end
+  if #tasks > 0 and y >= layout.BOTTOM + 94 then y = y - layout.label(ui, y, "Or work on something else now:", { font = "small", color = theme.muted }) - 2 end
   local count = 0
   for _, t in ipairs(tasks) do
     if count >= 3 or y < layout.BOTTOM + 74 then break end
@@ -117,6 +118,10 @@ local function other_options(ui, ctx, story, view, y)
       function() ctx.story_work(t.key) end, { id = "work:" .. t.key, style = "secondary", font = "small", hint = about,
         hint_color = short and theme.red or theme.muted, name = title .. ". " .. about })
     y = y - 46
+  end
+  for _, t in ipairs(story.tasks) do
+    local wait = steps.waiting(story, t)
+    if wait and y > layout.BOTTOM + 50 then y = y - layout.label(ui, y, t.title .. ": " .. wait .. ".", { font = "small", color = theme.muted }) - 2 end
   end
   -- not offered while the timetable has something for the student to do
   local busy = (story.last and story.last.reason == "offer") or view.action.id == "attend" or view.action.id == "work" or view.action.id == "recreation"

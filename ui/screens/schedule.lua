@@ -11,6 +11,7 @@ local compare = require "story.compare"
 local tips = require "ui.tips"
 local calendar = require "ui.calendar"
 local grid = require "ui.grid"
+local steps = require "story.steps"
 local examples = require "story.examples"
 
 local M = {}
@@ -80,6 +81,12 @@ local function others(ui, ctx, y, item, times, color, step, args)
     ui:text(layout.LEFT, y - step / 2, e.name, { pivot = gui.PIVOT_W, color = theme.muted })
     ui:box(left + room / 2, y - step / 2, room, step - 10, vmath.vector4(1, 1, 1, 0.55))
     ui:card(left + at(e.minutes) / 2, y - step / 2, at(e.minutes), step - 10, color)
+    -- where that time usually goes, step by step
+    local part = 0
+    for i = 1, #(item.steps or {}) - 1 do
+      part = part + item.steps[i].share
+      ui:box(left + at(e.minutes) * part, y - step / 2, 2, step - 10, theme.panel)
+    end
     ui:text(layout.RIGHT, y - step / 2, clock.hm(e.minutes), { pivot = gui.PIVOT_E })
     y = y - step
   end
@@ -109,7 +116,7 @@ local function guess_list(ui, ctx, story, args, tasks)
   local tall = math.min(56, (y - layout.BOTTOM - 30) / #tasks)
   for _, item in ipairs(tasks) do
     local selected = args.sel == item.key
-    ui:button(layout.X, y - tall / 2, layout.WIDTH, tall - 6, "", function() args.sel = item.key; ctx.render() end,
+    ui:button(layout.X, y - tall / 2, layout.WIDTH, tall - 6, "", function() args.sel = item.key; args.part = nil; ctx.render() end,
       { id = "est:" .. item.key, style = selected and "selected" or "secondary", name = item.title .. ", your guess " .. clock.hm(item.estimate) })
     ui:card(layout.LEFT + 14, y - tall / 2, 10, tall - 18, calendar.color(story.plan, item.key))
     ui:text(layout.LEFT + 28, y - tall / 2 + 9, item.title, { pivot = gui.PIVOT_W })
@@ -144,15 +151,28 @@ local function guess_detail(ui, ctx, story, args, item, onward)
   local plan = story.plan
   local y = layout.TOP
   y = y - layout.label(ui, y, "How long will the " .. item.title:sub(1, 1):lower() .. item.title:sub(2) .. " take?", { font = "head" }) - 4
-  y = y - layout.label(ui, y, item.clue or "", { color = theme.muted }) - 16
+  y = y - layout.label(ui, y, item.steps and steps.RULE[item.steps[#item.steps].wait] or item.clue or "", { color = theme.muted }) - 16
+  local mine = item.steps and item.steps[args.part or 0] -- the step being guessed, or nil for the whole
   local times = examples.times(story.seed, item)
   local room = y - layout.BOTTOM
   if times then
     y = y - layout.label(ui, y, "What it took five made-up students last year:", {}) - 24
-    y = others(ui, ctx, y, item, times, calendar.color(plan, item.key), math.max(22, math.min(38, (room - 210) / 5)), args)
+    y = others(ui, ctx, y, item, times, calendar.color(plan, item.key), math.max(22, math.min(38, (room - (item.steps and 250 or 210)) / 5)), args)
   end
   y = y - 8
-  local function change(by) ctx.story_plan_estimate(item.key, item.estimate + by) end
+  local function change(by)
+    if mine then ctx.story_plan_step(item.key, args.part, mine.estimate + by) else ctx.story_plan_estimate(item.key, item.estimate + by) end
+  end
+  if item.steps then
+    local entries = { { label = "Whole: " .. clock.hm(item.estimate), id = "part:0", style = mine and "secondary" or "selected", font = "small",
+      run = function() args.part = nil; ctx.render() end } }
+    for i, s in ipairs(item.steps) do
+      entries[#entries + 1] = { label = i .. " " .. s.title .. ": " .. clock.hm(s.estimate), id = "part:" .. i, style = args.part == i and "selected" or "secondary",
+        font = "small", run = function() args.part = i; ctx.render() end }
+    end
+    layout.row(ui, y - 12, 30, entries, { gap = 6 })
+    y = y - 40
+  end
   layout.row(ui, y - 18, 36, {
     { label = "-1h", id = "estimate:-b", style = "secondary", weight = 0.6, run = function() change(-60) end },
     { label = "-15m", id = "estimate:-s", style = "secondary", weight = 0.6, run = function() change(-15) end },
@@ -160,9 +180,9 @@ local function guess_detail(ui, ctx, story, args, item, onward)
     { label = "+15m", id = "estimate:+s", style = "secondary", weight = 0.6, run = function() change(15) end },
     { label = "+1h", id = "estimate:+b", style = "secondary", weight = 0.6, run = function() change(60) end },
   })
-  ui:text(layout.X, y - 18, "Your guess: " .. clock.hm(item.estimate), { font = "head" })
+  ui:text(layout.X, y - 18, (mine and (mine.title .. ": ") or "Your guess: ") .. clock.hm(mine and mine.estimate or item.estimate), { font = "head" })
   -- one stop for the keyboard: left and right change the guess, Enter moves on
-  ui:area(layout.X, y - 18, layout.WIDTH, 44, "guess", item.title .. ", your guess " .. clock.hm(item.estimate) ..
+  ui:area(layout.X, y - 18, layout.WIDTH, 44, "guess", item.title .. (mine and (", " .. mine.title) or "") .. ", your guess " .. clock.hm(mine and mine.estimate or item.estimate) ..
     ". Left and right change it, Enter goes on.", {
       left = function() change(-15) end, right = function() change(15) end, less = function() change(-60) end, more = function() change(60) end,
       enter = onward })
@@ -209,6 +229,7 @@ local function estimates_step(ui, ctx, story, args)
   for _, item in ipairs(tasks) do unseen = unseen or (not args.looked[item.key] and item) or nil end
   step_tabs(ui, ctx, story, args, not unseen)
   local function onward()
+    args.part = nil
     if unseen then args.sel = unseen.key
     else args.step = "timetable"; if ui.keyboard then ui.focus_id = "grid" end end
     ctx.render()

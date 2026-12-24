@@ -88,7 +88,7 @@ function M.compare(state)
       if t then
         local status = t.status == "done" and "done" or (t.done > 0 and "unfinished" or "skipped")
         local row = { key = item.key, title = item.title, estimate = item.estimate, need = t.need + (t.helped or 0), helped = t.helped, worked = t.done,
-          status = status, error = 0 }
+          status = status, error = 0, steps = t.steps }
         row.error = math.abs(item.estimate - row.need)
         if status == "skipped" then
           summary.skipped[#summary.skipped + 1] = item.title

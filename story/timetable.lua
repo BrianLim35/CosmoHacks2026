@@ -11,6 +11,7 @@
 -- loading can prove it was not altered. What actually happens is recorded
 -- elsewhere (story/sim.lua).
 local clock = require "story.clock"
+local steps = require "story.steps"
 
 local M = {}
 
@@ -34,6 +35,7 @@ function M.new_draft(items)
     draft.items[#draft.items + 1] = {
       key = item.key, title = item.title, kind = item.kind, place = item.place, estimate = item.estimate,
       opens = item.opens, due = item.due, important = item.important == true, clue = item.clue, typical = item.typical,
+      steps = item.steps,
     }
   end
   draft.items[#draft.items + 1] = { key = "buffer", title = "Contingency", kind = "buffer" }
@@ -225,7 +227,19 @@ function M.set_estimate(plan, key, minutes)
   if not item then return nil, "Unknown task." end
   if item.kind ~= "task" then return nil, "Only coursework has an estimate." end
   if type(minutes) ~= "number" or minutes ~= minutes then return nil, "That is not a valid estimate." end
-  item.estimate = clamp(snap(minutes), M.ESTIMATE_MIN, M.ESTIMATE_MAX)
+  item.estimate = clamp(snap(minutes), item.steps and M.ESTIMATE_MIN * #item.steps or M.ESTIMATE_MIN, M.ESTIMATE_MAX)
+  steps.rescale(item)
+  return true
+end
+
+-- A guess for one step (story/steps.lua); the whole is their sum.
+function M.set_step(plan, key, i, minutes)
+  local item = M.find(plan, key)
+  local s = item and item.steps and item.steps[i]
+  if not s or type(minutes) ~= "number" or minutes ~= minutes then return nil, "That is not a valid estimate." end
+  local others = item.estimate - s.estimate
+  s.estimate = clamp(snap(minutes), M.ESTIMATE_MIN, M.ESTIMATE_MAX - others)
+  item.estimate = others + s.estimate
   return true
 end
 
@@ -259,6 +273,7 @@ function M.warnings(plan, days, capacity, reserve)
       for _, s in ipairs(plan.slots) do
         if s.item == item.key and s.day > item.due then late = true end
       end
+      for _, w in ipairs(steps.warnings(plan, item)) do out[#out + 1] = w end
       if late then out[#out + 1] = item.title .. ": time is scheduled after its deadline (day " .. item.due .. ")." end
     end
   end
@@ -295,13 +310,27 @@ function M.autoplan(plan, days, capacity)
   for _, item in ipairs(plan.items) do if item.kind == "task" then order[#order + 1] = item end end
   table.sort(order, function(a, b) if a.due ~= b.due then return a.due < b.due end return a.key < b.key end)
   local starts = { 540, 780, 840, 1080, 480, 900, 1140, 1200 }
+  -- work with a wait in it is laid out in two parts, each in the days it can be done
+  local parts, meeting = {}, steps.meeting(plan)
   for _, item in ipairs(order) do
-    local remaining = item.estimate
-    local last = math.max(1, math.min(days, item.due - 1))
+    local first, last, wait = item.opens or 1, math.max(1, math.min(days, item.due - 1)), nil
+    local before = 0
+    for _, s in ipairs(item.steps or {}) do if s.wait then wait = s.wait; break end before = before + s.estimate end
+    if wait == "comments" then
+      parts[#parts + 1] = { item = item, minutes = before, first = first, last = math.max(first, last - 1) }
+      parts[#parts + 1] = { item = item, minutes = item.estimate - before, last = last, after = parts[#parts] }
+    elseif wait and meeting then
+      parts[#parts + 1] = { item = item, minutes = before, first = first, last = math.max(first, meeting.day - 1) }
+      parts[#parts + 1] = { item = item, minutes = item.estimate - before, first = math.min(last, meeting.day + 1), last = last }
+    else parts[#parts + 1] = { item = item, minutes = item.estimate, first = first, last = last } end
+  end
+  for _, part in ipairs(parts) do
+    local item, remaining, last = part.item, part.minutes, part.last
+    local first = part.first or math.min(last, (part.after.placed or last - 1) + 1)
     while remaining > 0 do
       local block = math.min(90, remaining)
       local best, best_load, best_start
-      for day = math.min(item.opens or 1, last), last do
+      for day = math.min(first, last), last do
         local load = M.day_load(plan, day)
         if load + block <= capacity and (not best or load < best_load) then
           for _, start in ipairs(starts) do
@@ -314,6 +343,7 @@ function M.autoplan(plan, days, capacity)
       end
       if not best then break end
       new_slot(plan, item.key, best, best_start, best_start + block)
+      part.placed = math.max(part.placed or 0, best)
       remaining = remaining - block
     end
   end
@@ -353,6 +383,7 @@ local function canonical(plan)
     local fields = { item.key, item.kind, item.estimate or 0, item.due or 0, item.important and 1 or 0 }
     -- only when present, so timetables locked before hand-out days still match
     if item.opens then fields[#fields + 1] = item.opens end
+    for _, s in ipairs(type(item.steps) == "table" and item.steps or {}) do fields[#fields + 1] = type(s) == "table" and s.estimate or "?" end
     parts[#parts + 1] = join(fields, ",")
   end
   local slots = {}

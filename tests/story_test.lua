@@ -3,6 +3,7 @@
 -- locking, evaluation and saving. Deterministic (seeded) and pure Lua.
 local check = require "tests.check"
 local sim = require "story.sim"
+sim.STEPS = false -- the rules without steps; tests/steps_test.lua has the others
 local moments = require "story.moments"
 local events = require "story.events"
 local profile = require "story.profile"

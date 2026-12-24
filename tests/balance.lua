@@ -102,8 +102,20 @@ local function event_option(state, info, style)
   return best_event_option({ options = options }).id
 end
 
+-- What the player thinks is left. One who reads the steps carries over how far
+-- the finished ones were off.
+local function left(t, reads)
+  if not (reads and t.steps) then return t.estimate - t.done end
+  local took, guessed, ahead = 0, 0, 0
+  for _, s in ipairs(t.steps) do
+    if s.took then took, guessed = took + s.took, guessed + s.estimate else ahead = ahead + s.estimate end
+  end
+  if guessed == 0 then return t.estimate - t.done end
+  return took + ahead * math.max(0.8, took / guessed) - t.done
+end
+
 -- The most urgent open task, or nil.
-local function urgent(state, within, avoid, only_short)
+local function urgent(state, within, avoid, only_short, reads)
   for _, t in ipairs(sim.open_tasks(state)) do
     local covered = false
     if only_short and t.status ~= "overdue" then
@@ -113,7 +125,7 @@ local function urgent(state, within, avoid, only_short)
           ahead = ahead + slot.finish - slot.start
         end
       end
-      covered = ahead > 0 and ahead >= t.estimate - t.done
+      covered = ahead > 0 and ahead >= left(t, reads)
     end
     if not covered and t.key ~= avoid and (t.status == "overdue" or t.due - state.day <= within) then return t end
   end
@@ -128,6 +140,9 @@ M.BEHAVIOURS = {
   -- keeps to the timetable, and adds a session only for work whose remaining
   -- slots before the due day no longer cover it
   sensible = { reserve = true, fill = 2, late = 1320, unplanned = true, only_short = true },
+  -- the same, and takes a step that ran over as a sign for the rest
+  reader = { reserve = true, fill = 4, late = 1320, unplanned = true, only_short = true, reads = true },
+  sensible4 = { reserve = true, fill = 4, late = 1320, unplanned = true, only_short = true },
   -- works on anything open whenever possible, skips breaks
   grinder = { reserve = true, fill = 99, late = 1440, unplanned = true, push = true, sacrifice = true },
   -- does everything the moment it is handed out, but stops at 22:00 and rests
@@ -188,7 +203,7 @@ local function step(state, style, memo)
   local idle = v.action.id == "skip" or v.action.id == "sleep"
   local key = state.day * 2000 + state.minute
   if idle and style.fill and state.minute < (style.late or 1320) and memo.tried ~= key then
-    local t = urgent(state, style.fill, style.avoid, style.only_short)
+    local t = urgent(state, style.fill, style.avoid, style.only_short, style.reads)
     if t then
       memo.tried = key -- try once per minute, then fall back to the timetable
       local res = sim.work(state, t.key)
@@ -197,7 +212,7 @@ local function step(state, style, memo)
   end
   -- a plan-follower spends contingency blocks on the work that is furthest behind
   if style.reserve and v.objective == "Contingency time" and memo.tried ~= key then
-    local t = urgent(state, 99, style.avoid, style.only_short)
+    local t = urgent(state, 99, style.avoid, style.only_short, style.reads)
     if t then
       memo.tried = key
       if sim.work(state, t.key) then return true end

@@ -3,6 +3,7 @@
 local clock = require "story.clock"
 local sim = require "story.sim"
 local moments = require "story.moments"
+local steps = require "story.steps"
 
 local M = {}
 
@@ -27,6 +28,17 @@ end
 
 local describe
 
+-- A finished step of a big assignment, against the player's guess for it: the
+-- first sign of how the whole guess is doing.
+local function step_text(state, key, i)
+  local t = sim.find_task(state, key)
+  local s = t and t.steps and t.steps[i]
+  if not s or not s.took or t.status == "done" then return nil end
+  local diff = s.took - s.estimate
+  return s.title .. " of the " .. t.title:sub(1, 1):lower() .. t.title:sub(2) .. " done: " .. clock.hm(s.took) ..
+    (math.abs(diff) < 15 and ", as you guessed." or (", " .. clock.hm(math.abs(diff)) .. (diff > 0 and " more" or " less") .. " than you guessed."))
+end
+
 -- One or two sentences about the last action, from state.last.
 function M.describe_last(state)
   local l = state.last
@@ -43,6 +55,9 @@ function M.describe_last(state)
         local t = finished_text(state, key)
         news[#news + 1] = t:sub(1, 1):upper() .. t:sub(2)
       end
+    end
+    for _, n in ipairs(f.news or {}) do
+      if not (l.key == n.key and l.steps) then news[#news + 1] = step_text(state, n.key, n.step) end
     end
     -- several quiet days at once read as days, not as a span of one clock
     local span = (f.from_day and f.from_day < state.day) and ("from day " .. f.from_day .. " to day " .. state.day) or
@@ -65,6 +80,16 @@ local function verdict(state)
 end
 
 describe = function(state, l)
+  local text = M.describe_action(state, l)
+  local said = l.steps and step_text(state, l.key, l.steps[#l.steps])
+  if l.reason == "step" then
+    local t = sim.find_task(state, l.key)
+    return (said or "") .. " " .. (t and steps.waiting(state, t) or "the rest has to wait"):gsub("^%l", string.upper) .. "."
+  end
+  return said and ((text or "") .. " " .. said) or text
+end
+
+function M.describe_action(state, l)
   local span = l.from and l.to and (l.from == l.to and clock.fmt(l.to) or clock.fmt(l.from) .. "-" .. clock.fmt(l.to)) or ""
   local active = (l.active or 0) > 0 and (" " .. clock.hm(l.active) .. " of active work.") or ""
   if (l.tired or 0) >= 5 then

@@ -79,6 +79,18 @@ M.LIST = {
   { id = "many emergencies", plan = fair, emergencies = true },
   { id = "third semester, good plan", plan = fair, semester = 3 },
   { id = "third semester, hunch", plan = balance.PLANS.quick, semester = 3 },
+  { id = "steps: ignores the signs", plan = balance.PLANS.quick, behaviour = "sensible4" },
+  { id = "steps: reads the signs", plan = balance.PLANS.quick, behaviour = "reader" },
+  { id = "steps: low, ignores", plan = guess(0.6), behaviour = "sensible4" },
+  { id = "steps: low, reads", plan = guess(0.6), behaviour = "reader" },
+  { id = "steps: leaves it late", plan = with(guess(1), function(s)
+    for i = #s.plan.slots, 1, -1 do local k = s.plan.slots[i].item; if k == "essay" or k == "group" then table.remove(s.plan.slots, i) end end
+    for _, k in ipairs({ "essay", "group" }) do
+      local due = timetable.find(s.plan, k).due
+      for _, day in ipairs({ due - 1, due }) do for h = 7, 20 do
+        if timetable.scheduled(s.plan, k) < timetable.find(s.plan, k).estimate then sim.plan_add_slot(s, k, day, h * 60, h * 60 + 60) end end end
+    end
+  end) },
   { id = "says yes to everything", plan = fair, behaviour = "yes" },
   { id = "rests whenever free", plan = fair, behaviour = "rester" },
   { id = "skips the hardest work", plan = fair, behaviour = "dodger" },
