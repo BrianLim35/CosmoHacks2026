@@ -209,11 +209,14 @@ local function refresh_campus(self)
         self.guide = "Next: " .. nxt.title .. " at " .. clock.fmt(nxt.start) .. ". Press 3."
       end
       -- free to move: mark the places with something to do there now
-      local any
+      local open = {}
       for _, m in ipairs(moments.list) do
-        if moments.available(story, m) then self.offers[m.place], any = (self.offers[m.place] or 0) + 1, true end
+        if moments.available(story, m) then self.offers[m.place] = (self.offers[m.place] or 0) + 1; open[#open + 1] = m.label end
       end
-      if any then self.guide = "Free time. Numbers on the signs count things to do there now." end
+      if #open > 0 then
+        self.guide = (nxt and nxt.start > story.minute and ("Free until " .. clock.fmt(nxt.start)) or "Free time") .. ". Open now: " .. open[1] ..
+          (#open > 1 and (", and " .. (#open - 1) .. " more on the signs") or "") .. "."
+      end
     end
   end
 end
@@ -770,7 +773,7 @@ local function update_labels(self)
     names[label.id] = label
   end
   local right = self.screen and self.panel_left or theme.W
-  local bottom = self.guide_top or (theme.NAV_HEIGHT + (self.screen and 4 or 58))
+  local bottom = self.guide_top or (theme.NAV_HEIGHT + (self.screen and 4 or (self.prompt_tall or 40) + 18))
   local placed = labels.arrange(entries, { left = 0, right = right, bottom = bottom,
     top = theme.H - theme.TOP_HEIGHT - (self.toast and self.toast_h + 8 or 0) })
   for id, tag in pairs(placed) do
@@ -806,14 +809,19 @@ local function update_prompt(self)
   local p = shared.player
   local near = not self.screen and movement.nearest(self.doors, p.x, p.z, INTERACT_RADIUS) or nil
   self.near = near and near.id or nil
-  local text = near and ("Enter or F: go into " .. locations.get(near.id).name) or (not self.screen and not self.guide_top and self.guide)
+  -- the student usually stands at a door, so the guide goes under the door's line
+  local guide = not self.screen and not self.guide_top and self.guide or nil
+  local door = near and ("Enter or F: go into " .. locations.get(near.id).name) or nil
+  local text = door and guide and (door .. "\n" .. guide) or door or guide
+  local tall = door and guide and 64 or 40
   if text and text ~= self.prompt_text then
     self.prompt_text = text
     gui.set_text(self.prompt, text)
-    gui.set_size(self.prompt_bg, vmath.vector3(#text * theme.char_width.body + 40, 40, 0))
+    gui.set_size(self.prompt_bg, vmath.vector3(math.max(door and #door or 0, guide and #guide or 0) * theme.char_width.body + 40, tall, 0))
   end
   -- above the guide card when there is one, centred when the view is
-  gui.set_position(self.prompt_bg, vmath.vector3(theme.W / 2, (self.guide_top or theme.NAV_HEIGHT + 12) + 28, 0))
+  gui.set_position(self.prompt_bg, vmath.vector3(theme.W / 2, (self.guide_top or theme.NAV_HEIGHT + 12) + 8 + tall / 2, 0))
+  self.prompt_tall = tall
   gui.set_enabled(self.prompt_bg, text and true or false)
 end
 

@@ -62,10 +62,10 @@ M.list = {
     from = H(9), to = H(17), weekdays = true, hint = "Nerve-racking, useful",
     texts = { "The first answer is a mess. The fourth is good. That is what practice is for." } },
   { id = "employers", place = "career", thread = "career", label = "Employer evening", minutes = 90, stress = 0.3, max = 1, gap = 0, after = "cv",
-    from = H(17), to = H(20), weekdays = true, hint = "Meet people who hire",
+    from = H(17), to = H(20), on = { 4 }, on_text = "Thursdays", hint = "Thursday evenings",
     texts = { "Name badge, sparkling water, one conversation that actually goes somewhere." } },
   { id = "society", place = "student", thread = "friends", label = "Board games society", minutes = 90, stress = -1.5, max = 3, gap = 2, rest = true,
-    from = H(17), to = H(22), hint = "Evenings",
+    from = H(17), to = H(22), on = { 2, 4, 6 }, on_text = "Tue, Thu, Sat", hint = "Tue, Thu and Sat evenings",
     texts = { "You lose badly to a first-year with a system. Priya saves you a seat for next time.",
       "They remember your name, and your terrible bluffing face.",
       "Priya asks if you would help run it next term. You belong here now." } },
@@ -111,6 +111,11 @@ function M.available(state, m)
     if day == state.day then return false, "From tomorrow" end
   end
   if last and state.day - last < math.max(1, m.gap) then return false, "Again from day " .. (last + math.max(1, m.gap)) end
+  if m.on then
+    local today = false
+    for _, weekday in ipairs(m.on) do today = today or clock.weekday(state.day) == weekday end
+    if not today then return false, m.on_text .. ", " .. clock.fmt(m.from) .. "-" .. clock.fmt(m.to) end
+  end
   if m.weekend and not clock.is_weekend(state.day) then return false, "Weekends only" end
   if m.weekdays and clock.is_weekend(state.day) then return false, "Weekdays only" end
   if state.minute < m.from or state.minute + m.minutes > m.to then
