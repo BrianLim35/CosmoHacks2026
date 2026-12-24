@@ -499,7 +499,7 @@ end
 function M.reflect(state)
   local s = M.status(state)
   if not s then return nil end
-  local h, lines = M.hours(state), {}
+  local h, h2, lines = M.hours(state), state.hope, {}
   if h.total > 0 then
     local bits = {}
     if h.booked > 0 then bits[#bits + 1] = clock.hm(h.booked) .. " booked before the semester" end
@@ -515,7 +515,7 @@ function M.reflect(state)
   elseif s.out == "top" then lines[#lines + 1] = "You found the hours as you went along. Booked ahead, they would have cost less juggling."
   elseif state.hope.marks.cut then lines[#lines + 1] = "Cutting it down halfway was sound. Choosing the smaller version at the start would have saved more."
   elseif h.booked == 0 then lines[#lines + 1] = "None of it was booked ahead. Next time, put its hours on the timetable before you lock it."
-  elseif state.hope.marks.missed then lines[#lines + 1] = "The last evening passed without you. A date like that deserves a place on the timetable."
+  elseif state.hope.marks.missed then lines[#lines + 1] = "You were somewhere else on day " .. h2.final .. " at " .. clock.fmt(h2.at) .. ". Two promises for one hour: one of them is lost."
   elseif late == 0 then lines[#lines + 1] = "Your coursework was safe, so there was room for a little more of this."
   else lines[#lines + 1] = "Coursework and this wanted the same hours. A smaller version is a choice too." end
   return { title = s.result or ("Hoped for " .. s.name), lines = lines, out = s.out }

@@ -1558,6 +1558,8 @@ local function schedule_event(state)
     state.last_event_day = state.day
     return
   end
+  -- the evening somebody worked towards is the event of that day
+  for _, o in ipairs(state.overlays) do if o.hope and o.day == state.day then return end end
   if state.no_events or state.day < 2 or state.event_count >= M.MAX_EVENTS then return end
   if state.last_event_day and state.day - state.last_event_day < 2 then return end
   if next_random(state) > M.EVENT_CHANCE then return end
