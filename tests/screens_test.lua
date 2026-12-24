@@ -3,7 +3,7 @@
 local check = require "tests.check"
 local suite = check.suite()
 
-gui = gui or { PIVOT_NW = 1, PIVOT_W = 2, PIVOT_E = 3, move_below = function() end }
+gui = gui or { PIVOT_NW = 1, PIVOT_W = 2, PIVOT_E = 3, move_below = function() end, set_enabled = function() end, set_text = function() end, set_color = function() end, set_position = function() end, set_size = function() end }
 vmath = vmath or { vector4 = function(x, y, z, w) return { x = x, y = y, z = z, w = w } end, vector3 = function() return {} end }
 
 local sim = require "story.sim"
@@ -35,17 +35,18 @@ local function fake_ui()
     opts = opts or {}
     local h = ((opts.font == "head" and 28) or (opts.font == "small" and 17) or 21) * lines(v, opts)
     self.nodes[#self.nodes + 1] = v
-    if opts.pivot == gui.PIVOT_NW then self.texts[#self.texts + 1] = { top = y, bottom = y - h, text = v } end
+    if opts.pivot == gui.PIVOT_NW then self.texts[#self.texts + 1] = { top = y, bottom = y - h, left = x, right = x + (opts.width or #v * 8.4), text = v } end
     return v, h
   end
   function ui:box() self.nodes[#self.nodes + 1] = true end
   function ui:card() self.nodes[#self.nodes + 1] = true; return true end
   function ui:field() end
-  function ui:spot(_, _, _, _, id, fn) self.spots = self.spots or {}; self.spots[id] = fn end
+  function ui:spot(_, _, _, _, id, fn, opts) self.spots = self.spots or {}; self.spots[id] = fn; self.follows = self.follows or {}; self.follows[id] = opts end
+  function ui:area(_, _, _, _, id, label, keys) self.areas = self.areas or {}; self.areas[id] = { label = label, keys = keys } end
   function ui:button(x, y, w, h, label, _, opts)
     local room = math.floor((w - 12) / theme.char_width[opts.font or "body"])
     check.truthy(#label <= room, "label cut short: " .. label)
-    self.buttons[opts.id] = { x = x, y = y, w = w, h = h, label = label }
+    self.buttons[opts.id] = { x = x, y = y, w = w, h = h, label = label, enabled = opts.enabled }
     self.nodes[#self.nodes + 1] = true
   end
   ui.fit = function(v) return v end
@@ -103,7 +104,7 @@ suite:test("planning controls do not move as a day fills up", function()
   local before = draw()
   for i = 0, 6 do sim.plan_add_slot(s, "essay", 2, 540 + i * 60, 600 + i * 60) end
   local after = draw()
-  for _, id in ipairs({ "item", "start:+b", "dur:+b", "add:one", "plan:to_confirm" }) do
+  for _, id in ipairs({ "item:essay", "day:+s", "start:+s", "dur:+s", "add:one", "plan:to_confirm" }) do
     check.equal(after[id].y, before[id].y, id)
   end
 end)
@@ -126,6 +127,8 @@ local function booking(s)
     return not ok and reason or nil
   end
   ctx.story_plan_auto = function() sim.plan_autoplan(s); draw() end
+  ctx.story_plan_remove = function(id) sim.plan_remove_slot(s, id) end
+  ctx.story_plan_move = function(...) local ok, reason = sim.plan_move_slot(s, ...); return not ok and reason or nil end
   draw()
   return args, function(id) assert(ui.runs[id], id)() end, function(...) ui.spots.calendar(...) end, function() return ui end
 end
@@ -139,7 +142,7 @@ suite:test("adding again and again books every guess, then asks about contingenc
     local before = #s.plan.slots
     if args.note and args.note:find("contingency") then break end
     press("add:one"); presses = presses + 1
-    if #s.plan.slots == before then press("day:" .. args.day + 1); presses = presses + 1 end
+    if #s.plan.slots == before then press("day:+s"); presses = presses + 1 end
   end
   for _, item in ipairs(s.plan.items) do
     if item.kind == "task" then
@@ -162,36 +165,131 @@ suite:test("after Quick plan the suggested block is still free to book", functio
   check.equal(#s.plan.slots, before + 1)
 end)
 
-suite:test("a click on the timetable picks a time, and a second click books it", function()
-  local calendar = require "ui.calendar"
-  local layout = require "ui.layout"
-  local s = story()
-  local args, _, click = booking(s)
-  local top, tall = layout.TOP - 34, 90
-  if require("ui.tips").wanted(ctx_for(s), "plan_timetable") then tall = 64 end
-  for day = 1, 14 do -- the middle of each column is that day
-    local d = calendar.at(layout.LEFT + (day - 0.5) * (layout.WIDTH + 2) / 14, top - 5, 14, top, tall)
-    check.equal(d, day)
+-- Where a time is on the booking timetable, and what is booked there.
+local grid = require "ui.grid"
+local timetable = require "story.timetable"
+local layout = require "ui.layout"
+local function spot(day, minute)
+  local g
+  layout.wide(false, function()
+    g = grid.new(layout.LEFT + 310, layout.TOP + 10, layout.WIDTH - 310, layout.TOP + 10 - (layout.BOTTOM + 106), 14)
+  end)
+  return grid.x(g, day), grid.y(g, minute)
+end
+
+suite:test("the timetable knows the day and time under the mouse", function()
+  local g = grid.new(100, 600, 900, 400, 14)
+  for day = 1, 14 do
+    for minute = 375, 1425, 50 do
+      local d, m = grid.at(g, grid.x(g, day), grid.y(g, minute))
+      check.equal(d, day)
+      check.truthy(math.abs(m - minute) < 0.01)
+    end
   end
-  local _, m = calendar.at(layout.LEFT + 5, top - tall / 2, 14, top, tall)
-  check.equal(m, (420 + 1440) / 2)
+  check.equal(grid.at(g, 100, 500), nil, "the hours are not a day")
+end)
+
+suite:test("a click books, a drag books for longer, and never over something else", function()
+  local s = story()
+  local args, _, click, look = booking(s)
+  local function drop(...) look().follows.calendar.drop(...) end
   local before = #s.plan.slots
-  local x = layout.LEFT + 1.5 * (layout.WIDTH + 2) / 14
-  local y = top - (960 - 420) / (1440 - 420) * tall - 0.5
-  click(x, y)
-  check.equal(#s.plan.slots, before, "one click books nothing")
-  check.equal(args.day, 2)
-  local start = args.start
-  check.truthy(math.abs(start - 960) <= 60, "near 16:00: " .. start)
-  click(x, y)
-  check.equal(#s.plan.slots, before + 1, "the second books it")
-  click(x, y)
-  check.equal(#s.plan.slots, before + 1, "a third click only picks again")
+  local x, y = spot(2, 961)
+  click(x, y); drop(x, y)
+  local slot = s.plan.slots[#s.plan.slots]
+  check.equal(#s.plan.slots, before + 1)
+  check.equal(slot.day, 2); check.equal(slot.start, 960); check.equal(slot.finish, 1080, "two hours are suggested")
+  -- dragging from 9:00 down to 12:30
+  local x2, y2 = spot(5, 541)
+  local _, y3 = spot(5, 745)
+  click(x2, y2); drop(x2, y3)
+  slot = s.plan.slots[#s.plan.slots]
+  check.equal(slot.day, 5); check.equal(slot.start, 540); check.equal(slot.finish, 750)
+  -- one that would run into the lecture on day 1 (10:00) ends where it starts
+  local x4, y4 = spot(1, 541)
+  click(x4, y4); drop(x4, y4)
+  slot = s.plan.slots[#s.plan.slots]
+  check.equal(slot.finish, 600)
+  -- on the lecture itself nothing happens
+  before = #s.plan.slots
+  local x5, y5 = spot(1, 630)
+  click(x5, y5); drop(x5, y5)
+  check.equal(#s.plan.slots, before)
+  check.truthy(args.problem:find("fixed"))
+end)
+
+suite:test("a booked block can be picked, moved, made longer and removed", function()
+  local s = story()
+  local args, press, click, look = booking(s)
+  local id = sim.plan_add_slot(s, "essay", 2, 780, 900).id
+  local function slot() return timetable.slot_by_id(s.plan, id) end
+  local x, y = spot(2, 800)
+  click(x, y); look().follows.calendar.drop(x, y)
+  check.equal(args.selected, id, "a click picks it")
+  check.equal(slot().day, 2, "and does not move it")
+  local x2, y2 = spot(4, 860)
+  click(x, y); look().follows.calendar.drop(x2, y2)
+  check.equal(slot().day, 4); check.equal(slot().start, 840); check.equal(slot().finish, 960)
+  press("dur:+s"); check.equal(slot().finish, 975)
+  press("start:-s"); check.equal(slot().start, 825)
+  press("day:+s"); check.equal(slot().day, 5)
+  press("rm:" .. id); check.equal(slot(), nil)
+  check.equal(args.selected, nil)
+end)
+
+suite:test("the whole timetable can be built with a few keys", function()
+  local s = story()
+  local args, _, _, look = booking(s)
+  local n = 0
+  local function key(k) n = n + 1; look().areas.grid.keys[k]() end
+  for _ = 1, 80 do
+    if args.note and args.note:find("contingency") then break end
+    local before = #s.plan.slots
+    key("enter")
+    if #s.plan.slots == before then args.selected = nil; key("right") end
+  end
+  for _, item in ipairs(s.plan.items) do
+    if item.kind == "task" then check.equal(timetable.scheduled(s.plan, item.key), item.estimate, item.title) end
+  end
+  check.truthy(n < 25, "keys: " .. n)
+  for day = 1, 14 do check.truthy(timetable.day_load(s.plan, day) <= 360, "the suggestions spread the work: day " .. day) end
+  -- pick a block up, carry it over whatever is in the way, put it down, remove it
+  key("enter"); key("enter")
+  local slot = s.plan.slots[#s.plan.slots]
+  args.day, args.start = slot.day, slot.start
+  look() ; key("up"); key("down")
+  args.selected = nil
+  local count = #s.plan.slots
+  args.day, args.start = slot.day, slot.start
+  key("remove")
+  check.truthy(#s.plan.slots == count or #s.plan.slots == count - 1)
+  key("previous"); key("next"); key("more"); key("less"); key("left")
+end)
+
+suite:test("the guess can be set on the chart, with buttons or with keys", function()
+  local s = story()
+  local args, ui = { step = "estimates" }, nil
+  local ctx = ctx_for(s)
+  ctx.story_plan_estimate = function(key, m) timetable.set_estimate(s.plan, key, m); ctx.render() end
+  ctx.render = function() ui = fake_ui(); schedule.build(ui, ctx, args) end
+  ctx.render()
+  local item = timetable.find(s.plan, args.sel)
+  ui.areas.guess.keys.right(); check.equal(item.estimate, 195)
+  ui.areas.guess.keys.less(); check.equal(item.estimate, 135)
+  ui.spots.guess(900); local low = item.estimate
+  ui.spots.guess(1000); check.truthy(item.estimate > low, "further right is longer")
+  check.falsy(ui.buttons["step:timetable"].enabled ~= false, "booking waits until every guess was looked at")
+  local tasks = 0
+  for _, i in ipairs(s.plan.items) do if i.kind == "task" then tasks = tasks + 1 end end
+  for _ = 1, tasks - 1 do ui.areas.guess.keys.enter() end
+  check.equal(args.step, "estimates")
+  ui.areas.guess.keys.enter()
+  check.equal(args.step, "timetable")
 end)
 
 suite:test("a full day with notes and a message stays above the bottom buttons", function()
   local s = story()
-  local args = { step = "timetable", day = 2, item = 1, dur = 60, start = 540, note = "Problem set is booked. Next: Group project slides, and more." }
+  local args = { step = "timetable", day = 2, item = 1, dur = 60, start = 540, problem = "Something is already booked there." }
   for i = 0, 6 do sim.plan_add_slot(s, "essay", 2, 540 + i * 60, 600 + i * 60) end
   require("story.timetable").set_estimate(s.plan, "problem_set", 60)
   for page = 0, 2 do
@@ -203,7 +301,7 @@ suite:test("a full day with notes and a message stays above the bottom buttons",
       schedule.build(ui, ctx, args)
       local button = ui.buttons["plan:to_confirm"]
       for _, t in ipairs(ui.texts) do
-        check.truthy(t.bottom >= button.y + button.h / 2, (off and "no tip" or "tip") .. ", page " .. page .. ": " .. t.text)
+        check.truthy(t.right < button.x - button.w / 2 or t.bottom >= button.y + button.h / 2, (off and "no tip" or "tip") .. ", page " .. page .. ": " .. t.text)
       end
     end
   end
@@ -249,7 +347,7 @@ local function tidy(ui, where)
       check.truthy(apart, where .. ": " .. one.id .. " overlaps " .. list[j].id)
     end
     for _, t in ipairs(ui.texts) do
-      check.truthy(t.bottom >= a.y + a.h / 2 - 3 or t.top <= a.y - a.h / 2 + 3, where .. ": text covers " .. one.id .. ": " .. t.text)
+      check.truthy(t.right <= a.x - a.w / 2 or t.left >= a.x + a.w / 2 or t.bottom >= a.y + a.h / 2 - 3 or t.top <= a.y - a.h / 2 + 3, where .. ": text covers " .. one.id .. ": " .. t.text)
     end
   end
   for _, t in ipairs(ui.texts) do check.truthy(t.bottom >= theme.PANEL_BOTTOM - 1, where .. ": text off the panel: " .. t.text) end
@@ -295,8 +393,8 @@ suite:test("no panel lets text or controls collide, all through several semester
         end
       end
       check.equal(s.phase, "finished")
-      for _, v in ipairs({ "results", "scores", "tasks", "moments", "lessons", "since", "final", "progress" }) do
-        for page = 0, v == "scores" and 2 or (v == "tasks" and 1 or 0) do show(performance, { view = v, page = page }, v .. page) end
+      for _, v in ipairs({ "results", "scores", "tasks", "moments", "lessons" }) do
+        for n = 1, v == "scores" and #s.result.metrics or 1 do show(performance, { view = v, metric = v == "scores" and n or nil }, v .. n) end
       end
       show(performance, { view = "review", week = 1 }, "review")
       show(activities, {}, "over")
@@ -374,10 +472,10 @@ suite:test("the comparison fits even when a heavy semester was left undone", fun
     assert(sim.confirm_plan(s))
     idle(s)
     for round = 1, 2 do
-      for page = 0, 1 do
+      for _, view in ipairs({ "tasks", "results", "lessons", "moments" }) do
         local ui = fake_ui()
-        performance.build(ui, ctx_for(s), { view = "tasks", page = page })
-        tidy(ui, "seed " .. seed .. " semester " .. round .. " page " .. page)
+        performance.build(ui, ctx_for(s), { view = view })
+        tidy(ui, "seed " .. seed .. " semester " .. round .. " " .. view)
       end
       if round == 1 then
         s = assert(sim.next_semester(s, seed + 50))

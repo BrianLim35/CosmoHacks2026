@@ -13,7 +13,7 @@ M.STEPS = {
   { id = "create", title = "A student to plan for", text = "Their course load, job and home life decide what is already in the diary. " ..
       "Pick anything: this is practice.", target = { "act:new", "action:board:1", "story:start" },
     done = function(s) return s.story ~= nil end },
-  { id = "estimate", title = "Guess first", text = "How long will each assignment take? The range is a hint, not the answer. " ..
+  { id = "estimate", title = "Guess first", text = "How long will each assignment take? What others needed is a hint, not the answer. " ..
       "You find out how good your guess was by doing the work.", target = { "plan:next_task", "plan:to_timetable" },
     done = function(s) return s.story and (s.story.phase ~= "planning" or (s.args and s.args.step ~= nil and s.args.step ~= "estimates")) end },
   { id = "plan", title = "Book the time", text = "Quick plan books the study hours, some contingency (yellow) for work that " ..

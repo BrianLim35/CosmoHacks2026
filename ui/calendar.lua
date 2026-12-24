@@ -129,7 +129,7 @@ end
 function M.strip(ui, plan, day, minute, overlays, y)
   local h, w = 16, layout.WIDTH
   local function at(m) return layout.LEFT + (math.max(FROM, math.min(TO, m)) - FROM) / (TO - FROM) * w end
-  ui:box(theme.PANEL_X, y - h / 2, w, h, PAPER)
+  ui:box(layout.X, y - h / 2, w, h, PAPER)
   local function block(s, color)
     local a, b = at(s.start), at(s.finish)
     if b > a then ui:box((a + b) / 2, y - h / 2, math.max(2, b - a - 1), h - 4, color) end
