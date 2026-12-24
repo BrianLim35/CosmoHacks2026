@@ -283,7 +283,8 @@ local function guess_bars(ui, ctx, story)
     for i, s in ipairs(row.steps or {}) do
       if i > 1 then ui:box(layout.LEFT + at(from), y - 20 - h / 2, 2, h, theme.panel) end
       local over = s.took and s.took - s.estimate or 0
-      local words = s.title .. (math.abs(over) >= 15 and ((over > 0 and " +" or " -") .. clock.hm(math.abs(over))) or "")
+      local words = s.title .. (not s.took and ": not done" or (math.abs(over) >= 15 and ((over > 0 and " +" or " -") .. clock.hm(math.abs(over))) or " as guessed"))
+      if #words * theme.char_width.small >= at(s.took or s.need) - 6 then words = s.title end
       local wide = at(s.took or s.need)
       if h >= 16 and #words * theme.char_width.small < wide - 6 then ui:text(layout.LEFT + at(from) + wide / 2, y - 20 - h / 2, words, { font = "small", color = theme.on(color) }) end
       from = from + (s.took or s.need)

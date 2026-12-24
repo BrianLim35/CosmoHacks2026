@@ -36,7 +36,7 @@ local function step_text(state, key, i)
   local s = t and t.steps and t.steps[i]
   if not s or not s.took or t.status == "done" then return nil end
   local diff = s.took - s.estimate
-  return s.title .. " of the " .. t.title:sub(1, 1):lower() .. t.title:sub(2) .. " done: " .. clock.hm(s.took) ..
+  return t.title .. ", step " .. i .. " (" .. s.title .. ") done after " .. clock.hm(s.took) ..
     (math.abs(diff) < 15 and ", as you guessed." or (", " .. clock.hm(math.abs(diff)) .. (diff > 0 and " more" or " less") .. " than you guessed."))
 end
 

@@ -67,13 +67,14 @@ end
 ---------------------------------------------------------------------------
 -- What the same work took other people, as bars, with the guess drawn across
 -- them. Clicking or dragging on the bars sets the guess. Returns the next y.
-local function others(ui, ctx, y, item, times, color, step, args)
+local function others(ui, ctx, y, item, times, color, step, args, mine)
+  local guess, key = mine and mine.estimate or item.estimate, item.key .. (mine and args.part or "")
   -- the scale only grows while this work is open: a press sets the guess and
   -- the release reads the same spot, so it must still mean the same hours
   args.scale = args.scale or {}
-  local most = math.max(item.estimate, args.scale[item.key] or 0)
+  local most = math.max(guess, args.scale[key] or 0)
   for _, e in ipairs(times) do most = math.max(most, math.ceil(e.minutes * 1.25 / 60) * 60) end
-  args.scale[item.key] = most
+  args.scale[key] = most
   local left, room = layout.LEFT + 70, layout.WIDTH - 70 - 120
   local function at(m) return room * m / most end
   local top = y
@@ -83,7 +84,7 @@ local function others(ui, ctx, y, item, times, color, step, args)
     ui:card(left + at(e.minutes) / 2, y - step / 2, at(e.minutes), step - 10, color)
     -- where that time usually goes, step by step
     local part = 0
-    for i = 1, #(item.steps or {}) - 1 do
+    for i = 1, mine and 0 or #(item.steps or {}) - 1 do
       part = part + item.steps[i].share
       ui:box(left + at(e.minutes) * part, y - step / 2, 2, step - 10, theme.panel)
     end
@@ -93,10 +94,12 @@ local function others(ui, ctx, y, item, times, color, step, args)
   for hour = 1, math.floor(most / 60) do
     if hour % (most > 600 and 2 or 1) == 0 then ui:text(left + at(hour * 60), y - 9, hour .. " h", { font = "small", color = theme.muted }) end
   end
-  local mark = ui:box(left + at(item.estimate), (top + y) / 2, 4, top - y + 10, theme.ink)
-  local label = ui:text(left + at(item.estimate), top + 14, "you", { font = "small" })
+  local mark = ui:box(left + at(guess), (top + y) / 2, 4, top - y + 10, theme.ink)
+  local label = ui:text(left + at(guess), top + 14, "you", { font = "small" })
   local function minutes_at(px) return math.max(15, math.floor((px - left) / room * most / 15 + 0.5) * 15) end
-  local function set(px) ctx.story_plan_estimate(item.key, minutes_at(px)) end
+  local function set(px)
+    if mine then ctx.story_plan_step(item.key, args.part, minutes_at(px)) else ctx.story_plan_estimate(item.key, minutes_at(px)) end
+  end
   ui:spot(left + room / 2, (top + y) / 2, room + 20, top - y, "guess", set, { drop = set, drag = function(px)
     local x = left + at(minutes_at(math.min(px, left + room)))
     gui.set_position(mark, vmath.vector3(x, (top + y) / 2, 0))
@@ -151,13 +154,16 @@ local function guess_detail(ui, ctx, story, args, item, onward)
   local plan = story.plan
   local y = layout.TOP
   y = y - layout.label(ui, y, "How long will the " .. item.title:sub(1, 1):lower() .. item.title:sub(2) .. " take?", { font = "head" }) - 4
-  y = y - layout.label(ui, y, item.steps and steps.RULE[item.steps[#item.steps].wait] or item.clue or "", { color = theme.muted }) - 16
+  y = y - layout.label(ui, y, item.steps and steps.rule(plan, item) or item.clue or "", { color = theme.muted }) - 16
   local mine = item.steps and item.steps[args.part or 0] -- the step being guessed, or nil for the whole
   local times = examples.times(story.seed, item)
+  if times and mine then -- the part of it this step usually takes
+    for _, e in ipairs(times) do e.minutes = math.max(15, quarter(e.minutes * mine.share)) end
+  end
   local room = y - layout.BOTTOM
   if times then
-    y = y - layout.label(ui, y, "What it took five made-up students last year:", {}) - 24
-    y = others(ui, ctx, y, item, times, calendar.color(plan, item.key), math.max(22, math.min(38, (room - (item.steps and 250 or 210)) / 5)), args)
+    y = y - layout.label(ui, y, "What " .. (mine and ("step " .. args.part .. " (" .. mine.title .. ")") or "it") .. " took five made-up students last year:", {}) - 24
+    y = others(ui, ctx, y, item, times, calendar.color(plan, item.key), math.max(22, math.min(38, (room - (item.steps and 250 or 210)) / 5)), args, mine)
   end
   y = y - 8
   local function change(by)
@@ -201,7 +207,7 @@ local function guess_detail(ui, ctx, story, args, item, onward)
   -- one result is one roll of the dice: the five are the better guide
   if times then
     local more = 0
-    for _, e in ipairs(times) do if e.minutes > item.estimate then more = more + 1 end end
+    for _, e in ipairs(times) do if e.minutes > (mine and mine.estimate or item.estimate) then more = more + 1 end end
     if more >= 4 then y = y - layout.label(ui, y, (more == 5 and "All" or "Four of the") .. " five needed longer than your guess.", { font = "small" }) - 4 end
   end
   -- last semester's lessons are about all of the work, so they are said once, with the first piece

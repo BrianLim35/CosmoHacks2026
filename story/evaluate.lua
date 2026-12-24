@@ -17,6 +17,7 @@
 local clock = require "story.clock"
 local timetable = require "story.timetable"
 local events = require "story.events"
+local steps = require "story.steps"
 local examples = require "story.examples"
 
 local M = {}
@@ -442,7 +443,7 @@ local ORDER = { "estimation", "coverage", "adherence", "completion", "commitment
 -- Lessons come from what was recorded, ordered by how likely the mistake is to
 -- cause the others and by the points it cost: the first is the one to fix first.
 local LESSON_METRIC = { coverage = "coverage", low = "estimation", high = "estimation", luck = "estimation",
-  unfinished = "completion", unplanned = "adherence", ahead = "adherence", displaced = "adherence",
+  unfinished = "completion", unplanned = "adherence", waiting = "adherence", ahead = "adherence", displaced = "adherence",
   commitments = "commitments", stretch = "sustainability", reserve = "contingency", placement = "contingency", event = "unexpected" }
 
 -- On how many days before its deadline a task had time booked.
@@ -511,7 +512,17 @@ local function lessons(state, parts, cost)
     local first, advice = left[1], "Start early enough for a second session."
     if first.unplanned then advice = "Work that turns up needs hours of its own: find them the same day, or say no if you can."
     elseif days_booked(state, first) >= 2 then advice = "The booked hours were not enough: go on in contingency or free time before the due day." end
+    local waste, wait = steps.waste(state, first)
+    if waste >= 30 then advice = hm(waste) .. " you had booked fell into the wait for " .. steps.WAIT[wait] .. ". Finish the step before it a day earlier." end
     add(88, "unfinished", "Not finished: " .. named .. ". " .. advice)
+  end
+
+  for _, task in ipairs(state.tasks) do
+    local waste, wait = steps.waste(state, task)
+    if waste >= 45 and task.status == "done" then
+      add(58, "waiting", task.title .. ": " .. hm(waste) .. " you had booked fell into the wait for " .. steps.WAIT[wait] .. ". Book what comes before it a day earlier.")
+      break
+    end
   end
 
   if t.unplanned_work >= 120 then
@@ -692,7 +703,10 @@ function M.review(state, week)
   if sum.unplanned_work >= 120 then note(hm(sum.unplanned_work) .. " of study happened outside your timetable.") end
   if sum.missed_obligations > 0 then note("You missed " .. sum.missed_obligations .. " fixed commitment(s).") end
   if long > 0 or pushed > 0 then note("Long stretches: " .. long .. " very long day(s), " .. pushed .. " skipped break(s).") end
-  if sum.missed > 0 then note(hm(sum.missed) .. " of planned study went unused; that work does not move by itself.") end
+  local waited = 0
+  for _, task in ipairs(state.tasks) do waited = waited + steps.waste(state, task, first, last) end
+  if sum.missed > 0 then note(hm(sum.missed) .. " of planned study went unused" .. (waited > 0 and (", " .. hm(math.min(waited, sum.missed)) .. " of it because a step had to wait.") or
+    "; that work does not move by itself.")) end
   if #insights == 0 then
     note(sum.planned > 0 and "The plan held up this week." or "Nothing was planned or due this week.")
   end

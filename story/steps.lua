@@ -15,7 +15,7 @@ local clock = require "story.clock"
 local M = {}
 
 M.DEF = {
-  essay = { { title = "Research", share = 0.35 }, { title = "Draft", share = 0.45 }, { title = "Revise", share = 0.20, wait = "comments" } },
+  essay = { { title = "Research", share = 0.35 }, { title = "Write", share = 0.45 }, { title = "Revise", share = 0.20, wait = "comments" } },
   group = { { title = "Own part", share = 0.55 }, { title = "Put together", share = 0.45, wait = "meeting" } },
 }
 M.RULE = {
@@ -85,6 +85,13 @@ function M.current(task)
   if not task.steps then return nil end
   for i = 1, #task.steps do if task.done < finish_of(task, i) then return i end end
   return #task.steps
+end
+
+-- The rule as it applies to this plan, with the day of the meeting.
+function M.rule(plan, item)
+  local wait = item.steps[#item.steps].wait
+  local m = wait == "meeting" and M.meeting(plan)
+  return m and M.RULE.meeting:gsub("the team meets", "the team meets on day " .. m.day .. ", " .. clock.fmt(m.start), 1) or M.RULE[wait]
 end
 
 local function meeting(plan)
@@ -167,6 +174,25 @@ function M.meet(state, task, there)
     " Putting it together will take " .. clock.hm(M.UNPREPARED) .. " longer."
 end
 
+-- Booked minutes from day `first` to day `last` that fell into a wait: the hours
+-- were there, but there was nothing to do in them yet.
+M.WAIT = { comments = "the comments on your draft", feedback = "feedback on the first version", meeting = "the team meeting" }
+function M.waste(state, task, first, last)
+  if not task.steps then return 0 end
+  local n, sum = #task.steps, 0
+  local before, wait = task.steps[n - 1], task.steps[n].wait
+  if not (wait and before.day) then return 0, wait end
+  local m = wait == "meeting" and meeting(state.baseline)
+  for _, s in ipairs(state.baseline.slots) do
+    if s.item == task.key and s.day >= (first or 1) and s.day <= (last or state.days) then
+      local from = s.day > before.day and s.start or (s.day == before.day and math.max(s.start, before.minute) or s.finish)
+      local waits = wait ~= "meeting" and s.day == before.day or (m and (s.day < m.day or (s.day == m.day and s.start < m.start)))
+      if waits then sum = sum + math.max(0, s.finish - from) end
+    end
+  end
+  return sum, wait
+end
+
 -- What the player's own guesses say will go wrong with the waiting, in words.
 function M.warnings(plan, item)
   if not item.steps then return {} end
@@ -182,6 +208,8 @@ function M.warnings(plan, item)
     if before < first then
       out[1] = item.title .. ": " .. (before > 0 and ("only " .. clock.hm(before)) or "nothing") .. " booked before the team meets on day " .. m.day ..
         ". Your own part needs " .. clock.hm(first) .. " by your guess."
+    elseif #slots > 0 and slots[#slots].day <= m.day and (slots[#slots].day < m.day or slots[#slots].start < m.start) then
+      out[1] = item.title .. ": nothing booked after the team meets on day " .. m.day .. ". Putting it together needs " .. clock.hm(item.estimate - first) .. " by your guess."
     elseif before > first then
       out[1] = item.title .. ": " .. clock.hm(before - first) .. " too much before the team meets on day " .. m.day .. ". That time will be left over."
     end
