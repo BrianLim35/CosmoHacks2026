@@ -128,7 +128,7 @@ function M.describe_action(state, l)
   elseif r == "offer" then
     local m = moments.get(l.moment)
     if not m then return nil end
-    return "Free until " .. clock.fmt(sim.free_until(state)) .. ". Open now: " .. m.label .. ", which counts towards what " .. state.profile.name .. " hopes for."
+    return "Free until " .. clock.fmt(sim.free_until(state)) .. ". Open now: " .. m.label .. ", which counts towards what you hope for."
   elseif r == "next_block" then
     return "Skipped ahead to " .. clock.fmt(l.to) .. "."
   elseif r == "done" then

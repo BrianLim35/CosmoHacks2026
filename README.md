@@ -1,6 +1,6 @@
 # The Opportunity Atlas
 
-A Defold game about planning a university semester. You create a fictional student, estimate how long each piece of coursework will take, build a day-by-day timetable for a compressed two-week semester, and lock it. Then you live it: work, classes, shifts and rest run almost instantly on a simulated clock, tasks take as long as they really take (which you cannot see in advance), and surprises arrive on their own. At the end the game compares your original plan with what happened and gives you lessons for the next semester's plan.
+A Defold game about planning a university semester. You play as yourself: say a little about your own semester, estimate how long each piece of coursework will take, build a day-by-day timetable for a compressed two-week semester, and lock it. Then you live it: work, classes, shifts and rest run almost instantly on a simulated clock, tasks take as long as they really take (which you cannot see in advance), and surprises arrive on their own. At the end the game compares your original plan with what happened and gives you lessons for the next semester's plan.
 
 Everything in the game is fiction and all numbers are illustrative. It never reads or stores real personal data.
 
@@ -27,7 +27,7 @@ The game saves in the browser (IndexedDB). A private window starts fresh.
 
 New players are offered a three-day **practice semester** with a guide. It never touches the real save, and Esc on the campus opens it again.
 
-1. **Create a student** (Activities, or the Atlas Board). Course load, job, commute and family duties decide the fixed commitments.
+1. **About you** (Activities, or the Atlas Board). A name if you like, then what is closest to your own life: course load, job, commute and family duties decide the fixed commitments.
 2. **Estimate** each task. The game shows what the same task took five other students; how long it takes yours is hidden.
 3. **Build the timetable** (Schedule): pick a day, an activity, a start time and a length, then add it. **Quick plan** makes a starting point. Add **Contingency** blocks (spare time for work that runs long) and **Free time**.
 4. **Review and lock.** Warnings never block you. Once locked, the timetable never changes.
@@ -35,7 +35,7 @@ New players are offered a three-day **practice semester** with a guide. It never
    In free time, **campus activities** (friends, feedback, a mock interview) are there to find. They are never scored.
 6. **Events** happen by chance from day 2: invitations you can decline, and disruptions you cannot. Each option says what it costs now and what it adds later.
 7. **Weekly reviews** on days 7 and 14, then **semester results**: eight scores, your estimates against what each task needed, what each score cost, ranked lessons, and the moments worth remembering. The lessons appear when you plan the next semester.
-8. **Next semester** brings different assignments and dates. **Restart semester** and **New student** (Profile) ask before leaving a semester in progress and keep it in the history as unfinished.
+8. **Next semester** brings different assignments and dates. **Restart semester** and **Change about you** (Profile) ask before leaving a semester in progress and keep it in the history as unfinished.
 
 See [how to use](docs/how-to-use.md) for a fuller guide, [minute-clock semester](docs/minute-clock-semester.md) for the exact rules, [does the feedback teach?](docs/learning.md), the [playtest guide](docs/playtest-guide.md) and the [roadmap](docs/roadmap.md).
 

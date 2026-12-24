@@ -15,6 +15,7 @@ local tab_guard = require "save.tab_guard"
 local quick_input = require "ui.quick_input"
 local story_sim = require "story.sim"
 local clock = require "story.clock"
+local profile_mod = require "story.profile"
 local timetable = require "story.timetable"
 local moments = require "story.moments"
 local story_text = require "ui.story_text"
@@ -402,7 +403,7 @@ local function context(self)
       -- a student being replaced goes into the history first, never lost
       if not self.practice then story_sim.retire(self.data.story_history, self.data.story) end
       self.data.story, self.offer = st, nil
-      toast(self, "Plan " .. st.profile.name .. "'s semester.")
+      toast(self, profile_mod.called(st.profile, "Your semester") .. ". Plan it your way.")
       open_root(self, "schedule")
       changed(self)
       return true
@@ -456,7 +457,7 @@ local function context(self)
       if not nxt then toast(self, reason, true); return end
       story_sim.retire(self.data.story_history, old)
       self.data.story = nxt
-      toast(self, "A fresh start for " .. nxt.profile.name .. ". The old attempt is kept in Performance.")
+      toast(self, profile_mod.called(nxt.profile, "A fresh start") .. ". The old attempt is kept in Performance.")
       open_root(self, "schedule")
       changed(self)
     end,
@@ -573,7 +574,7 @@ local function top_bar(self)
   ui:box(theme.W / 2, theme.H - theme.TOP_HEIGHT / 2, theme.W, theme.TOP_HEIGHT, theme.bar)
   ui:text(20, theme.H - 25, "THE OPPORTUNITY ATLAS", { pivot = gui.PIVOT_W, font = "head", color = theme.white })
   ui:card(470, theme.H - 25, 190, 32, self.practice and theme.blue or theme.story)
-  ui:text(470, theme.H - 25, self.practice and "PRACTICE" or "STORY (FICTIONAL)", { font = "small", color = theme.white })
+  ui:text(470, theme.H - 25, self.practice and "PRACTICE" or "YOUR SEMESTER", { font = "small", color = theme.white })
   -- stays for as long as it is true, unlike the message that explains it
   local trouble = self.save_trouble and tab_guard.SHORT[self.save_trouble]
   ui:text(theme.W - 20, theme.H - 25, trouble or "F enter | Esc menu",
@@ -657,7 +658,7 @@ local function guide_card(self)
     buttons = { { "Leave practice", "guide:leave", self.ctx.practice_end, "secondary" } }
   elseif self.offer and not self.screen and not self.data.story then
     title = "New here?"
-    text = "Plan a student's semester, live it on this campus, and see how the plan held up. " ..
+    text = "Plan your semester, live it on this campus, and see how the plan held up. " ..
       "Three practice days show you how, in about three minutes."
     buttons = { { "Show me", "guide:start", self.ctx.practice_start, "story" }, { "Skip", "guide:skip", self.ctx.practice_decline, "secondary" } }
   else return end
