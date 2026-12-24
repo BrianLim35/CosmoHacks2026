@@ -50,17 +50,17 @@ end
 local function setup_prompt(ui, ctx, story)
   local y = layout.TOP
   if not story then
-    y = y - layout.label(ui, y, "A made-up student is about to plan a whole semester: first you choose their " ..
-      "circumstances, then you plan every day, lock the timetable, and live it. It never touches your real data.",
+    y = y - layout.label(ui, y, "This is your semester. Say a little about yourself, plan every day of it, lock the timetable, " ..
+      "and live it. The classes, people and surprises are invented; the planning is yours.",
       { color = theme.story }) - 14
-    layout.row(ui, y - 22, 44, { { label = "Create a student", id = "act:new", style = "story", run = function() ctx.open("story_setup") end } })
+    layout.row(ui, y - 22, 44, { { label = "Start my semester", id = "act:new", style = "story", run = function() ctx.open("story_setup") end } })
     if not ctx.practice() then
       layout.row(ui, y - 78, 44, { { label = "Practise first: 3 days", id = "act:practice", style = "secondary", run = ctx.practice_start } })
     end
     return
   end
   if story.phase == "planning" then
-    y = y - layout.label(ui, y, story.profile.name .. "'s semester is not planned yet. When you lock the " ..
+    y = y - layout.label(ui, y, "Your semester is not planned yet. When you lock the " ..
       "timetable the semester begins.", { color = theme.story }) - 14
     layout.row(ui, y - 22, 44, { { label = "Continue planning", id = "act:plan", style = "story", run = function() ctx.open_root("schedule") end } })
     return
@@ -146,7 +146,7 @@ function M.build(ui, ctx, args)
   layout.label(ui, y, "Day " .. story.day .. " of " .. story.days .. ", " .. view.weekday .. "  " .. view.clock,
     { font = "head" })
   charts.stress(ui, layout.RIGHT, y - 14, story.stress)
-  layout.label(ui, y - 28, story.profile.name .. ": " .. sim.band(story).label .. ", stress " ..
+  layout.label(ui, y - 28, "You: " .. sim.band(story).label:lower() .. ", stress " ..
     string.format("%.1f", story.stress) .. "/10", { font = "small", color = theme.muted })
   local early = sim.all_work_done(story)
   local act = view.action
@@ -192,6 +192,11 @@ function M.build(ui, ctx, args)
   local pace, why = sim.pace(story)
   if pace < 100 and act.id ~= "sleep" then
     y = y - layout.label(ui, y, "Tired: work goes " .. (100 - pace) .. "% slower. " .. (#why > 1 and why[1] == "stretch" and "Half an hour's break helps with part of that." or TIRED[why[1]]), { font = "small", color = theme.red }) - 2
+  end
+  local todo = sim.todo(story)
+  if todo.carried > 0 then
+    y = y - layout.label(ui, y, "Carried over: " .. clock.hm(todo.carried) .. (todo.today > 0 and (", on top of " .. clock.hm(todo.today) .. " booked today.") or ". It piles up until you do it."),
+      { font = "small", color = theme.red }) - 2
   end
   if view.next_commitment then
     local n = view.next_commitment

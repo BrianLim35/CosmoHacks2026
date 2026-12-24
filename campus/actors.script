@@ -12,13 +12,17 @@ local figures = require "campus.figures"
 local geometry = require "campus.geometry"
 local mesh_buffer = require "campus.mesh_buffer"
 local walk_cache = require "campus.walk_cache"
+local rooms = require "campus.rooms"
 
 local PROFILE = false -- true: print the average actor update cost every 300 frames (debug builds)
 local SLOT = 1560 -- vertices reserved for a person; tests/campus_test.lua keeps every look inside it
 local IDLE_BOB = 0.025
 local PLAYER_IDLE_INTERVAL = 1 / 20 -- seconds, not frames, so fast displays cost no more
 
+local INSIDE = { -8, 0, rooms.Z - 6, 8, 4, rooms.Z + 6 }
+local INDOORS = vmath.vector4(1.02, 1.0, 0.96, 0)
 local function bounds()
+  if shared.scene.place then return INSIDE end
   local b = locations.BOUNDS
   return { b.min_x, 0, b.min_z, b.max_x, 3, b.max_z }
 end
@@ -66,12 +70,32 @@ function update(self, dt)
   local pose = shared.pose
   movement.step(self.player, self.world, input.x, input.y, view.yaw, dt, pose.speed)
   sync_shared(self)
+  local lit = shared.scene.place and INDOORS or self.tint
+  if lit and lit ~= self.lit then self.lit = lit; go.set("#mesh", "tint", lit) end
 
   local t0 = PROFILE and socket.gettime()
   local calm = shared.settings.reduced_motion
   self.clock = self.clock + dt
   local dirty = false
   local p = self.player
+
+  -- indoors the player is where the activity is, in its pose
+  local scene = shared.scene
+  if (scene.place or false) ~= (self.inside or false) then self.inside, self.player_next = scene.place or false, 0 end
+  if scene.place then
+    if self.clock >= self.player_next then
+      self.player_next = self.clock + (calm and 0.5 or 1 / 40)
+      local spot = rooms.spot(scene.place, scene.kind)
+      local run = spot.act == "run"
+      local sway, glance = 0, 0
+      if not calm then sway, glance = idle(self.clock * 3) end
+      draw(self, spot.x, rooms.Z + spot.z, spot.yaw, { shirt = figures.colors.student, phase = calm and 0.8 or (run and self.clock * 8 or self.clock * 3), moving = run,
+        act = not run and spot.act or nil, prop = spot.prop, sit = spot.sit, slump = pose.slump, 
+        bounce = (spot.lift or 0) + (calm and 0 or math.sin(self.clock * 2) * IDLE_BOB * 0.5), sway = sway * 0.5, glance = glance })
+      mesh_buffer.commit(self.mesh_path, self.target, bounds())
+    end
+    return
+  end
 
   -- the player: every frame while walking, otherwise at a lower rate
   if p.moving or (pose.act and not calm) or self.clock >= (self.player_next or 0) or self.used == 0 or self.last_slump ~= pose.slump then
@@ -114,7 +138,8 @@ function on_message(self, message_id, message)
     self.player.target = nil
     sync_shared(self)
   elseif message_id == hash("daylight") then
-    go.set("#mesh", "tint", vmath.vector4(message.tint[1], message.tint[2], message.tint[3], message.glow or 0))
+    self.tint = vmath.vector4(message.tint[1], message.tint[2], message.tint[3], message.glow or 0)
+    self.lit = nil
     go.set("#mesh", "haze", vmath.vector4(message.haze[1], message.haze[2], message.haze[3], 1))
   end
 end

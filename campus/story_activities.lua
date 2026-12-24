@@ -12,10 +12,10 @@ activities.register("story", function(place_id, ctx)
   local story = ctx.data.story
   if place_id == "board" then
     if not story then
-      return { { label = "Create a student", hint = "Start a fictional semester", style = "story",
+      return { { label = "Start my semester", hint = "Plan it, then live it", style = "story",
         run = function() ctx.open("story_setup") end } }
     elseif story.phase == "planning" then
-      return { { label = "Continue planning the semester", hint = story.profile.name, style = "story",
+      return { { label = "Continue planning the semester", hint = "Nothing is locked yet", style = "story",
         run = function() ctx.open_root("schedule") end } }
     elseif story.phase == "locked" then
       return { { label = "Continue the semester", hint = "Day " .. story.day .. ", " .. clock.fmt(story.minute), style = "story",

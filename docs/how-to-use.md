@@ -55,6 +55,10 @@ Each answer covers exactly the time it names. "Use contingency time until 15:00"
 
 **Tiredness.** Work goes at full speed until you have worked three hours without a break, six hours in a day, or your stress is above 6.5. Then the same work takes a little longer (15% for one of these, 30% at most), and the panel says so. Any break, a lighter day or an evening off brings the speed back. What you lose to tiredness is never counted as a bad estimate.
 
+**Inside the buildings.** Walk to a door and go in, and you are in the room: the lecture hall, the library, your dorm. Choose something to do there and you see yourself doing it while the clock runs to the end of it, in a couple of seconds; any key moves on. **Follow the plan** skips the scenes and the walking.
+
+**To do.** On the campus a card lists what is outstanding. Study you booked and did not do is carried over to the next day and piles up until you do it; choosing a line walks to where that work is done. The locked timetable does not change.
+
 **Campus activities.** In free time, buildings offer something small to do: friends at the Student Centre or the Recreation Centre, feedback and polishing at the Library, a question for the lecturer, a CV check or mock interview at the Career Centre, coffee, or cooking. Open **On campus now** in Activities, or walk in. They take real time on the clock, lower stress or help a task, and people remember earlier visits. They are never scored. Each student also has a **hope** for the semester (grades, career or balance), and the results say how it went under **Moments**.
 
 ## 3. Learn from it (Performance, key 4)
@@ -76,6 +80,6 @@ A score with nothing to judge shows "n/a" and is left out of the total. The righ
 
 ## 4. Again (Next semester, Profile, key 5)
 
-**Next semester** keeps the same student. From the second semester the assignments change (a statistics worksheet instead of a problem set, a team pitch instead of slides...) and the deadlines move by up to a day, so a copied plan does not fit. There is one more small assignment, and lectures or shifts can be at other times; the planner lists what is new. It also shows how far off your estimate for similar work was last time.
+**Next semester** keeps what you said about yourself. From the second semester the assignments change (a statistics worksheet instead of a problem set, a team pitch instead of slides...) and the deadlines move by up to a day, so a copied plan does not fit. There is one more small assignment, and lectures or shifts can be at other times; the planner lists what is new. It also shows how far off your estimate for similar work was last time.
 
-**Restart semester** starts the same student over with a new seed; **New student** goes back to student creation. If a semester is in progress, the game asks first. A semester you leave is kept in Performance as "not finished", with no score, and cannot be resumed. Finished semesters are never removed by a restart.
+**Restart semester** starts over with a new seed; **Change about you** goes back to the page about you. If a semester is in progress, the game asks first. A semester you leave is kept in Performance as "not finished", with no score, and cannot be resumed. Finished semesters are never removed by a restart.

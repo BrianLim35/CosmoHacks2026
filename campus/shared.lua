@@ -7,6 +7,8 @@
 --   settings written by the GUI from the save file
 --   time     written by the GUI, read by the crowd: the minute the light shows
 --   camera   written by the GUI (a panel is open), read by the camera
+--   scene    written by the GUI: the building the player is in (place) and what
+--            they do there (kind), read by the room, actors and camera
 local M = {
   input = { x = 0, y = 0, target = nil, turn = 0, zoom = 0 },
   player = { x = 0, z = 0, yaw = 0 },
@@ -15,6 +17,7 @@ local M = {
   settings = { reduced_motion = false },
   time = { minute = 720, weekend = false },
   camera = { panel = false },
+  scene = { place = nil, kind = "in" },
 }
 
 function M.stop()
