@@ -168,8 +168,8 @@ function M.new(profile, seed, opts)
   local shape
   if vary and M.SHAPES then
     local own = { rng = spread_seed(seed + 131) }
-    shape = opts.shape and shapes.get(opts.shape) or shapes.choose(function(n) return math.floor(next_random(own) * n) + 1 end, opts.previous and opts.previous.shape)
-    state.shape = shape.id
+    shape = opts.shape and shapes.get(opts.shape) or shapes.choose(function(n) return math.floor(next_random(own) * n) + 1 end, opts.previous and opts.previous.shapes)
+    state.shape, state.shapes = shape.id, shapes.remember(opts.previous and opts.previous.shapes, shape.id)
     if not shape.coursework then shape = nil end
   end
   if shape then work = shape.coursework
@@ -1939,7 +1939,7 @@ function M.next_semester(old, seed)
   for id in pairs(old.seen) do happened[id] = true end
   return M.new(old.profile, seed or (old.seed + 1), { semester = (old.semester or 1) + 1, previous = { overall = old.result.overall,
     hope = moments.hope(old).reached or nil,
-    shape = old.shape, bias = old.result.bias, lessons = old.result.lessons, lesson_ids = old.result.lesson_ids, measures = compare.measures(old), estimates = estimates, events = happened } })
+    shapes = old.shapes, bias = old.result.bias, lessons = old.result.lessons, lesson_ids = old.result.lesson_ids, measures = compare.measures(old), estimates = estimates, events = happened } })
 end
 
 ---------------------------------------------------------------------------
@@ -1987,6 +1987,7 @@ function M.sanitize(raw, issues, data)
   if not PHASES[raw.phase] then raw.phase = raw.baseline and "locked" or "planning" end
   raw.finished = raw.phase == "finished"
   if not shapes.get(raw.shape) then raw.shape = nil end
+  if type(raw.shapes) ~= "table" then raw.shapes = nil end
   if type(raw.step_need) ~= "table" then raw.step_need = nil end
   for key, list in pairs(raw.step_need or {}) do
     local good = type(list) == "table" and steps.DEF[key] and #list == #steps.DEF[key]

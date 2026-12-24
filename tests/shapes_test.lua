@@ -12,10 +12,12 @@ suite:test("the first semester has no shape, later ones never the same twice run
   local seen = {}
   for seed = 1, 60 do
     check.equal(sim.new(strategies.PEOPLE[1], seed).shape, nil)
-    for _, before in ipairs(shapes.LIST) do
-      local s = sim.new(strategies.PEOPLE[1], seed, { semester = 2, previous = { shape = before.id, lessons = {} } })
-      check.truthy(s.shape ~= before.id)
-      seen[s.shape] = true
+    local had, last, shapes_so_far = {}, nil, nil
+    for semester = 2, 9 do
+      local s = sim.new(strategies.PEOPLE[1], seed + semester, { semester = semester, previous = { shapes = shapes_so_far, lessons = {} } })
+      check.truthy(s.shape ~= last, "twice running")
+      if semester <= 5 then check.falsy(had[s.shape], "all four before any comes again"); check.truthy(s.shape ~= "mixed") end
+      had[s.shape], last, shapes_so_far, seen[s.shape] = true, s.shape, s.shapes, true
     end
   end
   for _, s in ipairs(shapes.LIST) do check.truthy(seen[s.id], s.id) end
