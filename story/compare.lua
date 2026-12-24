@@ -78,11 +78,27 @@ function M.show(id, measures)
   end
 end
 
--- The finished semesters that have figures, oldest first: { semester, measures }.
-function M.finished(history)
-  local out = {}
-  for i, h in ipairs(history or {}) do
-    if type(h) == "table" and type(h.measures) == "table" and type(h.measures.error) == "number" then out[#out + 1] = { semester = i, measures = h.measures } end
+-- Which semester of which student an entry of the history was. The place in
+-- the list says neither: semesters given up and other students are in it too.
+function M.semester_of(h)
+  local n = h.semester or (type(h.record) == "table" and (h.record.semester or 1))
+  return type(n) == "number" and n or nil
+end
+
+-- The semesters this student finished one after the other just before
+-- semester `now`, oldest first: { semester, measures }.
+function M.finished(history, name, now)
+  local out, want = {}, now - 1
+  for i = #(history or {}), 1, -1 do
+    local h = history[i]
+    if type(h) == "table" then
+      if want < 1 or h.name ~= name then break end
+      if not h.unfinished and M.semester_of(h) == want then
+        if type(h.measures) ~= "table" or type(h.measures.error) ~= "number" then break end
+        table.insert(out, 1, { semester = want, measures = h.measures })
+        want = want - 1
+      end
+    end
   end
   return out
 end
@@ -131,7 +147,7 @@ function M.notebook(history, most)
   for i, h in ipairs(history or {}) do
     local m = type(h) == "table" and type(h.measures) == "table" and h.measures or {}
     if type(m.guessed) == "number" and type(m.needed) == "number" and m.guessed > 0 and m.needed > 0 then
-      rows[#rows + 1] = { semester = i, guessed = m.guessed, needed = m.needed }
+      rows[#rows + 1] = { semester = M.semester_of(h) or i, name = h.name, guessed = m.guessed, needed = m.needed }
       if #rows > (most or 3) then table.remove(rows, 1) end
     end
   end
