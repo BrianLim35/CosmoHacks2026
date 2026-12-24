@@ -17,7 +17,7 @@ function M.build(ui, ctx, args)
   else row("Practice semester (3 days, with a guide)", "pause:practice", "secondary", ctx.practice_start) end
   row("Help and controls", "pause:help", "secondary", function() ctx.open("help") end)
   if ctx.data.story then
-    row("Restart or change student (Profile)", "pause:student", "secondary", function() ctx.open_root("profile") end)
+    row("Restart or change about you (Profile)", "pause:student", "secondary", function() ctx.open_root("profile") end)
   end
   row(ctx.settings.reduced_motion and "Reduced motion: ON (tap to turn off)" or "Reduced motion: OFF (tap to turn on)",
     "pause:rm", "secondary", ctx.toggle_reduced_motion)

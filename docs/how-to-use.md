@@ -76,6 +76,6 @@ A score with nothing to judge shows "n/a" and is left out of the total. The righ
 
 ## 4. Again (Next semester, Profile, key 5)
 
-**Next semester** keeps the same student. From the second semester the assignments change (a statistics worksheet instead of a problem set, a team pitch instead of slides...) and the deadlines move by up to a day, so a copied plan does not fit. There is one more small assignment, and lectures or shifts can be at other times; the planner lists what is new. It also shows how far off your estimate for similar work was last time.
+**Next semester** keeps what you said about yourself. From the second semester the assignments change (a statistics worksheet instead of a problem set, a team pitch instead of slides...) and the deadlines move by up to a day, so a copied plan does not fit. There is one more small assignment, and lectures or shifts can be at other times; the planner lists what is new. It also shows how far off your estimate for similar work was last time.
 
-**Restart semester** starts the same student over with a new seed; **New student** goes back to student creation. If a semester is in progress, the game asks first. A semester you leave is kept in Performance as "not finished", with no score, and cannot be resumed. Finished semesters are never removed by a restart.
+**Restart semester** starts over with a new seed; **Change about you** goes back to the page about you. If a semester is in progress, the game asks first. A semester you leave is kept in Performance as "not finished", with no score, and cannot be resumed. Finished semesters are never removed by a restart.

@@ -181,6 +181,20 @@ suite:test("autoplan: places work before deadlines without clashes", function()
   check.truthy(timetable.total_of_kind(s.plan, "buffer") > 0, "contingency reserved")
 end)
 
+suite:test("the player is themself: a name is welcome, never required, and nobody is called Alex", function()
+  local p = profile.default()
+  check.equal(p.name, "")
+  p = assert(profile.validate(p))
+  check.equal(p.name, profile.NO_NAME)
+  check.equal(profile.called(p, "Your semester"), "Your semester")
+  p.name = "Sam"
+  check.equal(profile.called(p, "Your semester"), "Your semester, Sam")
+  local s = planning({ focus = "balance" }); lock(s, 1)
+  while s.phase == "locked" do assert(sim.end_day(s, true)) end
+  local said = table.concat(require("story.moments").highlights(s), " ") .. require("story.content").hope(s.profile)
+  check.falsy(said:find("Hopes to", 1, true)); check.falsy(said:find("Alex", 1, true))
+end)
+
 suite:test("profile effects: fixed commitments follow the student's circumstances", function()
   local light = planning({ load = "light", job = "none" })
   local heavy = planning({ load = "heavy", job = "weekday", care = "some", commute = "long" })

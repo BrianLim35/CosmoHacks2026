@@ -1,5 +1,5 @@
--- Profile: the fictional student, what their circumstances change, and
--- accessibility options. Nothing here is about the player's real life.
+-- Profile: what the player said about themself, what it changes, and
+-- accessibility options.
 local theme = require "ui.theme"
 local layout = require "ui.layout"
 local profile = require "story.profile"
@@ -14,7 +14,7 @@ function M.build(ui, ctx, args)
   if story then
     local p = story.profile
     y = y - layout.label(ui, y, p.name, { font = "head" }) - 2
-    y = y - layout.label(ui, y, "A fictional student. " .. (story.phase == "locked" and ("Day " .. story.day .. ", " ..
+    y = y - layout.label(ui, y, "" .. (story.phase == "locked" and ("Day " .. story.day .. ", " ..
       sim.band(story).label .. ", stress " .. string.format("%.1f", story.stress) .. "/10.") or
       (story.phase == "planning" and "Planning the semester." or "Semester finished.")),
       { font = "small", color = theme.story }) - 6
@@ -29,7 +29,7 @@ function M.build(ui, ctx, args)
     y = y - 10
     local confirm = args.confirm
     if ctx.practice() then
-      layout.label(ui, y, "This is a practice student. Nothing here is saved.", { font = "small", color = theme.muted })
+      layout.label(ui, y, "This is practice. Nothing here is saved.", { font = "small", color = theme.muted })
       layout.row(ui, y - 48, 36, { { label = "Leave practice", id = "prof:practice", style = "secondary", font = "small", run = ctx.practice_end } })
       y = y - 76
       confirm = nil
@@ -47,7 +47,7 @@ function M.build(ui, ctx, args)
         return function()
           if not sim.in_progress(story) then run(); return end
           local where = story.phase == "locked" and ("day " .. story.day .. " of the semester") or "a timetable in progress"
-          args.confirm = { yes = yes, run = run, text = "Leave " .. p.name .. "'s semester (" .. where .. ")? It is kept in " ..
+          args.confirm = { yes = yes, run = run, text = "Leave this semester (" .. where .. ")? It is kept in " ..
             "Performance as unfinished, with no score, and cannot be resumed." }
           ctx.render()
         end
@@ -58,15 +58,15 @@ function M.build(ui, ctx, args)
         entries[1] = { label = "Restart semester", id = "prof:restart", style = "secondary", font = "small",
           run = guarded("Restart semester", ctx.story_restart) }
       end
-      entries[#entries + 1] = { label = "New student", id = "prof:new", style = "secondary", font = "small",
-        run = guarded("Create a new student", function() ctx.open("story_setup") end) }
+      entries[#entries + 1] = { label = "Change about you", id = "prof:new", style = "secondary", font = "small",
+        run = guarded("Leave and change", function() ctx.open("story_setup") end) }
       layout.row(ui, y - 18, 36, entries)
       y = y - 44
     end
     end
   else
-    y = y - layout.label(ui, y, "No student yet. Create one from Activities.", { color = theme.muted }) - 8
-    layout.row(ui, y - 18, 36, { { label = "Create a student", id = "prof:new", style = "story", run = function() ctx.open("story_setup") end } })
+    y = y - layout.label(ui, y, "Nothing here yet. Say a little about yourself and plan your semester.", { color = theme.muted }) - 8
+    layout.row(ui, y - 18, 36, { { label = "Start my semester", id = "prof:new", style = "story", run = function() ctx.open("story_setup") end } })
     y = y - 50
   end
   layout.footer(ui, y, 34, {
