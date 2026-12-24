@@ -10,7 +10,9 @@ local checksum = require "save.checksum"
 
 local M = {}
 
-local APP = "OpportunityAtlas"
+-- Two builds on one address would share a save; a build made for comparing can
+-- set its own name with `[atlas] save_name` (never set in the released game).
+local APP = sys and sys.get_config_string and sys.get_config_string("atlas.save_name", "OpportunityAtlas") or "OpportunityAtlas"
 local FILE, BACKUP, GOOD, DAMAGED = "atlas_save", "atlas_save_backup", "atlas_save_good", "atlas_save_damaged"
 local SUM, LIST = "sum", "story_history"
 

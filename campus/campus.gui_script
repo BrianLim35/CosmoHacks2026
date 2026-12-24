@@ -51,7 +51,7 @@ local A = {
   up = hash("up"), down = hash("down"), left = hash("left"), right = hash("right"),
   forward = hash("move_forward"), backward = hash("move_back"), strafe_left = hash("move_left"),
   strafe_right = hash("move_right"), turn_left = hash("turn_left"), turn_right = hash("turn_right"),
-  interact = hash("interact"), tab = hash("tab"), text = hash("text"), backspace = hash("backspace"),
+  interact = hash("interact"), tab = hash("tab"), shift = hash("shift"), text = hash("text"), backspace = hash("backspace"),
   submit = hash("submit"), zoom_in = hash("zoom_in"), zoom_out = hash("zoom_out"),
 }
 local NAV_KEYS = {}
@@ -209,11 +209,14 @@ local function refresh_campus(self)
         self.guide = "Next: " .. nxt.title .. " at " .. clock.fmt(nxt.start) .. ". Press 3."
       end
       -- free to move: mark the places with something to do there now
-      local any
+      local open = {}
       for _, m in ipairs(moments.list) do
-        if moments.available(story, m) then self.offers[m.place], any = (self.offers[m.place] or 0) + 1, true end
+        if moments.available(story, m) then self.offers[m.place] = (self.offers[m.place] or 0) + 1; open[#open + 1] = m.label end
       end
-      if any then self.guide = "Free time. Numbers on the signs count things to do there now." end
+      if #open > 0 then
+        self.guide = (nxt and nxt.start > story.minute and ("Free until " .. clock.fmt(nxt.start)) or "Free time") .. ". Open now: " .. open[1] ..
+          (#open > 1 and (", and " .. (#open - 1) .. " more on the signs") or "") .. "."
+      end
     end
   end
 end
@@ -363,7 +366,6 @@ local function context(self)
       if self.practice then return end
       self.practice = { kept = self.data.story, progress = tutorial.new() }
       self.data.story, self.offer = nil, nil
-      self.data.settings.tutorial_seen = true
       self.toast = nil
       close(self)
       msg.post("/actors#actors", "place_player", locations.PLAYER_START)
@@ -373,6 +375,7 @@ local function context(self)
     practice_end = function()
       if not self.practice then return end
       local finished = self.data.story and self.data.story.phase == "finished"
+      self.data.settings.tutorial_seen = true -- not before: a page closed halfway offers it again
       self.data.story, self.practice, self.trans = self.practice.kept, nil, nil
       if finished then -- what the guide has shown need not be explained again
         for _, id in ipairs({ "plan_estimates", "plan_timetable", "activities" }) do self.data.settings.tips_seen[id] = true end
@@ -698,7 +701,8 @@ draw = function(self)
     controls[#controls + 1] = { id = tostring(item.id), label = item.label or item.id, x = item.x, y = theme.H - item.y }
   end
   local focused = ui.keyboard and ui:focused()
-  page_text.publish(ui.said, controls, focused and (focused.label or focused.id) or self.toast)
+  -- with nothing in focus on a new panel, at least its first words are read out
+  page_text.publish(ui.said, controls, focused and tostring(focused.label or focused.id) or (self.screen and ui.said[1]) or "", ui.alert or self.toast)
 end
 
 ---------------------------------------------------------------------------
@@ -774,7 +778,7 @@ local function update_labels(self)
     names[label.id] = label
   end
   local right = self.screen and self.panel_left or theme.W
-  local bottom = self.guide_top or (theme.NAV_HEIGHT + (self.screen and 4 or 58))
+  local bottom = self.guide_top or (theme.NAV_HEIGHT + (self.screen and 4 or (self.prompt_tall or 40) + 18))
   local placed = labels.arrange(entries, { left = 0, right = right, bottom = bottom,
     top = theme.H - theme.TOP_HEIGHT - (self.toast and self.toast_h + 8 or 0) })
   for id, tag in pairs(placed) do
@@ -810,14 +814,19 @@ local function update_prompt(self)
   local p = shared.player
   local near = not self.screen and movement.nearest(self.doors, p.x, p.z, INTERACT_RADIUS) or nil
   self.near = near and near.id or nil
-  local text = near and ("Enter or F: go into " .. locations.get(near.id).name) or (not self.screen and not self.guide_top and self.guide)
+  -- the student usually stands at a door, so the guide goes under the door's line
+  local guide = not self.screen and not self.guide_top and self.guide or nil
+  local door = near and ("Enter or F: go into " .. locations.get(near.id).name) or nil
+  local text = door and guide and (door .. "\n" .. guide) or door or guide
+  local tall = door and guide and 64 or 40
   if text and text ~= self.prompt_text then
     self.prompt_text = text
     gui.set_text(self.prompt, text)
-    gui.set_size(self.prompt_bg, vmath.vector3(#text * theme.char_width.body + 40, 40, 0))
+    gui.set_size(self.prompt_bg, vmath.vector3(math.max(door and #door or 0, guide and #guide or 0) * theme.char_width.body + 40, tall, 0))
   end
   -- above the guide card when there is one, centred when the view is
-  gui.set_position(self.prompt_bg, vmath.vector3(theme.W / 2, (self.guide_top or theme.NAV_HEIGHT + 12) + 28, 0))
+  gui.set_position(self.prompt_bg, vmath.vector3(theme.W / 2, (self.guide_top or theme.NAV_HEIGHT + 12) + 8 + tall / 2, 0))
+  self.prompt_tall = tall
   gui.set_enabled(self.prompt_bg, text and true or false)
 end
 
@@ -830,6 +839,11 @@ function init(self)
   tab_guard.claim()
   quick_input.start()
   self.data, notice = storage.load(story_sim.sanitize)
+  -- somebody new gets what they asked their system for; afterwards it is their choice here
+  if html5 and not self.data.story and #self.data.story_history == 0 and not self.data.settings.tutorial_seen and
+    html5.run("String(!!(window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches))") == "true" then
+    self.data.settings.reduced_motion = true
+  end
   shared.settings.reduced_motion = self.data.settings.reduced_motion
   self.ctx = context(self)
   self.held = {}
@@ -977,6 +991,7 @@ function on_input(self, action_id, action)
     if spot and spot.drop then spot.drop(action.x, action.y); render(self) end
     return true
   end
+  if action_id == A.shift then self.shift = not action.released; return true end
   if ui.editing and handle_text_entry(self, action_id, action) then return true end
 
   local move = MOVE_KEYS[action_id]
@@ -1010,7 +1025,7 @@ function on_input(self, action_id, action)
   elseif action_id == A.turn_left or action_id == A.turn_right then
     if not self.screen then shared.input.turn = action_id == A.turn_left and -1 or 1 end
   elseif action_id == A.tab then
-    ui:move_focus(1)
+    ui:move_focus(self.shift and -1 or 1)
     render(self)
   elseif self.screen and (action_id == A.up or action_id == A.down or action_id == A.left or action_id == A.right) then
     ui:move_towards(action_id == A.left and -1 or (action_id == A.right and 1 or 0), action_id == A.down and -1 or (action_id == A.up and 1 or 0))

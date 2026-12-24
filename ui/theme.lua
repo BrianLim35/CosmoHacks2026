@@ -23,6 +23,17 @@ M.field = vmath.vector4(1, 1, 1, 1)
 M.real = vmath.vector4(0.14, 0.37, 0.88, 1)    -- "your real plan" mode colour
 M.story = vmath.vector4(0.55, 0.30, 0.70, 1)   -- fictional story mode colour
 
+-- Dark or light letters, whichever read better on a colour.
+local function light(c)
+  local function f(v) return v <= 0.03928 and v / 12.92 or ((v + 0.055) / 1.055) ^ 2.4 end
+  return 0.2126 * f(c.x) + 0.7152 * f(c.y) + 0.0722 * f(c.z)
+end
+function M.contrast(a, b)
+  local x, y = light(a), light(b)
+  return (math.max(x, y) + 0.05) / (math.min(x, y) + 0.05)
+end
+function M.on(color) return M.contrast(M.white, color) >= M.contrast(M.ink, color) and M.white or M.ink end
+
 M.fonts = { small = "small", body = "body", head = "head", title = "title" }
 -- Approximate glyph advance per font (monospace Vera Bold) for layout maths.
 M.char_width = { small = 9.0, body = 10.2, head = 13.2, title = 20.4 }
