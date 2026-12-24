@@ -1415,6 +1415,19 @@ function M.view(state)
   return v
 end
 
+-- What the player can know about an open task: how much is left by their own
+-- guess, how much time is still booked for it before it is due, and the days.
+-- Nothing here comes from the hidden effort.
+function M.outlook(state, t)
+  local booked = 0
+  for _, s in ipairs(state.baseline.slots) do
+    if s.item == t.key and (s.day > state.day or (s.day == state.day and s.finish > state.minute)) and s.day <= t.due then
+      booked = booked + s.finish - (s.day == state.day and math.max(s.start, state.minute) or s.start)
+    end
+  end
+  return { left = math.max(0, t.estimate - t.done), booked = booked, days = t.due - state.day, past = t.done >= t.estimate }
+end
+
 -- An open task that is overdue, or due by tomorrow without enough sessions
 -- still booked to reach its estimate; or nil. Only what the player can see
 -- counts: the plan, the estimate and the hours done.
@@ -1422,13 +1435,8 @@ function M.falling_behind(state, any_day)
   for _, t in ipairs(M.open_tasks(state)) do
     if t.status == "overdue" then return t end
     if t.due - state.day <= 1 or (any_day and t.done > 0) then
-      local booked = 0
-      for _, s in ipairs(state.baseline.slots) do
-        if s.item == t.key and (s.day > state.day or (s.day == state.day and s.finish > state.minute)) and s.day <= t.due then
-          booked = booked + s.finish - (s.day == state.day and math.max(s.start, state.minute) or s.start)
-        end
-      end
-      if t.estimate <= t.done or booked + 30 <= t.estimate - t.done then return t end
+      local o = M.outlook(state, t)
+      if o.past or o.booked + 30 <= o.left then return t end
     end
   end
   return nil

@@ -124,4 +124,16 @@ function M.until_text(minutes)
   return "in " .. clock.hm(minutes)
 end
 
+-- One line about an open task for choosing between several: how urgent it is,
+-- what is left by the player's own guess and what the
+-- timetable still holds for it. The second result is true when that is short.
+function M.outlook(story, t)
+  local o = sim.outlook(story, t)
+  local when = t.status == "overdue" and "overdue" or (o.days <= 0 and "due today") or (o.days == 1 and "due tomorrow") or ("due day " .. t.due)
+  local text = when
+  if o.past then text = text .. ". Past your guess" else text = text .. ". " .. clock.hm(o.left) .. " to go" end
+  text = text .. (o.booked > 0 and (", " .. clock.hm(o.booked) .. " booked") or ", none booked")
+  return text, t.status == "overdue" or o.past or o.booked + 30 <= o.left
+end
+
 return M
