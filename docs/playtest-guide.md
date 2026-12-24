@@ -82,7 +82,7 @@ Ask players who have time to play again, **without telling them what to change**
 | Contingency reserved and used | | |
 | "Work on first" says | | |
 
-After a second semester, **Performance > Lessons > Since last time** shows most of this side by side.
+After a second semester, **Performance > Lessons > Your planning so far** shows most of this side by side.
 
 How to read it:
 

@@ -403,6 +403,23 @@ suite:test("no panel lets text or controls collide, all through several semester
   end
 end)
 
+suite:test("last semester's main lesson is always there with the first piece of work", function()
+  for seed = 1, 25 do
+    local s = assert(sim.new(profile.default(), seed))
+    sim.plan_autoplan(s)
+    assert(sim.confirm_plan(s))
+    require("tests.balance").run(s, seed % 2 == 0 and "follow" or "sensible")
+    if s.result.lessons[1] then
+      s = assert(sim.next_semester(s, seed + 9))
+      local ui, found = fake_ui(), 0
+      local ctx = setmetatable({ data = { story = s, story_history = {}, settings = {} }, practice = function() end, story = function() return s end }, { __index = function() return function() end end })
+      schedule.build(ui, ctx, { step = "estimates", looked = {} })
+      for _, n in ipairs(ui.nodes) do if type(n) == "string" and n:find("From last semester: ", 1, true) then found = found + 1 end end
+      check.equal(found, 1, "seed " .. seed .. ": " .. s.previous.lessons[1])
+    end
+  end
+end)
+
 suite:test("the practice semester teaches every step and always ends in results", function()
   for _, style in ipairs({ "follow", "start" }) do
     local progress, shown = tutorial.new(), {}

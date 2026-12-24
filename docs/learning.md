@@ -18,7 +18,8 @@ In batch 4.6 a scripted returning student scored 81.4 in both semesters. Either 
 - Each score shows the points it lost, and the results name what to work on first.
 - **Compare** puts the planned and lived timetable side by side, and marks each guess on what others needed.
 - Lessons say what happened, why, and what to do. A sound guess that met bad luck is called that. A repeated mistake is called a repeat.
-- **Since last time** compares two semesters: guessing, deadlines, plan kept, stress, unplanned work and contingency.
+- **Your planning so far** puts up to three semesters of the same student side by side: guessing, deadlines, plan kept, stress, unplanned work and contingency. A sentence names a habit, such as guessing too low twice in a row. Scores are not called better or worse, because no two semesters ask the same.
+- **Open tasks** show what priorities need: when a task is due, the hours to go by your own guess, the hours booked for it, and whether it counts double. They never show the real effort, and the order is yours to decide.
 - When planning, five invented students' times are drawn as bars, with the player's guess across them. It never fills anything in. Over 3,000 simulated semesters the middle of the five was as good a guess as the middle of the exact range (off by 14.3% and 14.4%), so nothing is lost by not stating a range nobody could know.
 - The results also say what was put right since last time.
 
