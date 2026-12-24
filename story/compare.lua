@@ -17,16 +17,16 @@ end
 
 -- Plain numbers about a finished semester; small enough to carry in a save.
 function M.measures(state)
-  local r, need, late = state.result, 0, 0
+  local r, need, guessed, late = state.result, 0, 0, 0
   for _, row in ipairs(r.rows or {}) do
-    if row.status ~= "skipped" then need = need + row.need end
+    if row.status ~= "skipped" then need, guessed = need + row.need, guessed + (row.estimate or 0) end
   end
   for _, t in ipairs(state.tasks) do
     if not on_time(t) then late = late + 1 end
   end
   local e = r.estimation or { abs_error = 0, under = 0, over = 0 }
   return { overall = r.overall, error = need > 0 and math.floor(100 * e.abs_error / need + 0.5) or nil,
-    under = e.under, over = e.over, unplanned = r.pools and r.pools.unplanned or 0, late = late,
+    guessed = guessed, needed = need, under = e.under, over = e.over, unplanned = r.pools and r.pools.unplanned or 0, late = late,
     reserved = r.pools and r.pools.buffer_planned or 0, used = r.pools and r.pools.buffer_used or 0,
     followed = metric(r, "adherence"), stress = math.floor(state.stats.peak_stress * 10 + 0.5) / 10 }
 end
@@ -57,6 +57,25 @@ function M.rows(before, now)
     end
   end
   return out
+end
+
+-- The player's own guesses, semester by semester: the last `most` that were
+-- finished, as { semester, guessed, needed }, and what they come to together.
+-- Facts only: how much to change the next guess is for the player to decide.
+function M.notebook(history, most)
+  local rows, guessed, needed = {}, 0, 0
+  for i, h in ipairs(history or {}) do
+    local m = type(h) == "table" and type(h.measures) == "table" and h.measures or {}
+    if type(m.guessed) == "number" and type(m.needed) == "number" and m.guessed > 0 and m.needed > 0 then
+      rows[#rows + 1] = { semester = i, guessed = m.guessed, needed = m.needed }
+      if #rows > (most or 3) then table.remove(rows, 1) end
+    end
+  end
+  if #rows == 0 then return nil end
+  for _, r in ipairs(rows) do guessed, needed = guessed + r.guessed, needed + r.needed end
+  local ratio = needed / guessed
+  return rows, math.abs(ratio - 1) < 0.08 and "In all: close to your guesses." or
+    ("In all: " .. string.format("%.1f", ratio) .. " times your guesses.")
 end
 
 -- One sentence for the results screen, or nil without an earlier semester.
