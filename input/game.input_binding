@@ -64,6 +64,10 @@ key_trigger {
   action: "turn_right"
 }
 key_trigger {
+  input: KEY_T
+  action: "fast"
+}
+key_trigger {
   input: KEY_F
   action: "interact"
 }

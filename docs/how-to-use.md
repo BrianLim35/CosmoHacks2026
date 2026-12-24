@@ -29,6 +29,8 @@ The big **Start** button does the next thing on the timetable and moves the cloc
 
 **Follow the plan until something needs you** presses Start for you, step after step, and stops at the first question, event, the end of the day, or time that could still save a task: work due within a day, or contingency while work has overrun. It says which task, once a day; press again to leave it. On every third day at most it also pauses when something the student hopes for is open on campus. The summary says what ran ("Followed the plan 07:00-19:30 (Lecture, Essay draft...)") and reports any task that was finished on the way, with its real time against your estimate.
 
+**Fast forward** (T, or the button at the bottom right) does the same in sight, day after day: you hurry to each place, the scene is shown for a second and the clock runs on through the nights. It never decides anything. It waits at every question, surprise, weekly review and piece of work falling behind, and carries on by itself once you have answered. Opening a panel holds it; T, or walking off yourself, stops it. Use it to see what your plan does over a whole week.
+
 **Enter** presses the panel's main (purple) button when nothing is selected, so a semester can be played with Enter, Tab and the number keys alone. Shift+Tab goes back. On the timetable the arrows move the block, Enter books it, - and + set its length, Q and E choose the work, Backspace removes a block and F goes to the review.
 
 A commitment accepted during the semester (an extra shift, an interview) is drawn on the locked timetable with a **+**. It lies on top of the plan and never changes it.
