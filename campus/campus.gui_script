@@ -366,7 +366,6 @@ local function context(self)
       if self.practice then return end
       self.practice = { kept = self.data.story, progress = tutorial.new() }
       self.data.story, self.offer = nil, nil
-      self.data.settings.tutorial_seen = true
       self.toast = nil
       close(self)
       msg.post("/actors#actors", "place_player", locations.PLAYER_START)
@@ -376,6 +375,7 @@ local function context(self)
     practice_end = function()
       if not self.practice then return end
       local finished = self.data.story and self.data.story.phase == "finished"
+      self.data.settings.tutorial_seen = true -- not before: a page closed halfway offers it again
       self.data.story, self.practice, self.trans = self.practice.kept, nil, nil
       if finished then -- what the guide has shown need not be explained again
         for _, id in ipairs({ "plan_estimates", "plan_timetable", "activities" }) do self.data.settings.tips_seen[id] = true end

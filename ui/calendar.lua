@@ -24,6 +24,8 @@ local SURPRISE = vmath.vector4(0.93, 0.50, 0.20, 1)
 local EXTRA = vmath.vector4(0.20, 0.30, 0.55, 1) -- work that turned up after the plan was locked
 local CHOSEN = vmath.vector4(1.0, 0.91, 0.70, 1)
 
+M.ADDED = EXTRA
+
 function M.color(plan, key)
   local n = 0
   for _, item in ipairs(plan.items) do
@@ -116,7 +118,7 @@ end
 function M.legend(ui, y, lived)
   local x = layout.LEFT
   local entries = { { KIND.fixed, "Fixed" }, { TASKS, "Work" }, { KIND.buffer, "Contingency" }, { KIND.free, "Free" }, { theme.red, "Due" } }
-  if lived then table.insert(entries, 5, { SURPRISE, "Surprise" }) end
+  if lived then table.insert(entries, 5, { SURPRISE, "Surprise" }); table.insert(entries, 6, { EXTRA, "Added" }) end
   for _, e in ipairs(entries) do
     if e[1] == TASKS then for i = 1, 3 do ui:box(x - 1 + i * 4, y - 9, 4, 10, TASKS[i]) end -- a colour for each piece of work
     else ui:box(x + 5, y - 9, 10, 10, e[1]) end

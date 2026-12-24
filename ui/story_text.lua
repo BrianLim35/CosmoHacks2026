@@ -18,9 +18,9 @@ local function finished_text(state, key)
   if not t then return "finished the activity." end
   local diff = t.done - t.estimate
   local verdict
-  if math.abs(diff) < 15 then verdict = "right on your estimate"
-  elseif diff > 0 then verdict = clock.hm(diff) .. " more than you estimated"
-  else verdict = clock.hm(-diff) .. " less than you estimated" end
+  if math.abs(diff) < 15 then verdict = t.unplanned and "as long as expected" or "right on your estimate"
+  elseif diff > 0 then verdict = clock.hm(diff) .. " more than " .. (t.unplanned and "expected" or "you estimated")
+  else verdict = clock.hm(-diff) .. " less than " .. (t.unplanned and "expected" or "you estimated") end
   local due = require("story.compare").on_time(t) and "on time" or "late"
   return "finished " .. t.title .. " (" .. due .. "): " .. clock.hm(t.done) .. " in all" .. ((t.helped or 0) > 0 and ", with help," or ",") .. " " .. verdict .. "."
 end

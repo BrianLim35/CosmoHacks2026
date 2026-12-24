@@ -92,6 +92,13 @@ function M.draw(ui, g, plan, opts)
       if s.id == opts.selected then outline(ui, g, s.day, s.start, s.finish, theme.ink) end
     end
   end
+  -- promised after the plan was locked: on top of it, and marked as added
+  for _, o in ipairs(opts.added or {}) do
+    if o.day <= g.days then
+      block(ui, g, o.day, o.start, o.finish, calendar.ADDED, "+")
+      outline(ui, g, o.day, o.start, o.finish, theme.amber)
+    end
+  end
   if opts.ghost then outline(ui, g, opts.ghost.day, opts.ghost.start, opts.ghost.finish, theme.story) end
   if opts.over then opts.over(ui) end
 end

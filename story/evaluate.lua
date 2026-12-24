@@ -558,7 +558,7 @@ local function lessons(state, parts, cost)
   for _, e in ipairs(state.exec.events) do
     if e.q < 0.5 then
       local title = event_words(state, e)
-      add(40, "event", (title and (title .. ", day " .. e.day) or ("The surprise on day " .. e.day)) .. ": a different answer would have cost less later" .. (WHY[e.why] or "") .. ".")
+      add(40, "event", (title and (title .. ", day " .. e.day) or ("The surprise on day " .. e.day)) .. ": a different answer would have cost less" .. (e.day < state.days and " later" or "") .. (WHY[e.why] or "") .. ".")
       break
     end
   end
@@ -678,7 +678,7 @@ function M.review(state, week)
     if t.status == "done" and t.finished_day >= first and t.finished_day <= last then
       lines[#lines + 1] = t.title .. ": estimated " .. hm(estimate) .. ", took " .. hm(t.need) .. ((t.helped or 0) > 0 and " with help" or "") ..
         (t.need >= estimate + 60 and (", " .. hm(t.need - estimate) .. " over.") or ".")
-      if t.need >= estimate + 60 then over[#over + 1] = t.title .. " took " .. hm(t.need - estimate) .. " longer than you estimated." end
+      if t.need >= estimate + 60 then over[#over + 1] = t.title .. " took " .. hm(t.need - estimate) .. " longer than " .. (t.unplanned and "expected." or "you estimated.") end
     elseif t.status == "overdue" and t.due >= first and t.due <= last then
       lines[#lines + 1] = t.title .. " missed its deadline (" .. hm(t.done) .. " worked)."
       table.insert(insights, 1, t.title .. " was not finished by day " .. t.due .. ".")

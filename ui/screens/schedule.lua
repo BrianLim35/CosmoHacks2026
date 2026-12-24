@@ -661,7 +661,7 @@ local function locked_view(ui, ctx, story, args)
   local side = 340
   local width = layout.WIDTH - side - 30
   local g = grid.new(layout.LEFT, layout.TOP + 10, width, layout.TOP + 10 - layout.BOTTOM, story.days)
-  grid.draw(ui, g, story.baseline, { day = args.day, today = story.phase == "locked" and story.day or nil })
+  grid.draw(ui, g, story.baseline, { day = args.day, today = story.phase == "locked" and story.day or nil, added = story.overlays })
   local function to(day) args.day = math.max(1, math.min(story.days, day)); ctx.render() end
   ui:spot(layout.LEFT + width / 2, g.top - g.h / 2 + 18, width, g.h + 36, "calendar", function(px) to(math.floor((px - g.left) / g.w) + 1) end)
   ui:area(layout.LEFT + width / 2, g.top - g.h / 2 + 18, width, g.h + 44, "grid", "Locked timetable, day " .. args.day .. ". Left and right change the day.", {
