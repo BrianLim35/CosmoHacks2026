@@ -22,6 +22,7 @@ local evaluate = require "story.evaluate"
 local compare = require "story.compare"
 local clock = require "story.clock"
 local budget = require "story.budget"
+local parts = require "story.parts"
 
 local M = {}
 
@@ -36,6 +37,7 @@ M.BANDS = {
   { max = 6.5, id = "stretched", label = "Stretched" },
   { max = 10, id = "overloaded", label = "Overloaded" },
 }
+M.START_STRESS = 2
 M.LATE_NIGHT = { stress = 1, wake_delay = 60 }
 -- What a day does to stress (provisional). The load is study plus half the
 -- time spent at commitments: up to LOAD_FREE costs nothing, each hour beyond
@@ -88,9 +90,18 @@ local function log(state, text)
   while #state.log > M.LOG_SIZE do table.remove(state.log) end
 end
 
-local function change_stress(state, delta)
+-- `why` is kept with the latest changes, so the player can see what moved it.
+M.STRAIN_SIZE = 8
+local function change_stress(state, delta, why)
+  local was = state.stress
   state.stress = clamp(state.stress + delta, 0, 10)
   state.stats.peak_stress = math.max(state.stats.peak_stress, state.stress)
+  local by = state.stress - was
+  if math.abs(by) < 0.05 then return end
+  local list = state.exec.strain or {}
+  state.exec.strain = list
+  list[#list + 1] = { day = state.day, by = by, why = why }
+  while #list > M.STRAIN_SIZE do table.remove(list, 1) end
 end
 
 function M.band(state)
@@ -137,10 +148,10 @@ function M.new(profile, seed, opts)
   seed = math.floor(tonumber(seed) or 1) % 2147483646 + 1
   local state = {
     version = M.VERSION, phase = "planning", profile = clean, seed = seed, rng = spread_seed(seed), day = 1, minute = clock.WAKE,
-    days = M.DAYS, stress = 2, tasks = {}, seen = {}, log = {}, next_task_id = 1, finished = false,
+    days = M.DAYS, stress = M.START_STRESS, tasks = {}, seen = {}, log = {}, next_task_id = 1, finished = false,
     reviews = {}, need = {}, previous = opts.previous, no_events = opts.no_events or nil, event_count = 0,
     overlays = {}, next_overlay = 1, wake_delay = 0, decision = nil, day_event = nil,
-    stats = { on_time = 0, late = 0, missed = 0, rest_days = 0, late_nights = 0, decisions = 0, peak_stress = 2 },
+    stats = { on_time = 0, late = 0, missed = 0, rest_days = 0, late_nights = 0, decisions = 0, peak_stress = M.START_STRESS },
     exec = { segments = {}, attended = {}, events = {}, choices = {}, settled = {}, rested = {}, optional_done = {}, pushed = {}, moments = {} },
   }
   state.semester = math.max(1, math.floor(tonumber(opts.semester) or 1))
@@ -218,6 +229,15 @@ function M.sizes(profile)
   return { budget = budget.of(s.plan, s.days), steady = budget.steady(s.plan, 1, s.days, M.LOAD_FREE), work = work }
 end
 
+-- Stress day by day if the plan being made goes as booked.
+function M.forecast(state)
+  local relief = {}
+  for _, o in ipairs(content.OPTIONAL) do relief[o.key] = o.stress end
+  return budget.forecast(state.plan or state.baseline, state.days, { start = M.START_STRESS, free = M.LOAD_FREE, hour = M.LOAD_HOUR, most = M.LOAD_MAX,
+    light = M.LIGHT_DAY, night = M.NIGHT, light_night = M.LIGHT_NIGHT, rest_to = M.REST_TO, after = M.NO_REST_AFTER, no_rest = M.NO_REST,
+    rest = M.FREE_REST, late = M.LATE_NIGHT.stress, relief = relief })
+end
+
 local function planning_only(state)
   if state.phase ~= "planning" then return nil, M.LOCKED end
   return true
@@ -228,6 +248,22 @@ function M.plan_capacity(state) return M.CAPACITY[state.profile.load] end
 function M.plan_set_estimate(state, key, minutes)
   local ok, reason = planning_only(state); if not ok then return nil, reason end
   return timetable.set_estimate(state.plan, key, minutes)
+end
+-- A guess for one part of the work, and the moment the player has a first guess
+-- and goes on to see what others needed.
+function M.plan_set_part(state, key, i, minutes)
+  local ok, reason = planning_only(state); if not ok then return nil, reason end
+  local item = timetable.find(state.plan, key)
+  if not item or item.kind ~= "task" then return nil, "Unknown task." end
+  return parts.set(item, i, minutes)
+end
+function M.plan_compare(state, key)
+  local ok, reason = planning_only(state); if not ok then return nil, reason end
+  local item = timetable.find(state.plan, key)
+  if not item or item.kind ~= "task" then return nil, "Unknown task." end
+  if select(2, parts.total(item)) > 0 then return nil, "Give every part a time first." end
+  item.compared = true
+  return true
 end
 function M.plan_add_slot(state, key, day, start, finish)
   local ok, reason = planning_only(state); if not ok then return nil, reason end
@@ -269,7 +305,7 @@ end
 function M.plan_warnings(state)
   if state.phase ~= "planning" then return {}, {} end
   local list = budget.warnings(state.plan, state.days, { capacity = M.plan_capacity(state), steady = M.LOAD_FREE, light = M.LIGHT_DAY,
-    run = M.NO_REST_AFTER, rest = M.FREE_REST, reserve = evaluate.reserve(state.plan) })
+    run = M.NO_REST_AFTER, rest = M.FREE_REST, forecast = M.forecast(state), calm = M.BANDS[1].max, reserve = evaluate.reserve(state.plan) })
   local texts = {}
   for i, w in ipairs(list) do texts[i] = w.text end
   return texts, list
@@ -728,7 +764,7 @@ M.rest_spec = rest_spec
 -- Applies a completed rest, activity or campus moment. Returns the moment's
 -- outcome text, if it is one.
 local function rested(state, kind, spec)
-  change_stress(state, spec.stress)
+  change_stress(state, spec.stress, spec.label)
   -- a campus moment is a rest only when it says so (an office hour is not)
   local moment = moments.get(kind)
   if spec.rest or not moment then state.exec.rested[state.day] = (state.exec.rested[state.day] or 0) + 1 end
@@ -1267,7 +1303,7 @@ function M.decision_info(state)
 end
 
 local function apply_effects(state, option, resume)
-  if option.stress then change_stress(state, option.stress) end
+  if option.stress then change_stress(state, option.stress, option.label or "A surprise") end
   if option.need_delta then
     local t = delta_task(state, option.need_delta, resume)
     if t then lighten(state, t, -option.need_delta.minutes) end
@@ -1383,7 +1419,7 @@ function M.decide(state, option_id)
     elseif d.reason ~= "estimate_break" or option_id == "go" then
       local now = stretch(state)
       state.push = { day = state.day, from = now, limit = now + M.PUSH_EXTRA }
-      change_stress(state, M.PUSH_STRESS)
+      change_stress(state, M.PUSH_STRESS, "Worked on without a break")
       state.exec.pushed[state.day] = (state.exec.pushed[state.day] or 0) + 1
     end
     return M.work(state, d.key)
@@ -1616,11 +1652,13 @@ end
 -- With `nights`, and only while no coursework is left, it also carries on
 -- through the nights: the quiet end of a semester finished early takes one
 -- press instead of two a day. It still stops for every surprise and review.
-function M.follow(state, nights)
+-- `limit` is the most actions to take in one go; fast forward shows them one
+-- by one.
+function M.follow(state, nights, limit)
   local ok, reason = guard(state); if not ok then return nil, reason end
   local from, first_day, steps, finished, res, where = state.minute, state.day, {}, {}, nil, nil
   nights = nights and M.all_work_done(state)
-  for i = 1, nights and 400 or 64 do
+  for i = 1, limit or (nights and 400 or 64) do
     if state.decision or state.phase ~= "locked" then break end
     local v = M.view(state)
     local act = v.action
@@ -1873,13 +1911,13 @@ function M.end_day(state, confirmed)
     if t.status == "open" and t.due == state.day then
       t.status = "overdue"
       state.stats.missed = state.stats.missed + 1
-      change_stress(state, 1.5)
+      change_stress(state, 1.5, t.title .. " missed its deadline")
       notes[#notes + 1] = t.title .. " missed its deadline"
     end
   end
   if state.late_today then
     state.stats.late_nights = state.stats.late_nights + 1
-    change_stress(state, M.LATE_NIGHT.stress)
+    change_stress(state, M.LATE_NIGHT.stress, "A late night")
     state.wake_delay = M.LATE_NIGHT.wake_delay
     notes[#notes + 1] = "A late night: you wake later and more tired"
   end
@@ -1888,15 +1926,16 @@ function M.end_day(state, confirmed)
   local rested_today = (state.exec.rested[state.day] or 0) > 0 or (state.exec.settled[state.day].free_kept or 0) >= M.FREE_REST
   if rested_today then state.stats.rest_days = state.stats.rest_days + 1 end
   local load = state.exec.settled[state.day].load
-  if load > M.LOAD_FREE then change_stress(state, math.min(M.LOAD_MAX, (load - M.LOAD_FREE) / 60 * M.LOAD_HOUR)) end
+  if load > M.LOAD_FREE then change_stress(state, math.min(M.LOAD_MAX, (load - M.LOAD_FREE) / 60 * M.LOAD_HOUR), "A full day of study and commitments") end
   state.no_rest = (rested_today or load <= M.LIGHT_DAY) and 0 or (state.no_rest or 0) + 1
   state.stats.no_rest = math.max(state.stats.no_rest or 0, state.no_rest)
   if state.no_rest > M.NO_REST_AFTER then
-    change_stress(state, M.NO_REST)
+    change_stress(state, M.NO_REST, state.no_rest .. " busy days in a row without a rest")
     notes[#notes + 1] = state.no_rest .. " busy days in a row without a rest"
   end
   if not state.late_today and state.stress > M.REST_TO then
-    change_stress(state, -math.min(state.stress - M.REST_TO, load <= M.LIGHT_DAY and M.LIGHT_NIGHT or M.NIGHT))
+    change_stress(state, -math.min(state.stress - M.REST_TO, load <= M.LIGHT_DAY and M.LIGHT_NIGHT or M.NIGHT),
+      load <= M.LIGHT_DAY and "A light day and a night's sleep" or "A night's sleep")
   end
   if state.stress - evening >= 0.5 then notes[#notes + 1] = "Yesterday's hours left stress at " .. string.format("%.1f", state.stress) end
   state.exec.settled[state.day].stress = math.floor(state.stress * 10 + 0.5) / 10
@@ -2127,6 +2166,7 @@ function M.sanitize(raw, issues, data)
       return nil
     end
   end
+  for _, item in ipairs((raw.plan or raw.baseline).items) do parts.clean(item) end
   if not PHASES[raw.phase] then raw.phase = raw.baseline and "locked" or "planning" end
   raw.finished = raw.phase == "finished"
   raw.stress = clamp(raw.stress, 0, 10)
@@ -2146,6 +2186,13 @@ function M.sanitize(raw, issues, data)
     if type(m) == "table" and moments.get(m.id) and is_number(m.day) then kept[#kept + 1] = m end
   end
   if type(raw.warned) ~= "table" then raw.warned = nil end
+  if raw.exec.strain ~= nil then
+    local strain = {}
+    for _, c in ipairs(type(raw.exec.strain) == "table" and raw.exec.strain or {}) do
+      if type(c) == "table" and is_number(c.day) and is_number(c.by) and type(c.why) == "string" then strain[#strain + 1] = c end
+    end
+    raw.exec.strain = strain
+  end
   raw.exec.moments = kept
   if type(raw.exec.released) ~= "table" then raw.exec.released = nil end
   if not is_number(raw.exec.lost) then raw.exec.lost = nil end

@@ -11,8 +11,9 @@ local LINES = {
   "PRACTICE  Esc on the campus, then Practice: three guided days that never touch your real semester.",
   "THE GAME  You plan your own semester (Schedule), lock the timetable, then live it (Activities). " ..
     "Time runs only when you press Start. Performance shows how it went.",
-  "Estimates are your skill to practise: you are compared with what really happens. Contingency time absorbs overruns.",
-  "Buildings offer small activities in free time: friends, feedback, a mock interview. They are never scored.",
+  "FAST FORWARD  T or the button below: your plan plays by itself and stops for every choice.",
+  "Your estimates are compared with what really happens. Contingency time absorbs overruns.",
+  "Buildings offer small activities in free time. They are never scored.",
   "You play as yourself; the coursework, people and surprises are invented, and all numbers are illustrative. Your game is saved only in this browser.",
 }
 

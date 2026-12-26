@@ -106,6 +106,41 @@ function M.sentence(plan, per_day)
   return "There is room. Even in " .. when .. ", the tightest, your guesses take " .. need .. " of the " .. have .. " that fit at an unhurried pace.", "fine"
 end
 
+-- Stress at the end of every day if the timetable goes exactly to plan, by the
+-- rules the semester runs on (sim.end_day). Surprises, overruns and missed work
+-- are not in it. rules: start, free, hour, most, light, night, light_night,
+-- rest_to, after, no_rest, rest, late, and relief (stress by activity).
+function M.forecast(plan, days, rules)
+  local out, stress, run = {}, rules.start, 0
+  local function change(by) stress = math.max(0, math.min(10, stress + by)) end
+  for day = 1, days do
+    local kept, rested, late, load = 0, false, false, M.load(plan, day)
+    for _, s in ipairs(plan.slots) do
+      if s.day == day then
+        local item, len = timetable.find(plan, s.item), s.finish - s.start
+        if item.kind == "optional" then rested = true; change(rules.relief[item.key] or 0) end
+        if item.kind == "free" then kept = kept + len end
+        if (item.kind == "task" or item.kind == "optional") and s.finish > clock.WIND_DOWN then late = true end
+      end
+    end
+    rested = rested or kept >= rules.rest
+    if late then change(rules.late) end
+    if load > rules.free then change(math.min(rules.most, (load - rules.free) / 60 * rules.hour)) end
+    run = (rested or load <= rules.light) and 0 or run + 1
+    if run > rules.after then change(rules.no_rest) end
+    if not late and stress > rules.rest_to then change(-math.min(stress - rules.rest_to, load <= rules.light and rules.light_night or rules.night)) end
+    out[day] = stress
+  end
+  return out
+end
+
+-- The highest day of a forecast: its stress and which day.
+function M.peak(forecast)
+  local most, at = -1, 1
+  for day, v in ipairs(forecast) do if v > most + 1e-9 then most, at = v, day end end
+  return most, at
+end
+
 -- "2", "2 and 4", "2, 4 and 9"
 local function list(values, most)
   local out = {}
@@ -184,6 +219,11 @@ function M.warnings(plan, days, rules)
   if worst > rules.run then
     add(60, "rest", M.days(start, start + worst - 1):gsub("^d", "D") .. ": no light day and no free hour booked. After " .. rules.run .. " such days stress builds up.",
       { days = { start, start + worst - 1 } })
+  end
+
+  local peak, at = M.peak(rules.forecast or {})
+  if peak > (rules.calm or 10) then
+    add(64, "stress", "Stress climbs to " .. string.format("%.1f", peak) .. " by day " .. at .. ", even if all goes to plan. Lighten the days before it, or book exercise, friends or a free hour.", { days = { at } })
   end
 
   local r = rules.reserve

@@ -8,7 +8,7 @@ Short sounds mark a finished task, a surprise and the results. **Sound** in Prof
 
 ## 1. Plan (Schedule, key 2)
 
-**Estimates.** Choose each task and set how many hours of focused work you think it needs. The game shows how long the same task took five other (made-up) students, as bars, with your guess drawn across them. The one in the middle is a sound first guess. How long it will take *you* is hidden, changes every semester, and is only revealed in the results. Your estimate is your guess; it is never changed afterwards.
+**Estimates.** Your own guess comes first. Each task is split into a few parts, such as read, outline, write and edit: give every part a time, and the game adds them up. Only then does it show how long the same task took five other (made-up) students, as bars with your guess drawn across them. Keep your guess or change it. From the second semester your own record is shown first: how far off your guesses were in all. How long it will take *you* is hidden, changes every semester, and is only revealed in the results. Your estimate is your guess; it is never changed afterwards.
 
 **Timetable.** With the mouse, click a time in the picture and click it again to book the outlined block. With buttons, pick a day (the row of numbers), use **<** and **>** until the button between them shows what you want to schedule, set the start time and length, then **Add to day N**. The game suggests a length that fits the hours still missing, and moves on to the next assignment when one is fully booked. How much contingency to keep is up to you. **Weekly** adds the block on the same weekday each week, and **Mon-Fri** on every weekday. Press **x** to remove a block. Lectures, shifts, pickups and commutes come from the student's circumstances and cannot be moved. **Quick plan** fills in a starting timetable you can change.
 
@@ -21,6 +21,8 @@ What you can schedule:
 | Free time | Time that is yours. An hour of it left free counts as a rest that day; you may also use it to catch up |
 | Exercise, Time with friends | Recreation, which lowers stress |
 
+**Stress forecast.** The row under the timetable shows how high your stress will be at the end of each day if everything goes to plan. It changes as you book. Surprises and work that runs over are not in it, so leave some room.
+
 **Review and lock.** The warnings (time not scheduled, work after a deadline, very long days, little contingency) never stop you. **Lock it and start** freezes the timetable until the semester ends.
 
 ## 2. Live it (Activities, key 3)
@@ -28,6 +30,8 @@ What you can schedule:
 The big **Start** button does the next thing on the timetable and moves the clock to the next point that needs you: the task is finished, a commitment starts, your planned time ends, a break is due, or something happens. Reading and deciding cost no time. The smaller **Work on ...** buttons start any open task now.
 
 **Follow the plan until something needs you** presses Start for you, step after step, and stops at the first question, event, the end of the day, or time that could still save a task: work due within a day, or contingency while work has overrun. It says which task, once a day; press again to leave it. On every third day at most it also pauses when something the student hopes for is open on campus. The summary says what ran ("Followed the plan 07:00-19:30 (Lecture, Essay draft...)") and reports any task that was finished on the way, with its real time against your estimate.
+
+**Fast forward** (T, or the button at the bottom right) does the same in sight, day after day: you hurry to each place, the scene is shown for a second and the clock runs on through the nights. It never decides anything. It waits at every question, surprise, weekly review and piece of work falling behind, and carries on by itself once you have answered. Opening a panel holds it; T, or walking off yourself, stops it. Use it to see what your plan does over a whole week.
 
 **Enter** presses the panel's main (purple) button when nothing is selected, so a semester can be played with Enter, Tab and the number keys alone. Shift+Tab goes back. On the timetable the arrows move the block, Enter books it, - and + set its length, Q and E choose the work, Backspace removes a block and F goes to the review.
 
@@ -52,6 +56,8 @@ Each answer covers exactly the time it names. "Use contingency time until 15:00"
 **Contingency** only exists at the time you put it in the timetable, and unused contingency does not carry over. If you are in a contingency or free block, use a **Work on** button, or skip it.
 
 **Events** are not scheduled by you. From day 2 the game may roll one on any day (never two days in a row, at most five a semester, and many days are quiet). Invitations can be declined. Disruptions cannot, and the time they take is not counted against your plan. Under each option you see what it costs now and what it adds: a shift tomorrow, new work and its due day, a moved deadline, more or less stress. Above them, one line says how much time you have to spare before your deadlines. The same offer can be a good idea in a quiet week and a bad one in a full week.
+
+**Stress** is on the top bar all semester, from 0 to 10. When it moves, the change shows beside it for a few seconds. Press the bar to see what moved it lately and why.
 
 **Tiredness.** Work goes at full speed until you have worked three hours without a break, six hours in a day, or your stress is above 6.5. Then the same work takes a little longer (15% for one of these, 30% at most), and the panel says so. Any break, a lighter day or an evening off brings the speed back. What you lose to tiredness is never counted as a bad estimate.
 

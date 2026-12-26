@@ -166,6 +166,15 @@ function M.notebook(history, most)
     ("In all: " .. string.format("%.1f", ratio) .. " times your guesses.")
 end
 
+-- The same as a number: how many times longer the work took than guessed, over
+-- how many semesters. nil without a finished semester.
+function M.record(history, most)
+  local rows, guessed, needed = M.notebook(history, most), 0, 0
+  if not rows then return nil end
+  for _, r in ipairs(rows) do guessed, needed = guessed + r.guessed, needed + r.needed end
+  return needed / guessed, #rows
+end
+
 -- One sentence for the results screen, or nil without an earlier semester.
 function M.headline(before, now)
   if type(before) ~= "table" or type(before.error) ~= "number" or type(now.error) ~= "number" then return nil end

@@ -1754,6 +1754,51 @@ suite:test("follow the plan runs the timetable until a decision, and never past 
   check.equal(s.exec.rested and true, true)
 end)
 
+suite:test("what moved the stress is remembered with its reason, adds up, and survives a save", function()
+  local s = planning({ load = "standard" })
+  for h = 13, 21 do slot(s, "essay", 1, t(h), t(h + 1)) end
+  lock(s, 1)
+  local before = s.stress
+  for _ = 1, 60 do
+    if s.day > 1 then break end
+    if s.decision then assert(sim.decide(s, sim.decision_info(s).options[1].id))
+    elseif not sim.follow(s) then assert(sim.end_day(s, true)) end
+  end
+  check.truthy(s.stress > before, "a nine-hour study day is felt")
+  local sum = 0
+  for _, c in ipairs(s.exec.strain) do sum = sum + c.by; check.truthy(#c.why > 3 and c.day >= 1) end
+  check.truthy(math.abs(before + sum - s.stress) < 0.001, "the reasons add up to the change")
+  s.exec.strain[#s.exec.strain + 1] = { by = "x" }
+  local kept = sim.sanitize(s, {})
+  check.equal(type(kept.exec.strain[#kept.exec.strain].by), "number", "a damaged line is dropped")
+end)
+
+suite:test("fast forward: one step at a time ends exactly where following the plan ends", function()
+  local function play(limit)
+    local s = planning({ load = "standard" }, 11)
+    sim.plan_autoplan(s)
+    assert(sim.confirm_plan(s))
+    local steps = 0
+    for _ = 1, 2000 do
+      if s.phase ~= "locked" then break end
+      if s.decision then
+        local before = s.minute
+        check.equal(sim.follow(s, false, limit), nil, "a decision is never taken for the player")
+        check.equal(s.minute, before)
+        assert(sim.decide(s, sim.decision_info(s).options[1].id))
+      elseif sim.view(s).action.id == "sleep" then assert(sim.end_day(s, true))
+      else assert(sim.follow(s, false, limit)); steps = steps + 1 end
+    end
+    check.equal(s.phase, "finished")
+    return s, steps
+  end
+  local one, many = play(1)
+  local all, few = play(nil)
+  check.truthy(many > few, "it goes in smaller steps")
+  check.equal(evaluate.evaluate(one).overall, evaluate.evaluate(all).overall)
+  for i, task in ipairs(one.tasks) do check.equal(task.done, all.tasks[i].done, task.key) end
+end)
+
 suite:test("follow the plan pauses once when something the student hopes for is open", function()
   local s = planning({ focus = "career" })
   s.exec.offered = nil

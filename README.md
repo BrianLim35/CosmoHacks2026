@@ -23,12 +23,13 @@ The game saves in the browser (IndexedDB). A private window starts fresh.
 | 1-5 | Campus, Schedule, Activities, Performance, Profile |
 | Tab, Shift+Tab or arrows, Enter | Move between buttons and press them; Enter alone presses the panel's main button |
 | On the timetable | Arrows move the block, Enter books it, - and + set its length, Q and E choose the work, Backspace removes, F goes to the review |
+| T, or the button at the bottom right | **Fast forward**: the locked plan plays by itself, in sight, and waits for you at every choice; T again stops it |
 | Esc | Back; on the campus, the pause menu |
 
 New players are offered a three-day **practice semester** with a guide. It never touches the real save, and Esc on the campus opens it again.
 
 1. **About you** (Activities, or the Atlas Board). A name if you like, then what is closest to your own life: course load, job, commute and family duties decide the fixed commitments.
-2. **Estimate** each task. The game shows what the same task took five other students; how long it takes yours is hidden.
+2. **Estimate** each task part by part. Then the game shows what the same task took five other students, and you keep or change your guess; how long it takes yours is hidden.
 3. **Build the timetable** (Schedule): pick a day, an activity, a start time and a length, then add it. **Quick plan** makes a starting point. Add **Contingency** blocks (spare time for work that runs long) and **Free time**.
 4. **Review and lock.** See where all your hours go. Warnings never block you. Once locked, the timetable never changes.
 5. **Live it.** Walk to a building, go in and choose what to do: you see yourself doing it while the clock jumps to the end. The **To do** card shows what is outstanding; study you planned and did not do is carried over and piles up. Or use Activities: **Start** runs time to the next point that needs you; **Follow the plan** keeps going until something needs you. When work runs past its planned time, the game stops and asks: use contingency or free time, give up another planned activity, keep going in unplanned time, or stop. Every choice ends exactly where it says.
@@ -59,7 +60,7 @@ There is no account, backend, analytics or external API call.
 
 **Momen:** An optional companion could let a player edit and save their plan, but that would add account and privacy complexity. No Momen page is claimed. The in-game plan remains available without it.
 
-**Building with AI:** Codex assisted with research, architecture, code, and draft copy. Claude Code (Anthropic) assisted with the minute-clock semester, the campus art and interface code, the practice semester, the tests and the documentation. The builder must review and be able to explain these parts. No AI-generated images or audio have been used. Defold's built-in font and materials are used; see [third-party material](docs/third-party.md).
+**Building with AI:** Codex assisted with research, architecture, code, and draft copy. Claude Code (Anthropic) assisted with the minute-clock semester, the campus art and interface code, the practice semester, the tests and the documentation. ChatGPT assisted with reviewing pull requests and checking the rules. The builder must review and be able to explain these parts. The game contains no output from image or audio generators: its campus and its three short sounds are made by code, much of it written with AI help. The demo video is narrated by an AI text-to-speech voice (Kokoro). Defold's built-in font and materials are used; see [third-party material](docs/third-party.md).
 
 ProtoFlow and Doriax are not in the game because this scenario needs neither hardware nor a second engine. Workshop attendance bonus depends on the event's attendance rules, not use in code.
 

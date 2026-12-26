@@ -16,6 +16,7 @@ local CHOSEN = vmath.vector4(1.0, 0.93, 0.75, 1)
 local LINE = vmath.vector4(0.09, 0.18, 0.29, 0.13)
 local TRACK = vmath.vector4(0.80, 0.80, 0.77, 1)
 local GHOST = vmath.vector4(0.55, 0.30, 0.70, 0.35)
+M.STRESS_AT, M.STRESS_ROOM = 37, 24 -- where the stress forecast stands below the days, and the room it takes
 M.SNAP = 30 -- minutes the mouse and the arrow keys move by
 
 -- Where everything is: `left`, `top`, `width` and `height` of the whole grid.
@@ -66,7 +67,7 @@ end
 
 -- opts: day (its column is lit), today, ghost { day, start, finish }, selected
 -- (id of a slot), meter (minutes a day holds at an unhurried pace: a line over
--- each day fills up to it, and changes colour past it), only (dims every other piece of work), lived (segments drawn
+-- each day fills up to it, and changes colour past it), stress (a figure a day, under the days, coloured by bands), only (dims every other piece of work), lived (segments drawn
 -- instead of slots).
 function M.draw(ui, g, plan, opts)
   opts = opts or {}
@@ -89,6 +90,16 @@ function M.draw(ui, g, plan, opts)
       if share > 0 then ui:box(x - (g.w - 6) * (1 - math.min(1, share)) / 2, g.top + 1, (g.w - 6) * math.min(1, share), 4, share >= 1.5 and theme.red or (share > 1 and theme.ochre or theme.green)) end
     end
     if day == opts.today then ui:box(x, g.top + 1, g.w - 3, 4, theme.story) end
+  end
+  if opts.stress then -- the forecast, a figure under every day
+    local y = g.top - g.h - M.STRESS_AT
+    write(g.left - 6, y, "stress", { pivot = gui.PIVOT_E, font = "small", color = theme.muted })
+    for day = 1, g.days do
+      local v = opts.stress[day]
+      local color = v > opts.bands[2].max and theme.red or (v > opts.bands[1].max and theme.ochre or theme.green)
+      ui:card(M.x(g, day), y, g.w - 6, 19, color)
+      write(M.x(g, day), y, string.format("%.1f", v), { font = "small", color = theme.on(color) })
+    end
   end
   for minute = FROM, TO, 180 do
     local y = M.y(g, minute)
