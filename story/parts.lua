@@ -24,13 +24,21 @@ M.OF = {
   ["Group poster"] = { "Agree on the content", "Make your part", "Lay it out" },
   ["Team pitch"] = { "Agree on the story", "Prepare your part", "Rehearse together" },
   ["Revise for quiz"] = { "Go over the notes", "Practise questions", "Fix weak spots" },
+  ["Revise for class test"] = { "Go over the notes", "Practise questions", "Fix weak spots" },
   ["Revise for midterm"] = { "Go over the notes", "Practise questions", "Fix weak spots" },
   ["Reading response"] = { "Read the chapters", "Write", "Edit" },
   ["Peer review"] = { "Read the draft", "Write your comments" },
   ["Short talk"] = { "Prepare", "Make the slides", "Rehearse" },
 }
 
-function M.titles(item) return M.OF[item.title] or { "Prepare", "Do the work", "Check it" } end
+M.OF["Design project"] = { "Research", "Design it", "Build it", "Write it up" }
+local REVISION = M.OF["Revise for midterm"]
+
+for _, title in ipairs({ "Midterm revision", "Statistics revision", "History revision", "Physics revision" }) do M.OF[title] = REVISION end
+
+function M.titles(item)
+  return M.OF[item.title] or { "Prepare", "Do the work", "Check it" }
+end
 
 -- Minutes for part i, or nil while it has not been guessed.
 function M.get(item, i)

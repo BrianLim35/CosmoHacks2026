@@ -145,6 +145,7 @@ M.BEHAVIOURS = {
 local function decide(state, style)
   local info = sim.decision_info(state)
   local d = state.decision
+  if d.kind == "gives" then assert(sim.decide(state, "keep")); return end
   local choice
   if info.kind == "event" then
     choice = event_option(state, info, style)

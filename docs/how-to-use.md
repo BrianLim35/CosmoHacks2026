@@ -55,6 +55,10 @@ Each answer covers exactly the time it names. "Use contingency time until 15:00"
 
 **Contingency** only exists at the time you put it in the timetable, and unused contingency does not carry over. If you are in a contingency or free block, use a **Work on** button, or skip it.
 
+**What gives?** When a task is due within three days and the time booked for it is at least an hour short, the morning asks what gives way. Depending on what is possible you can cut back another task or drop it, so that its booked time goes to this one; hand in a leaner version; ask for two more days (once a semester); or keep everything and find the time yourself. It asks once per task and three times a semester at most. Your original timetable is not edited. A cut-back or leaner piece counts 70% under Work completed, an extended one 85%, a dropped one nothing, and the results list what you had planned, what you gave up and about how many points it cost.
+
+**Exams.** The first semester has a midterm on day 12. Book revision for it like any other work: what you have revised by the time you sit it sets the grade (A for all of it, B from 85%, C from 70%, D from 50%, otherwise F, and F if you miss the sitting). An exam date cannot be extended. The grade is shown in the results; it adds no points of its own, because the revision already counts under Work completed.
+
 **Events** are not scheduled by you. From day 2 the game may roll one on any day (never two days in a row, at most five a semester, and many days are quiet). Invitations can be declined. Disruptions cannot, and the time they take is not counted against your plan. Under each option you see what it costs now and what it adds: a shift tomorrow, new work and its due day, a moved deadline, more or less stress. Above them, one line says how much time you have to spare before your deadlines. The same offer can be a good idea in a quiet week and a bad one in a full week.
 
 **Stress** is on the top bar all semester, from 0 to 10. When it moves, the change shows beside it for a few seconds. Press the bar to see what moved it lately and why.
@@ -86,6 +90,6 @@ A score with nothing to judge shows "n/a" and is left out of the total. The righ
 
 ## 4. Again (Next semester, Profile, key 5)
 
-**Next semester** keeps what you said about yourself. From the second semester the assignments change (a statistics worksheet instead of a problem set, a team pitch instead of slides...) and the deadlines move by up to a day, so a copied plan does not fit. There is one more small assignment, and lectures or shifts can be at other times; the planner lists what is new. It also shows how far off your estimate for similar work was last time.
+**Next semester** keeps what you said about yourself. From the second semester each fortnight has a shape of its own, told before you plan: an **exam fortnight** (two or three exams), a **project semester** (one big piece of work), a **full timetable** (a lab course in the best working hours) or **the student play** (rehearsals fill the second week). None repeats until you have had the others, and lectures or shifts can be at other times. It also shows how far off your estimate for similar work was last time.
 
 **Restart semester** starts over with a new seed; **Change about you** goes back to the page about you. If a semester is in progress, the game asks first. A semester you leave is kept in Performance as "not finished", with no score, and cannot be resumed. Finished semesters are never removed by a restart.

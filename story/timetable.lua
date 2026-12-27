@@ -34,6 +34,7 @@ function M.new_draft(items)
     draft.items[#draft.items + 1] = {
       key = item.key, title = item.title, kind = item.kind, place = item.place, estimate = item.estimate,
       opens = item.opens, due = item.due, important = item.important == true, clue = item.clue, typical = item.typical,
+      exam = item.exam,
     }
   end
   draft.items[#draft.items + 1] = { key = "buffer", title = "Contingency", kind = "buffer" }

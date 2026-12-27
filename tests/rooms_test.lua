@@ -1,5 +1,6 @@
 -- The insides of the buildings, and what is outstanding.
 local check = require "tests.check"
+require("story.gives").ON = false -- these are about other things: tests/gives_test.lua
 local suite = check.suite()
 local rooms = require "campus.rooms"
 local locations = require "campus.locations"
