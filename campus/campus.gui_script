@@ -470,9 +470,8 @@ local function context(self)
       shared.input.target = nil
       msg.post("/actors#actors", "place_player", { x = home.x, z = home.z })
       open_root(self, "performance", { view = "results" })
-    elseif res.reason == "new_day" and res.notes then
-      local week = (st.day - 1) % 7 == 0 and (st.day - 1) / 7 or nil
-      if week and st.reviews[week] then open_root(self, "performance", { view = "review", week = week }) end
+    elseif res.reason == "new_day" and res.notes and (st.day - 1) % 7 == 0 and st.reviews[(st.day - 1) / 7] then
+      open_root(self, "performance", { view = "review", week = (st.day - 1) / 7 })
     elseif st.decision or (self.fast and res.reason == "behind") then
       open_root(self, "activities")
       if self.fast then self.fast.close_at = nil end
@@ -735,7 +734,7 @@ end
 
 -- Stress is always in sight: ten steps, the figure, and for a few seconds how
 -- it has just changed. Pressing it shows what moved it (Performance).
-local STRESS_X, STRESS_W, CHANGE_SECONDS = 460, 288, 5
+local STRESS_X, STRESS_W, CHANGE_SECONDS = 448, 276, 5
 local function stress_meter(self, story)
   local ui, value = self.ui, story.stress
   local shown = self.stress_shown

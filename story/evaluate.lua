@@ -18,6 +18,7 @@ local clock = require "story.clock"
 local timetable = require "story.timetable"
 local events = require "story.events"
 local examples = require "story.examples"
+local gives = require "story.gives"
 
 local M = {}
 
@@ -87,8 +88,9 @@ function M.compare(state)
       local t = find_task(state, item.key)
       if t then
         local status = t.status == "done" and "done" or (t.done > 0 and "unfinished" or "skipped")
-        local row = { key = item.key, title = item.title, estimate = item.estimate, need = t.need + (t.helped or 0), helped = t.helped, worked = t.done,
-          status = status, error = 0 }
+        local row = { key = item.key, title = item.title, estimate = item.estimate, need = t.need + (t.helped or 0) + (t.cut or 0), helped = t.helped, worked = t.done,
+          status = status, error = 0,
+          gave = t.status == "dropped" and not t.sat and "dropped" or (t.lean and "cut back") or (t.extended and "extended") or nil }
         row.error = math.abs(item.estimate - row.need)
         if status == "skipped" then
           summary.skipped[#summary.skipped + 1] = item.title
@@ -255,8 +257,14 @@ local function completion(state)
     local w = t.important and 2 or 1
     if t.important then double[#double + 1] = t.title end
     total = total + w
-    if met_deadline(t) then got, met = got + w, met + 1
-    elseif t.status == "done" then got = got + 0.5 * w; notes[#notes + 1] = t.title .. " was finished late."
+    local credit = gives.credit(t)
+    if met_deadline(t) then
+      got, met = got + w * credit, met + 1
+      if credit < 1 then
+        notes[#notes + 1] = t.title .. (t.lean and " was handed in leaner" or " needed an extension") .. ": it counts " .. pct(credit) .. "%."
+      end
+    elseif t.status == "done" then got = got + 0.5 * w * credit; notes[#notes + 1] = t.title .. " was finished late."
+    elseif t.status == "dropped" and not t.sat then notes[#notes + 1] = "You dropped " .. t.title .. ": it scores nothing."
     else notes[#notes + 1] = t.title .. " was not finished." end
   end
   if total == 0 then return { score = nil, summary = "Nothing was due." } end
@@ -336,7 +344,7 @@ local function contingency(state)
   for _, item in ipairs(state.baseline.items) do
     if item.kind == "task" then
       local t = find_task(state, item.key)
-      if t then overrun = overrun + math.max(0, t.need - item.estimate); helped = helped + (t.helped or 0) end
+      if t then overrun = overrun + math.max(0, t.need + (t.cut or 0) - item.estimate); helped = helped + (t.helped or 0) end
     end
   end
   local t = totals(state)
@@ -386,7 +394,7 @@ local function sustainability(state)
   for _, item in ipairs(state.baseline.items) do
     if item.kind == "task" then
       local t = find_task(state, item.key)
-      if t then required, done = required + t.need, done + math.min(t.done, t.need) end
+      if t then required, done = required + t.need + (t.cut or 0), done + math.min(t.done, t.need) end
     end
   end
   local share = required > 0 and done / required or 1
@@ -499,7 +507,7 @@ local function lessons(state, parts, cost)
 
   local unfinished, left = {}, {}
   for _, task in ipairs(state.tasks) do
-    if task.status ~= "done" then
+    if not gives.closed(task) then
       left[#left + 1] = task
       unfinished[#unfinished + 1] = task.title .. " (" .. hm(task.done) .. " worked)"
     end
@@ -626,7 +634,7 @@ function M.habits(state)
     if id == "commitments" and state.profile.commute == "long" then text = "Put what you have promised in the calendar first, with the way there and back." end
     if id == "unfinished" then
       local planned = false
-      for _, t in ipairs(state.tasks) do planned = planned or (t.status ~= "done" and not t.unplanned) end
+      for _, t in ipairs(state.tasks) do planned = planned or (not gives.closed(t) and not t.unplanned) end
       if not planned then text = "When something new lands on you, put its hours in your calendar before you go on." end
     end
     if text and not seen[text:sub(1, 30)] and #out < 2 then out[#out + 1], seen[text:sub(1, 30)] = text, true end
@@ -676,6 +684,80 @@ function M.warned_line(result)
   return head .. (w.n == 1 and "It came true: " or ((w.hit == w.n and "All" or w.hit) .. " came true: ")) .. table.concat(w.came, ", ") .. "."
 end
 
+-- What was given up when the work no longer fitted: what had been planned,
+-- where the time went, and about how many of the 100 points it cost.
+local function given_up(state, parts)
+  local list = state.exec.gave
+  if type(list) ~= "table" or #list == 0 then return nil end
+  local total, scored = 0, 0
+  for _, t in ipairs(state.tasks) do total = total + (t.important and 2 or 1) end
+  for _, id in ipairs(ORDER) do if parts[id].score then scored = scored + M.WEIGHTS[id] end end
+  local function task(key) return key and find_task(state, key) end
+  local function points(t, credit)
+    if total == 0 or scored == 0 then return 0 end
+    return math.floor(100 * M.WEIGHTS.completion / scored * (t.important and 2 or 1) / total * (1 - credit) + 0.5)
+  end
+  local function ended(t)
+    if t.status ~= "done" then return "was still not finished" end
+    return met_deadline(t) and "was finished on time" or "was finished late"
+  end
+  local out = {}
+  for _, g in ipairs(list) do
+    local t, other = task(g.key), task(g.donor)
+    if t then
+      local cost, text = 0, "Day " .. (g.day or "?") .. ": "
+      if g.choice == "drop" or g.choice == "trim" then
+        if other then
+          cost = points(other, g.choice == "drop" and 0 or gives.LEAN_CREDIT)
+          text = text .. "you had planned " .. hm(g.booked or g.moved or 0) .. " more on " .. other.title .. ", and " ..
+            (g.choice == "drop" and "dropped it. " or "cut it back. ") .. hm(g.moved or 0) .. " went to " .. t.title .. ", which " .. ended(t) .. "."
+        end
+      elseif g.choice == "lean" then
+        cost = points(t, gives.LEAN_CREDIT)
+        text = text .. "you handed in a leaner " .. t.title .. ", saving " .. hm(g.saved or 0) .. ". It " .. ended(t) .. "."
+      else
+        cost = points(t, gives.EXTENDED_CREDIT)
+        text = text .. "you had planned " .. t.title .. " for day " .. (g.was or t.base_due) .. " and asked for more days. It " .. ended(t) .. "."
+      end
+      -- work that never got done has already lost all of its points
+      out[#out + 1] = { text = text, points = cost }
+    end
+  end
+  return #out > 0 and out or nil
+end
+
+-- Each exam graded on how much of its revision was done when it was sat.
+local GRADES = { { 1, "A" }, { 0.85, "B" }, { 0.7, "C" }, { 0.5, "D" }, { 0, "F" } }
+function M.exams(state)
+  local out = {}
+  for _, t in ipairs(state.tasks) do
+    local sitting
+    for _, s in ipairs(state.baseline.slots) do
+      if s.fixed and s.item == "exam_hall_" .. t.key then sitting = s end
+    end
+    if sitting then
+      local done = 0
+      for _, g in ipairs(state.exec.segments) do
+        if g.type == "work" and g.key == t.key and (g.day < sitting.day or (g.day == sitting.day and g.finish <= sitting.start)) then
+          done = done + g.finish - g.start
+        end
+      end
+      local need = t.need + (t.helped or 0) + (t.cut or 0)
+      done = math.min(done, need)
+      local missed = (state.exec.attended[sitting.id] or 0) < (sitting.finish - sitting.start) / 2
+      local grade = "F"
+      for _, g in ipairs(GRADES) do
+        if not missed and done >= need * g[1] - 0.5 then grade = g[2]; break end
+      end
+      local title = timetable.find(state.baseline, sitting.item).title
+      local text = title .. ", day " .. sitting.day .. ": grade " .. grade .. ". " ..
+        (missed and "You did not sit it." or ("You had revised " .. hm(done) .. " of the " .. hm(need) .. " it took to be ready."))
+      out[#out + 1] = { title = title, grade = grade, share = need > 0 and done / need or 1, text = text }
+    end
+  end
+  return #out > 0 and out or nil
+end
+
 function M.evaluate(state)
   local parts = {
     estimation = estimation(state), coverage = coverage(state), adherence = adherence(state),
@@ -712,7 +794,7 @@ function M.evaluate(state)
     pools = { buffer_planned = parts.contingency.planned, buffer_used = t.buffer_used, free_used = t.free_used,
       displaced = t.displaced, freed = t.freed, unplanned = t.unplanned_work },
     disruption = { unavoidable_minutes = t.event_unavoidable, events = #state.exec.events },
-    bias = parts.estimation.bias, final_week = state.days > 7 and M.review(state, 2) or nil, praise = #told_ids == 0 or nil, warned = warned(state, parts, t),
+    bias = parts.estimation.bias, gave = given_up(state, parts), exams = M.exams(state), final_week = state.days > 7 and M.review(state, 2) or nil, praise = #told_ids == 0 or nil, warned = warned(state, parts, t),
   }
 end
 

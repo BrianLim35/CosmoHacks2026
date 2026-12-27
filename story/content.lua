@@ -24,6 +24,8 @@ M.COURSEWORK = {
     spread = { 0.8, 1.6 }, clue = "Group work always needs coordination time on top of the work itself." },
   { key = "quiz", title = "Revise for quiz", place = "library", typical = 180, opens = 9, due = 13, important = true,
     spread = { 0.7, 1.2 }, loads = { heavy = true }, clue = "Revision feels shorter than it is. Test yourself, don't just reread." },
+  { key = "exam1", title = "Midterm revision", place = "library", typical = 240, opens = 5, due = 11, important = true,
+    spread = { 0.8, 1.4 }, clue = "A midterm covers more than it seems. Spread revision out.", exam = { title = "Midterm exam", day = 12 } },
 }
 
 -- From the second semester on, each assignment is drawn from its variants
@@ -48,7 +50,7 @@ M.VARIANTS = {
     { title = "Team pitch", typical = 270, clue = "Pitches need rehearsal, and rehearsals need everyone at once." },
   },
   quiz = {
-    { title = "Revise for midterm", typical = 240, clue = "A midterm covers more than it seems. Spread revision out." },
+    { title = "Revise for class test", typical = 210, clue = "A test covers more than it seems. Spread revision out." },
   },
 }
 

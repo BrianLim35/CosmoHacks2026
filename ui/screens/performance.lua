@@ -77,7 +77,7 @@ local function progress_view(ui, ctx, story, args)
   end
   for _, t in ipairs(story.tasks) do
     local status = t.status == "done" and ("done day " .. t.finished_day .. (evaluate.met_deadline(t) and "" or ", late"))
-      or (t.status == "overdue" and "overdue" or ("due day " .. t.due))
+      or (t.status == "overdue" and "overdue" or (t.status == "dropped" and "dropped" or ("due day " .. t.due)))
     y = y - layout.label(ui, y, t.title .. ": " .. clock.hm(t.done) .. " of " .. clock.hm(t.estimate) ..
       ", " .. status .. (t.important and t.status ~= "done" and ", double" or ""), { font = "small", color = t.status == "overdue" and theme.red or nil }) - 2
     y = charts.progress(ui, y, t.done, t.estimate, t.status == "done" and theme.green or calendar.color(story.baseline, t.key)) - 3
@@ -213,6 +213,16 @@ local function finding(ui, ctx, story)
     y = y - layout.label(ui, y, heading, { font = "head", color = theme.story }) - 4
     y = y - layout.label(ui, y, r.lessons[1], {}) - 10
   end
+  if r.exams then
+    local grades = {}
+    for _, e in ipairs(r.exams) do grades[#grades + 1] = e.title .. ": " .. e.grade end
+    y = say(ui, y, table.concat(grades, ", ") .. ".", "body", theme.story, 6)
+  end
+  if r.gave then
+    local cost = 0
+    for _, g in ipairs(r.gave) do cost = cost + g.points end
+    y = say(ui, y, "You gave something up, which cost about " .. cost .. " points. See Lessons.", "small", theme.story)
+  end
   local best, finished
   for _, m in ipairs(r.metrics) do if m.id == "completion" then finished = (m.score or 0) >= 60 end end
   -- keeping to a timetable that left the work undone is nothing to be praised for
@@ -325,7 +335,7 @@ local function guess_bars(ui, ctx, story)
     local color = calendar.color(story.baseline, row.key)
     ui:text(layout.LEFT, y - 8, row.title, { pivot = gui.PIVOT_W, font = "small" })
     ui:text(layout.RIGHT, y - 8, clock.hm(row.estimate) .. " guessed, " .. clock.hm(row.need) .. " needed" ..
-      (row.status == "skipped" and ", not started" or (row.status == "unfinished" and ", unfinished" or "")), { pivot = gui.PIVOT_E, font = "small" })
+      (row.gave and (", " .. row.gave) or (row.status == "skipped" and ", not started" or (row.status == "unfinished" and ", unfinished" or ""))), { pivot = gui.PIVOT_E, font = "small" })
     local h = math.min(26, step - 28)
     ui:card(layout.LEFT + at(row.need) / 2, y - 20 - h / 2, math.max(2, at(row.need)), h, color)
     ui:box(layout.LEFT + math.max(2, at(row.estimate) - 2), y - 20 - h / 2, 4, h + 8, theme.ink)
@@ -369,6 +379,18 @@ end
 
 local function lesson_list(ui, ctx, story)
   local y = layout.TOP
+  if story.result.exams then
+    y = y - layout.label(ui, y, "Exam grades", { font = "head", color = theme.story }) - 6
+    for _, e in ipairs(story.result.exams) do y = say(ui, y, "- " .. e.text, "small", nil, 6) end
+    y = y - 8
+  end
+  if story.result.gave then
+    y = y - layout.label(ui, y, "What you gave up", { font = "head", color = theme.story }) - 6
+    for _, g in ipairs(story.result.gave) do
+      y = say(ui, y, "- " .. g.text .. " (about -" .. g.points .. ")", "small", nil, 6)
+    end
+    y = y - 8
+  end
   y = y - layout.label(ui, y, "Lessons from what you did", { font = "head", color = theme.story }) - 8
   for _, line in ipairs(story.result.lessons) do
     local shown

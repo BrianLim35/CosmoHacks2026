@@ -1,6 +1,7 @@
 -- The panel screens are built against a stub GUI to check that primary
 -- controls stay where the player expects them.
 local check = require "tests.check"
+require("story.gives").ON = false -- these are about other things: tests/gives_test.lua
 local suite = check.suite()
 
 gui = gui or { PIVOT_NW = 1, PIVOT_W = 2, PIVOT_E = 3, move_below = function() end, set_enabled = function() end, set_text = function() end, set_color = function() end, set_position = function() end, set_size = function() end }
