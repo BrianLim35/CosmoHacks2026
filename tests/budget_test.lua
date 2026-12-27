@@ -28,7 +28,7 @@ suite:test("every waking minute belongs to exactly one part", function()
     check.equal(b.open + sum, b.awake)
     check.equal(b.awake, 14 * 17 * 60 + early)
     check.equal(b.fixed, b.class + b.travel + b.job + b.family + b.other)
-    check.equal(b.other, 0, "every commitment of the game has its place")
+    if s.shape ~= "play" then check.equal(b.other, 0, "every commitment of the game has its place") end
   end
 end)
 

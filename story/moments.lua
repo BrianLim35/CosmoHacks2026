@@ -17,7 +17,7 @@ local function H(h, m) return h * 60 + (m or 0) end
 local function under_way(state, keys)
   local best
   for _, t in ipairs(state.tasks) do
-    if keys[t.key] and t.status ~= "done" and t.done >= 60 and (not best or t.due < best.due) then best = t end
+    if keys[t.key] and t.status ~= "done" and t.status ~= "dropped" and t.done >= 60 and (not best or t.due < best.due) then best = t end
   end
   return best
 end

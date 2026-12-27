@@ -16,13 +16,13 @@ local function lower(title) return title:sub(1, 1):lower() .. title:sub(2) end
 local function due_here(story, place)
   local best
   for _, t in ipairs(story.tasks) do
-    if t.place == place and t.status ~= "done" and story.day >= (t.opens or 1) and (not best or t.due < best.due) then best = t end
+    if t.place == place and t.status ~= "done" and t.status ~= "dropped" and story.day >= (t.opens or 1) and (not best or t.due < best.due) then best = t end
   end
   return best
 end
 
 local function all_done(story)
-  for _, t in ipairs(story.tasks) do if t.status ~= "done" then return false end end
+  for _, t in ipairs(story.tasks) do if t.status ~= "done" and t.status ~= "dropped" then return false end end
   return #story.tasks > 0
 end
 

@@ -71,6 +71,7 @@ describe = function(state, l)
     active = " " .. clock.hm(l.active) .. " at the desk, but tired: it moved the work on by " .. clock.hm(math.floor(l.active - l.tired + 0.5)) .. "."
   end
   local r = l.reason
+  if r == "gives" then return l.outcome end
   if r == "complete" then
     return span .. ": " .. finished_text(state, l.key)
   elseif r == "scheduled_end" and l.type == "fixed" then

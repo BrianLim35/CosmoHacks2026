@@ -1,6 +1,7 @@
 -- Campus moments (story/moments.lua), the hopes they count towards, the
 -- situations that remember earlier choices, and quiet days in one press.
 local check = require "tests.check"
+require("story.gives").ON = false -- these are about other things: tests/gives_test.lua
 local sim = require "story.sim"
 local moments = require "story.moments"
 local events = require "story.events"

@@ -2,6 +2,9 @@
 -- the runner and its boundaries, overruns and pools of time, situations,
 -- locking, evaluation and saving. Deterministic (seeded) and pure Lua.
 local check = require "tests.check"
+require("story.gives").ON = false -- these are about other things: tests/gives_test.lua
+local plain = require "story.sim"
+plain.EXAMS, plain.SHAPES = false, false -- and these: tests/shapes_test.lua
 local sim = require "story.sim"
 local moments = require "story.moments"
 local events = require "story.events"

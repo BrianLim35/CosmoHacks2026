@@ -8,6 +8,7 @@ local sim = require "story.sim"
 local clock = require "story.clock"
 local timetable = require "story.timetable"
 local compare = require "story.compare"
+local shapes = require "story.shapes"
 local tips = require "ui.tips"
 local calendar = require "ui.calendar"
 local grid = require "ui.grid"
@@ -175,8 +176,13 @@ end
 local function guess_list(ui, ctx, story, args, tasks)
   local y = layout.TOP
   y = y - layout.label(ui, y, "Your work this semester", { color = theme.story }) - 6
+  local shape = shapes.get(story.shape)
+  if shape and shape.title then
+    y = y - layout.label(ui, y + 2, shape.title, { font = "head" }) - 2
+    y = y - layout.label(ui, y + 2, shapes.text(shape, story.profile), { font = "small", color = theme.muted }) - 4
+  end
   if story.news and (story.semester or 1) > 1 then
-    y = y - layout.label(ui, y + 2, "New this time: " .. table.concat(story.news, "; ") .. ".", { font = "small", color = theme.muted }) - 4
+    y = y - layout.label(ui, y + 2, (shape and shape.title and "Also: " or "New this time: ") .. table.concat(story.news, "; ") .. ".", { font = "small", color = theme.muted }) - 4
   end
   local tall = math.min(56, (y - layout.BOTTOM - 30) / #tasks)
   for _, item in ipairs(tasks) do
